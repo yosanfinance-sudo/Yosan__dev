@@ -60,6 +60,16 @@ jobs:
       - name: Run Android Unit Tests
         run: ./gradlew testGithubDebugUnitTest --stacktrace
 
+      - name: Build Debug APK Artifact
+        run: ./gradlew assembleGithubDebug --stacktrace
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: yosan-github-debug-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+
   release:
     name: Build & Release APK
     needs: test
@@ -87,6 +97,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Setup Signing Keystore
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           YOSAN_KEYSTORE_PASSWORD: ${{ secrets.YOSAN_KEYSTORE_PASSWORD }}
@@ -94,9 +105,11 @@ jobs:
           YOSAN_KEY_PASSWORD: ${{ secrets.YOSAN_KEY_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$YOSAN_KEYSTORE_PASSWORD" ] || [ -z "$YOSAN_KEY_ALIAS" ]; then
-            echo "::error::Missing release signing secrets. Configure KEYSTORE_BASE64, YOSAN_KEYSTORE_PASSWORD, and YOSAN_KEY_ALIAS (plus optional YOSAN_KEY_PASSWORD) in GitHub Repository Secrets."
-            exit 1
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Release signing secrets (KEYSTORE_BASE64, YOSAN_KEYSTORE_PASSWORD, YOSAN_KEY_ALIAS) are not configured. Skipping signed GitHub Release; debug APK artifact is available in the Run Tests job."
+            exit 0
           fi
+          echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "Decoding release keystore from secrets..."
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/release-key.jks
           echo "YOSAN_KEYSTORE_PASSWORD=$YOSAN_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
@@ -105,6 +118,7 @@ jobs:
 
       - name: Determine Version, Tag and Release Notes
         id: release_info
+        if: steps.signing.outputs.configured == 'true'
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag_name }}" ]; then
             TAG="${{ github.event.inputs.tag_name }}"
@@ -146,6 +160,7 @@ jobs:
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
 
       - name: Build Release APK
+        if: steps.signing.outputs.configured == 'true'
         env:
           APP_VERSION_NAME: ${{ steps.release_info.outputs.version_name }}
           APP_VERSION_CODE: ${{ steps.release_info.outputs.version_code }}
@@ -157,6 +172,7 @@ jobs:
 
       - name: Locate Generated APK
         id: find_apk
+        if: steps.signing.outputs.configured == 'true'
         run: |
           APK_PATH=$(find app/build/outputs/apk -name "*release*.apk" | head -n 1)
           if [ -z "$APK_PATH" ]; then
@@ -170,6 +186,7 @@ jobs:
           echo "apk_path=$RELEASE_APK_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release and Upload APK
+        if: steps.signing.outputs.configured == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_info.outputs.tag }}
