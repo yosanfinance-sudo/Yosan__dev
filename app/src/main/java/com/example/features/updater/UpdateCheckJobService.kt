@@ -103,12 +103,13 @@ class UpdateCheckJobService : JobService() {
                 val pendingIntent = android.app.PendingIntent.getBroadcast(context, 9003, intent, flags)
                 val interval = 30 * 60 * 1000L // 30 minutes
                 alarmManager.setInexactRepeating(
-                    android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    // Not *_WAKEUP: an update check must never pull the device out of sleep
+                    android.app.AlarmManager.ELAPSED_REALTIME,
                     android.os.SystemClock.elapsedRealtime() + interval,
                     interval,
                     pendingIntent
                 )
-                Log.d(TAG, "Scheduled background AlarmManager wakeup check successfully")
+                Log.d(TAG, "Scheduled background AlarmManager check successfully")
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to schedule alarm check: ${e.message}")
             }

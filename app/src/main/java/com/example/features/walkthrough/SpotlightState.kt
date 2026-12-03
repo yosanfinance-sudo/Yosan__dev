@@ -14,6 +14,10 @@ object SpotlightTourManager {
         activeStep = SpotlightStep.IMPORT_STATEMENT
     }
 
+    fun startStep(step: SpotlightStep) {
+        activeStep = step
+    }
+
     fun dismissTour() {
         activeStep = null
     }

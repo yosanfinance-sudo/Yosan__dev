@@ -122,7 +122,7 @@ class EmailService {
         });
 
         if (res.ok) {
-          console.log(`[EMAIL_SERVICE] Delivered OTP email to ${toEmail} via Brevo HTTP API`);
+          console.log(`[EMAIL_SERVICE] Delivered OTP email via Brevo HTTP API`);
           return { success: true, delivered: true, provider: 'brevo' };
         } else {
           const errData = await res.text();
@@ -148,7 +148,7 @@ class EmailService {
             setTimeout(() => reject(new Error('SMTP timeout: Render Free Tier blocks outbound SMTP ports (25, 465, 587)')), 6000)
           )
         ]);
-        console.log(`[EMAIL_SERVICE] Delivered OTP email to ${toEmail} via SMTP`);
+        console.log(`[EMAIL_SERVICE] Delivered OTP email via SMTP`);
         return { success: true, delivered: true, provider: 'smtp' };
       } catch (err) {
         console.error('[EMAIL_SERVICE] SMTP delivery failed or timed out:', err.message);
@@ -156,7 +156,7 @@ class EmailService {
     }
 
     // Fallback: log notification without leaking raw OTP (Section 18)
-    console.log(`[EMAIL_SERVICE] [FALLBACK/CONSOLE] OTP dispatched for ${toEmail} (${purpose})`);
+    console.log(`[EMAIL_SERVICE] No mail provider accepted the OTP (${purpose})`);
     return { success: true, delivered: false, simulated: true };
   }
 }

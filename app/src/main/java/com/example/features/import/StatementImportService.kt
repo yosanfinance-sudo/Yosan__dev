@@ -63,6 +63,8 @@ data class ParsedImportRow(
     val referenceNumber: String,
     val suggestedCategory: String,
     val suggestedCategoryId: Long?,
+    val suggestedSubcategoryId: Long? = null,
+    val suggestedSubcategoryName: String? = null,
     val suggestedType: TransactionType,
     val confidence: Float,
     val isDuplicate: Boolean = false,
@@ -80,6 +82,49 @@ data class ImportPreviewResult(
 )
 
 object StatementImportService {
+    // Compiled once: most of these run for every statement line
+    private val SI_REGEX = Regex("<si>(.*?)</si>", RegexOption.DOT_MATCHES_ALL)
+    private val XML_T_REGEX = Regex("<t[^>]*?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
+    private val ROW_REGEX = Regex("<row[^>]*>(.*?)</row>", RegexOption.DOT_MATCHES_ALL)
+    private val CELL_REGEX = Regex("<c([^>]*?)/>|<c([^>]*?)>((?:(?!<c).)*?)</c>", RegexOption.DOT_MATCHES_ALL)
+    private val CELL_REF_REGEX = Regex("r=\"([A-Z]+)(\\d+)\"")
+    private val CELL_TYPE_REGEX = Regex("t=\"([^\"]+)\"")
+    private val CELL_VALUE_REGEX = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL)
+    private val BFCHAR_REGEX = Regex("<([0-9a-fA-F]+)>\\s*<([0-9a-fA-F]+)>")
+    private val BFRANGE_REGEX = Regex("<([0-9a-fA-F]+)>\\s*<([0-9a-fA-F]+)>\\s*<([0-9a-fA-F]+)>")
+    private val WS_REGEX = Regex("\\s+")
+    private val BT_BLOCK_REGEX = Regex("BT(.*?)ET", RegexOption.DOT_MATCHES_ALL)
+    private val TD_REGEX = Regex("([0-9.-]+)\\s+([0-9.-]+)\\s+Td")
+    private val TM_REGEX = Regex("[0-9.-]+\\s+[0-9.-]+\\s+[0-9.-]+\\s+[0-9.-]+\\s+([0-9.-]+)\\s+([0-9.-]+)\\s+Tm")
+    private val TJ_REGEX = Regex("(<[0-9a-fA-F\\s]+>|\\((?:[^()\\\\]|\\\\.)*\\))\\s*Tj")
+    private val NON_PRINTABLE_REGEX = Regex("[^\\x20-\\x7E]")
+    private val DATE_REGEX = Regex("(\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{2,4}|\\d{1,2}[/-](?:[A-Za-z]{3,9}|\\d{1,2})[/-]\\d{2,4}|\\d{4}[/-]\\d{1,2}[/-]\\d{1,2})")
+    private val AMOUNT_REGEX = Regex("([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2})")
+    private val STARTS_WITH_DATE_REGEX = Regex("^\\s*(?:\\d{1,2}\\s+[A-Za-z]{3,9}\\s+\\d{2,4}|\\d{1,2}[/-](?:[A-Za-z]{3,9}|\\d{1,2})[/-]\\d{2,4}|\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}).*", RegexOption.DOT_MATCHES_ALL)
+    private val OPENING_BALANCE_REGEX = Regex("(?:Opening|Brought Forward|B/F)\\s*(?:Balance)?\\s*[:\\-]?\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})", RegexOption.IGNORE_CASE)
+    private val CLOSING_BALANCE_REGEX = Regex("(?:Closing|Ending|Carried Forward|C/F)\\s*(?:Balance)?\\s*[:\\-]?\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})", RegexOption.IGNORE_CASE)
+    private val AMOUNT_OR_PLAIN_REGEX = Regex("([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2}|[0-9]+\\.[0-9]{2})")
+    private val COLUMN_GAP_REGEX = Regex("\\s{2,}")
+    private val TOTAL_LINE_REGEX = Regex("^total\\s*[:\\-]?.*$", RegexOption.IGNORE_CASE)
+    private val NUMBER_REGEX = Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})")
+    private val CONCATENATED_AMOUNTS_REGEX = Regex("([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2})([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2})")
+    private val CREDIT_MARKER_REGEX = Regex("\\b(?:Cr|Credit|Credited|Deposits?)\\b", RegexOption.IGNORE_CASE)
+    private val DEBIT_MARKER_REGEX = Regex("\\b(?:Dr|Debit|Debited|Withdrawals?)\\b", RegexOption.IGNORE_CASE)
+    private val DASH_DEBIT_REGEX = Regex("(?:^|\\s)-\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2}|[0-9]+\\.[0-9]{2})\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2}|[0-9]+\\.[0-9]{2})(?:\\s*CR|\\s*DR)?\\s*$", RegexOption.IGNORE_CASE)
+    private val DASH_CREDIT_REGEX = Regex("(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2}|[0-9]+\\.[0-9]{2})\\s+-\\s+(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2}|[0-9]+\\.[0-9]{2})(?:\\s*CR|\\s*DR)?\\s*$", RegexOption.IGNORE_CASE)
+    private val UPI_REFERENCE_REGEX = Regex("(?:UPI|IMPS|NEFT|RTGS|TRANSFER)/\\s*([0-9]{10,12})")
+    private val NEFT_REFERENCE_REGEX = Regex("NEFT\\s+Cr-[A-Za-z0-9]+-(?:[A-Za-z0-9\\s]+-)+([A-Za-z0-9]+)")
+    private val CHEQUE_REFERENCE_REGEX = Regex("\\b(IN[0-9]{10,14})\\b")
+    private val TRAILING_CURRENCY_REGEX = Regex("(?:\\bINR\\b|\\bRs\\.?\\b|₹|\\s*-\\s*)+$", RegexOption.IGNORE_CASE)
+    private val LEADING_CURRENCY_REGEX = Regex("^(?:\\bINR\\b|\\bRs\\.?\\b|₹|\\s*-\\s*)+", RegexOption.IGNORE_CASE)
+    private val UPI_PREFIX_REGEX = Regex("^UPI/\\s*/?\\s*")
+    private val REFERENCE_IN_DESCRIPTION_REGEX = Regex("(?:UPI|IMPS|NEFT|RTGS|TRANSFER)/\\s*([A-Za-z0-9]+)")
+    private val ISO_DATE_REGEX = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+    private val DMY_DATE_REGEX = Regex("^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})$")
+    private val YMD_DATE_REGEX = Regex("^(\\d{4})[/-](\\d{1,2})[/-](\\d{1,2})$")
+    private val DMMMY_DATE_REGEX = Regex("^(\\d{1,2})[ -/]+([A-Za-z]{3,9})[ -/]+(\\d{2,4})$")
+    private val MMMDY_DATE_REGEX = Regex("^([A-Za-z]{3,9})[ -](\\d{1,2}),?[ -](\\d{4})$")
+
 
     private fun columnLetterToIndex(letter: String): Int {
         var index = 0
@@ -247,8 +292,8 @@ object StatementImportService {
             // 1. Extract shared strings
             bytesMap["xl/sharedStrings.xml"]?.let { xmlBytes ->
                 val xml = String(xmlBytes, Charsets.UTF_8)
-                val siRegex = Regex("<si>(.*?)</si>", RegexOption.DOT_MATCHES_ALL)
-                val tRegex = Regex("<t[^>]*?>(.*?)</t>", RegexOption.DOT_MATCHES_ALL)
+                val siRegex = SI_REGEX
+                val tRegex = XML_T_REGEX
                 siRegex.findAll(xml).forEach { siMatch ->
                     val siContent = siMatch.groupValues[1]
                     val tMatches = tRegex.findAll(siContent)
@@ -269,11 +314,11 @@ object StatementImportService {
                 val xmlBytes = bytesMap[sheetKey] ?: continue
                 val xml = String(xmlBytes, Charsets.UTF_8)
 
-                val rowRegex = Regex("<row[^>]*>(.*?)</row>", RegexOption.DOT_MATCHES_ALL)
-                val cellRegex = Regex("<c([^>]*?)/>|<c([^>]*?)>((?:(?!<c).)*?)</c>", RegexOption.DOT_MATCHES_ALL)
-                val rAttrRegex = Regex("r=\"([A-Z]+)(\\d+)\"")
-                val tAttrRegex = Regex("t=\"([^\"]+)\"")
-                val vRegex = Regex("<v>(.*?)</v>", RegexOption.DOT_MATCHES_ALL)
+                val rowRegex = ROW_REGEX
+                val cellRegex = CELL_REGEX
+                val rAttrRegex = CELL_REF_REGEX
+                val tAttrRegex = CELL_TYPE_REGEX
+                val vRegex = CELL_VALUE_REGEX
 
                 rowRegex.findAll(xml).forEach { rowMatch ->
                     val rowXml = rowMatch.groupValues[1]
@@ -453,13 +498,13 @@ object StatementImportService {
         val cmap = mutableMapOf<Int, String>()
         for ((_, text) in decompressedStreams) {
             if (text.contains("begincmap") || text.contains("beginbfchar") || text.contains("beginbfrange")) {
-                val bfcharRegex = Regex("<([0-9a-fA-F]+)>\\s*<([0-9a-fA-F]+)>")
+                val bfcharRegex = BFCHAR_REGEX
                 for (m in bfcharRegex.findAll(text)) {
                     val src = m.groupValues[1].toIntOrNull(16) ?: continue
                     val dst = m.groupValues[2].toIntOrNull(16) ?: continue
                     cmap[src] = dst.toChar().toString()
                 }
-                val bfrangeRegex = Regex("<([0-9a-fA-F]+)>\\s*<([0-9a-fA-F]+)>\\s*<([0-9a-fA-F]+)>")
+                val bfrangeRegex = BFRANGE_REGEX
                 for (m in bfrangeRegex.findAll(text)) {
                     val sVal = m.groupValues[1].toIntOrNull(16) ?: continue
                     val eVal = m.groupValues[2].toIntOrNull(16) ?: continue
@@ -473,7 +518,7 @@ object StatementImportService {
 
         fun decodeToken(token: String): String {
             return if (token.startsWith("<") && token.endsWith(">")) {
-                val hex = token.substring(1, token.length - 1).replace("\\s+".toRegex(), "")
+                val hex = token.substring(1, token.length - 1).replace(WS_REGEX, "")
                 val sb = StringBuilder()
                 var j = 0
                 while (j + 4 <= hex.length) {
@@ -500,10 +545,10 @@ object StatementImportService {
         data class PdfTextItem(val streamId: Int, val y: Float, val x: Float, val text: String)
         val items = mutableListOf<PdfTextItem>()
 
-        val btRegex = Regex("BT(.*?)ET", RegexOption.DOT_MATCHES_ALL)
-        val tdRegex = Regex("([0-9.-]+)\\s+([0-9.-]+)\\s+Td")
-        val tmRegex = Regex("[0-9.-]+\\s+[0-9.-]+\\s+[0-9.-]+\\s+[0-9.-]+\\s+([0-9.-]+)\\s+([0-9.-]+)\\s+Tm")
-        val tjRegex = Regex("(<[0-9a-fA-F\\s]+>|\\((?:[^()\\\\]|\\\\.)*\\))\\s*Tj")
+        val btRegex = BT_BLOCK_REGEX
+        val tdRegex = TD_REGEX
+        val tmRegex = TM_REGEX
+        val tjRegex = TJ_REGEX
 
         for ((sid, streamText) in decompressedStreams) {
             for (bt in btRegex.findAll(streamText)) {
@@ -552,8 +597,8 @@ object StatementImportService {
 
     private fun sanitizeText(input: String): String {
         if (input.isBlank()) return ""
-        val cleaned = input.replace("[^\\x20-\\x7E]".toRegex(), " ").trim()
-        val collapsed = cleaned.replace("\\s+".toRegex(), " ")
+        val cleaned = input.replace(NON_PRINTABLE_REGEX, " ").trim()
+        val collapsed = cleaned.replace(WS_REGEX, " ")
         return if (collapsed.any { it.isLetterOrDigit() }) collapsed else ""
     }
 
@@ -783,16 +828,15 @@ object StatementImportService {
             }
         } else {
             // Unstructured / PDF text extraction
-            val dateRegex = Regex("(\\d{1,2}[/-](?:[A-Za-z]{3,9}|\\d{1,2})[/-]\\d{2,4}|\\d{4}[/-]\\d{1,2}[/-]\\d{1,2})")
-            val amountRegex = Regex("([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2})")
+            val dateRegex = DATE_REGEX
+            val amountRegex = AMOUNT_REGEX
 
             val cleanLines = dataLines.filter { !isHeaderLine(it) && !isIgnoredOrTotalLine(it) }
             val currentBlock = mutableListOf<String>()
 
             for (line in cleanLines) {
                 val datesInLine = dateRegex.findAll(line).toList()
-                val startsWithDate = line.matches(Regex("^\\s*\\d{1,2}[/-](?:[A-Za-z]{3,9}|\\d{1,2})[/-]\\d{2,4}.*", RegexOption.DOT_MATCHES_ALL)) ||
-                        line.matches(Regex("^\\s*\\d{4}[/-]\\d{1,2}[/-]\\d{1,2}.*", RegexOption.DOT_MATCHES_ALL))
+                val startsWithDate = line.matches(STARTS_WITH_DATE_REGEX)
                 val hasDateInCurrent = currentBlock.any { dateRegex.containsMatchIn(it) }
                 val hasAmountInCurrent = currentBlock.any { amountRegex.containsMatchIn(it) }
 
@@ -827,13 +871,13 @@ object StatementImportService {
 
         // Opening & Closing Balance Extraction
         var openingBal: Double? = null
-        val openingBalMatch = Regex("(?:Opening|Brought Forward|B/F)\\s*(?:Balance)?\\s*[:\\-]?\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})", RegexOption.IGNORE_CASE).find(content)
+        val openingBalMatch = OPENING_BALANCE_REGEX.find(content)
         if (openingBalMatch != null) {
             openingBal = parseAmount(openingBalMatch.groupValues[1])
         }
 
         var closingBal: Double? = null
-        val closingBalMatch = Regex("(?:Closing|Carried Forward|C/F)\\s*(?:Balance)?\\s*[:\\-]?\\s*(?:INR|Rs\\.?|₹)?\\s*([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})", RegexOption.IGNORE_CASE).find(content)
+        val closingBalMatch = CLOSING_BALANCE_REGEX.find(content)
         if (closingBalMatch != null) {
             closingBal = parseAmount(closingBalMatch.groupValues[1])
         }
@@ -867,13 +911,16 @@ object StatementImportService {
                 runningBal = row.balance
             }
 
-            val updatedCatResult = if (rules.isNotEmpty()) {
-                CategorizationEngine.categorize(row.description, rules, finalType == TransactionType.INCOME)
-            } else null
+            val updatedCatResult = CategorizationEngine.categorize(row.description, rules, finalType == TransactionType.INCOME)
 
-            val finalCategory = updatedCatResult?.categoryName ?: row.suggestedCategory
-            val finalCategoryId = updatedCatResult?.categoryId ?: row.suggestedCategoryId
-            val finalConfidence = updatedCatResult?.confidence ?: row.confidence
+            val finalCategory = if (!updatedCatResult.categoryName.equals("Uncategorized", ignoreCase = true)) {
+                updatedCatResult.categoryName
+            } else row.suggestedCategory
+
+            val finalCategoryId = updatedCatResult.categoryId ?: row.suggestedCategoryId
+            val finalSubcategoryId = updatedCatResult.subcategoryId ?: row.suggestedSubcategoryId
+            val finalSubcategoryName = updatedCatResult.subcategoryName ?: row.suggestedSubcategoryName
+            val finalConfidence = if (updatedCatResult.confidence > 0f) updatedCatResult.confidence else row.confidence
 
             val finalAmount = if (finalDebit > 0.0) finalDebit else finalCredit
             val isDup = existingTransactions.any {
@@ -891,6 +938,8 @@ object StatementImportService {
                 suggestedType = finalType,
                 suggestedCategory = finalCategory,
                 suggestedCategoryId = finalCategoryId,
+                suggestedSubcategoryId = finalSubcategoryId,
+                suggestedSubcategoryName = finalSubcategoryName,
                 confidence = finalConfidence,
                 isDuplicate = isDup
             ))
@@ -939,8 +988,8 @@ object StatementImportService {
     ): ImportPreviewResult {
         if (content.isBlank()) return ImportPreviewResult(0, emptyList(), 0, emptyList(), fileName)
 
-        val dateRegex = Regex("(\\d{1,2}[/-](?:[A-Za-z]{3,9}|\\d{1,2})[/-]\\d{2,4}|\\d{4}[/-]\\d{1,2}[/-]\\d{1,2})")
-        val amountRegex = Regex("([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2}|[0-9]+\\.[0-9]{2})")
+        val dateRegex = DATE_REGEX
+        val amountRegex = AMOUNT_OR_PLAIN_REGEX
 
         val rawLines = content.lines()
             .map { it.trim() }
@@ -999,11 +1048,7 @@ object StatementImportService {
 
             val txType = if (credit > 0.0) TransactionType.INCOME else TransactionType.EXPENSE
             val catResult = CategorizationEngine.categorize(desc, rules, txType == TransactionType.INCOME)
-            val finalCategory = if (!catResult.categoryName.equals("Uncategorized", ignoreCase = true)) {
-                catResult.categoryName
-            } else {
-                "General"
-            }
+            val finalCategory = catResult.categoryName
 
             val isDup = existingTransactions.any {
                 it.transactionDate == normDate &&
@@ -1024,8 +1069,10 @@ object StatementImportService {
                     referenceNumber = "",
                     suggestedCategory = finalCategory,
                     suggestedCategoryId = catResult.categoryId,
+                    suggestedSubcategoryId = catResult.subcategoryId,
+                    suggestedSubcategoryName = catResult.subcategoryName,
                     suggestedType = txType,
-                    confidence = 0.85f,
+                    confidence = catResult.confidence,
                     isDuplicate = isDup
                 )
             )
@@ -1055,7 +1102,7 @@ object StatementImportService {
         val cols = if (delimiter.isNotEmpty()) {
             header.split(delimiter).map { sanitizeText(it) }
         } else {
-            header.split("\\s{2,}".toRegex()).map { sanitizeText(it) }.filter { it.isNotBlank() }
+            header.split(COLUMN_GAP_REGEX).map { sanitizeText(it) }.filter { it.isNotBlank() }
         }
         if (cols.size > 1) return cols
         return listOf("Transaction Date", "Value Date", "Reference No", "Description", "Withdrawals", "Deposits", "Running Balance")
@@ -1075,8 +1122,8 @@ object StatementImportService {
         val lowerDesc = description.lowercase().trim()
 
         val ignoredKeywords = listOf(
-            "opening balance", "closing balance", "running balance", "total withdrawals", "total deposits",
-            "total debit", "total credit", "total debits", "total credits", "total amount",
+            "opening balance", "closing balance", "ending balance", "running balance", "total withdrawals", "total deposits",
+            "total debit", "total credit", "total debits", "total credits", "total amount", "total inr",
             "total value", "total sum", "grand total", "sub total", "subtotal", "running total",
             "brought forward", "carried forward", "b/f", "c/f", "balance b/f", "balance c/f",
             "statement of account", "statement period", "transaction details for", "statement summary",
@@ -1113,7 +1160,7 @@ object StatementImportService {
             return true
         }
 
-        if (lowerDesc.matches(Regex("^total\\s*[:\\-]?.*$", RegexOption.IGNORE_CASE)) && !lowerDesc.contains("total energies") && !lowerDesc.contains("total gas")) {
+        if ((lowerDesc.matches(TOTAL_LINE_REGEX) || lowerLine.matches(TOTAL_LINE_REGEX)) && !lowerDesc.contains("total energies") && !lowerDesc.contains("total gas")) {
             return true
         }
 
@@ -1138,7 +1185,7 @@ object StatementImportService {
         val tokens = if (delimiter.isNotEmpty()) {
             line.split(delimiter).map { sanitizeText(it.trim().trim('"')) }
         } else {
-            line.split("\\s{2,}".toRegex()).map { sanitizeText(it) }.filter { it.isNotBlank() }
+            line.split(COLUMN_GAP_REGEX).map { sanitizeText(it) }.filter { it.isNotBlank() }
         }
 
         if (tokens.isEmpty()) return null
@@ -1191,18 +1238,18 @@ object StatementImportService {
 
         // Positional fallback for space-separated lines (e.g. Yes Bank, SBI, HDFC statements)
         if (!isValidNormalizedDate(date) || (debit == 0.0 && credit == 0.0)) {
-            val dateRegex = Regex("(\\d{1,2}[/-](?:[A-Za-z]{3,9}|\\d{1,2})[/-]\\d{2,4}|\\d{4}[/-]\\d{1,2}[/-]\\d{1,2})")
+            val dateRegex = DATE_REGEX
             val allDates = dateRegex.findAll(line).map { it.value }.toList()
             if (allDates.isNotEmpty()) {
                 date = normalizeDate(allDates.first())
             }
 
-            val numberRegex = Regex("([0-9]{1,3}(?:,[0-9]{3})*(?:\\.[0-9]{2})|[0-9]+\\.[0-9]{2})")
+            val numberRegex = NUMBER_REGEX
             var allNumberMatches = numberRegex.findAll(line).map { it.value }.toList()
 
             // Handle concatenated amounts like 15,000.0015,000.42
             if (allNumberMatches.size < 2) {
-                val concatMatch = Regex("([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2})([0-9]{1,3}(?:,[0-9]{3})*\\.[0-9]{2})").find(line)
+                val concatMatch = CONCATENATED_AMOUNTS_REGEX.find(line)
                 if (concatMatch != null) {
                     allNumberMatches = listOf(concatMatch.groupValues[1], concatMatch.groupValues[2])
                 }
@@ -1223,7 +1270,7 @@ object StatementImportService {
                         line.contains("Deposit", ignoreCase = true) ||
                         line.contains("Interest Paid", ignoreCase = true) ||
                         line.contains("mani bro sent money", ignoreCase = true) ||
-                        Regex("\\b(?:Cr|Credit|Credited|Deposits?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(line)
+                        CREDIT_MARKER_REGEX.containsMatchIn(line)
 
                 val hasExplicitDebit = line.contains("NEFT Dr-", ignoreCase = true) ||
                         line.contains("IMPS Dr-", ignoreCase = true) ||
@@ -1238,9 +1285,20 @@ object StatementImportService {
                         line.contains("Paid to", ignoreCase = true) ||
                         line.contains("Payment to", ignoreCase = true) ||
                         line.contains("OUT", ignoreCase = false) ||
-                        Regex("\\b(?:Dr|Debit|Debited|Withdrawals?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(line)
+                        DEBIT_MARKER_REGEX.containsMatchIn(line)
 
-                if (allNumberMatches.size >= 2) {
+                val isDashDebitMatch = DASH_DEBIT_REGEX.find(line)
+                val isDashCreditMatch = DASH_CREDIT_REGEX.find(line)
+
+                if (isDashDebitMatch != null) {
+                    credit = parseAmount(isDashDebitMatch.groupValues[1])
+                    balance = parseAmount(isDashDebitMatch.groupValues[2])
+                    debit = 0.0
+                } else if (isDashCreditMatch != null) {
+                    debit = parseAmount(isDashCreditMatch.groupValues[1])
+                    balance = parseAmount(isDashCreditMatch.groupValues[2])
+                    credit = 0.0
+                } else if (allNumberMatches.size >= 2) {
                     val lastNum = parseAmount(allNumberMatches.last())
                     val secondLastNum = parseAmount(allNumberMatches[allNumberMatches.size - 2])
                     balance = lastNum
@@ -1271,17 +1329,17 @@ object StatementImportService {
             }
 
             // Extract references
-            val upiRefMatch = Regex("(?:UPI|IMPS|NEFT|RTGS|TRANSFER)/\\s*([0-9]{10,12})").find(line)
+            val upiRefMatch = UPI_REFERENCE_REGEX.find(line)
             if (upiRefMatch != null) {
                 ref = upiRefMatch.groupValues[1]
             }
 
-            val neftMatch = Regex("NEFT\\s+Cr-[A-Za-z0-9]+-(?:[A-Za-z0-9\\s]+-)+([A-Za-z0-9]+)").find(line)
+            val neftMatch = NEFT_REFERENCE_REGEX.find(line)
             if (neftMatch != null && (ref.isBlank() || ref.length < 6 || ref == "2026")) {
                 ref = neftMatch.groupValues[1]
             }
 
-            val chqRefMatch = Regex("\\b(IN[0-9]{10,14})\\b").find(line)
+            val chqRefMatch = CHEQUE_REFERENCE_REGEX.find(line)
             if (chqRefMatch != null && (ref.isBlank() || ref.length < 6 || ref == "2026")) {
                 ref = chqRefMatch.groupValues[1]
             }
@@ -1301,10 +1359,12 @@ object StatementImportService {
             }
 
             var cleanDesc = sanitizeText(remainder.replace("(", " ").replace(")", " ")).trim()
+            cleanDesc = cleanDesc.replace(TRAILING_CURRENCY_REGEX, "").trim()
+            cleanDesc = cleanDesc.replace(LEADING_CURRENCY_REGEX, "").trim()
             if (cleanDesc.startsWith("/ ") || cleanDesc.startsWith("/\t")) {
                 cleanDesc = "UPI$cleanDesc"
             }
-            cleanDesc = cleanDesc.replace(Regex("^UPI/\\s*/?\\s*"), "UPI/ ")
+            cleanDesc = cleanDesc.replace(UPI_PREFIX_REGEX, "UPI/ ")
             description = cleanDesc.trim()
         }
 
@@ -1324,7 +1384,7 @@ object StatementImportService {
         }
 
         if (ref.isBlank()) {
-            val upiMatch = Regex("(?:UPI|IMPS|NEFT|RTGS|TRANSFER)/\\s*([A-Za-z0-9]+)").find(description)
+            val upiMatch = REFERENCE_IN_DESCRIPTION_REGEX.find(description)
             if (upiMatch != null) {
                 ref = upiMatch.groupValues[1]
             }
@@ -1379,7 +1439,7 @@ object StatementImportService {
     }
 
     private fun isValidNormalizedDate(dateStr: String): Boolean {
-        if (!dateStr.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$"))) return false
+        if (!dateStr.matches(ISO_DATE_REGEX)) return false
         val parts = dateStr.split("-")
         if (parts.size != 3) return false
         val y = parts[0].toIntOrNull() ?: return false
@@ -1408,7 +1468,7 @@ object StatementImportService {
         }
 
         // Formats: DD/MM/YYYY or DD-MM-YYYY
-        val dmyMatch = Regex("^(\\d{1,2})[/-](\\d{1,2})[/-](\\d{4})$").find(trimmed)
+        val dmyMatch = DMY_DATE_REGEX.find(trimmed)
         if (dmyMatch != null) {
             val (d, m, y) = dmyMatch.destructured
             val formatted = String.format(Locale.ENGLISH, "%04d-%02d-%02d", y.toInt(), m.toInt(), d.toInt())
@@ -1416,7 +1476,7 @@ object StatementImportService {
         }
 
         // Formats: YYYY/MM/DD or YYYY-MM-DD
-        val ymdMatch = Regex("^(\\d{4})[/-](\\d{1,2})[/-](\\d{1,2})$").find(trimmed)
+        val ymdMatch = YMD_DATE_REGEX.find(trimmed)
         if (ymdMatch != null) {
             val (y, m, d) = ymdMatch.destructured
             val formatted = String.format(Locale.ENGLISH, "%04d-%02d-%02d", y.toInt(), m.toInt(), d.toInt())
@@ -1424,16 +1484,17 @@ object StatementImportService {
         }
 
         // Formats: DD-MMM-YYYY (e.g. 01-Aug-2026 or 01 Aug 2026)
-        val dMmmYMatch = Regex("^(\\d{1,2})[ -]([A-Za-z]{3,9})[ -](\\d{4})$").find(trimmed)
+        val dMmmYMatch = DMMMY_DATE_REGEX.find(trimmed)
         if (dMmmYMatch != null) {
-            val (d, mStr, y) = dMmmYMatch.destructured
+            val (d, mStr, yStr) = dMmmYMatch.destructured
             val m = monthNameToNumber(mStr)
-            val formatted = String.format(Locale.ENGLISH, "%04d-%02d-%02d", y.toInt(), m, d.toInt())
+            val y = if (yStr.length == 2) 2000 + yStr.toInt() else yStr.toInt()
+            val formatted = String.format(Locale.ENGLISH, "%04d-%02d-%02d", y, m, d.toInt())
             if (isValidNormalizedDate(formatted)) return formatted
         }
 
         // Formats: MMM-DD-YYYY or MMM DD YYYY (e.g. Aug 01, 2026)
-        val mmmDYMatch = Regex("^([A-Za-z]{3,9})[ -](\\d{1,2}),?[ -](\\d{4})$").find(trimmed)
+        val mmmDYMatch = MMMDY_DATE_REGEX.find(trimmed)
         if (mmmDYMatch != null) {
             val (mStr, d, y) = mmmDYMatch.destructured
             val m = monthNameToNumber(mStr)

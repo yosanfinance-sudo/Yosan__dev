@@ -9,16 +9,46 @@ data class CategorizationResult(
     val categoryName: String,
     val transactionType: TransactionType,
     val confidence: Float,
-    val matchedRule: CategorizationRuleEntity?
+    val matchedRule: CategorizationRuleEntity?,
+    val subcategoryId: Long? = null,
+    val subcategoryName: String? = null
 )
 
 object CategorizationEngine {
 
+    private val NON_ALPHANUMERIC = Regex("[^a-z0-9\\s]")
+    private val WHITESPACE = Regex("\\s+")
+    private val DIGITS_ONLY = Regex("^[0-9]+$")
+
+    // User REGEX rules are evaluated against every transaction; compile each pattern once.
+    // Optional.empty() remembers an invalid pattern so it is not recompiled per transaction.
+    private const val MAX_CACHED_PATTERNS = 256
+    private val userPatternCache = java.util.concurrent.ConcurrentHashMap<String, java.util.Optional<Regex>>()
+
+    private fun compiledUserPattern(pattern: String): Regex? {
+        if (userPatternCache.size > MAX_CACHED_PATTERNS) userPatternCache.clear()
+        val cached = userPatternCache[pattern]
+            ?: java.util.Optional.ofNullable(runCatching { Regex(pattern, RegexOption.IGNORE_CASE) }.getOrNull())
+                .also { userPatternCache[pattern] = it }
+        return cached.orElse(null)
+    }
+
+    /** Whole-word search. Both arguments must already be [normalize]d (only a-z, 0-9 and spaces). */
+    private fun containsWord(normalizedText: String, normalizedWord: String): Boolean {
+        var start = normalizedText.indexOf(normalizedWord)
+        while (start >= 0) {
+            val end = start + normalizedWord.length
+            if ((start == 0 || normalizedText[start - 1] == ' ') && (end == normalizedText.length || normalizedText[end] == ' ')) return true
+            start = normalizedText.indexOf(normalizedWord, start + 1)
+        }
+        return false
+    }
+
     fun normalize(text: String): String {
         return text
             .lowercase()
-            .replace(Regex("[^a-z0-9\\s]"), " ")
-            .replace(Regex("\\s+"), " ")
+            .replace(NON_ALPHANUMERIC, " ")
+            .replace(WHITESPACE, " ")
             .trim()
     }
 
@@ -60,7 +90,7 @@ object CategorizationEngine {
                 MatchType.EXACT -> normalizedDesc == normalizedKeyword || description.trim().equals(rule.keyword.trim(), ignoreCase = true)
                 MatchType.STARTS_WITH -> normalizedDesc.startsWith(normalizedKeyword) || description.trim().startsWith(rule.keyword.trim(), ignoreCase = true)
                 MatchType.ENDS_WITH -> normalizedDesc.endsWith(normalizedKeyword) || description.trim().endsWith(rule.keyword.trim(), ignoreCase = true)
-                MatchType.REGEX -> runCatching { Regex(rule.keyword, RegexOption.IGNORE_CASE).containsMatchIn(description) }.getOrDefault(false)
+                MatchType.REGEX -> compiledUserPattern(rule.keyword)?.let { runCatching { it.containsMatchIn(description) }.getOrDefault(false) } ?: false
             }
 
             if (isMatch) {
@@ -68,7 +98,7 @@ object CategorizationEngine {
                 val confidence = when {
                     rule.matchType == MatchType.EXACT -> 1.0f
                     normalizedDesc == normalizedKeyword -> 1.0f
-                    runCatching { normalizedDesc.contains("\\b${Regex.escape(normalizedKeyword)}\\b".toRegex()) }.getOrDefault(false) -> 0.95f
+                    containsWord(normalizedDesc, normalizedKeyword) -> 0.95f
                     else -> 0.85f
                 }
                 if (confidence > highestConfidence) {
@@ -97,11 +127,13 @@ object CategorizationEngine {
                 categoryName = combinedCategoryName,
                 transactionType = primaryRule.transactionType,
                 confidence = highestConfidence,
-                matchedRule = primaryRule
+                matchedRule = primaryRule,
+                subcategoryId = primaryRule.subcategoryId,
+                subcategoryName = primaryRule.subcategoryName
             )
         }
 
-        // Default fallback based on credit/debit
+        // Nothing is guessed: without a user rule a transaction stays uncategorized
         val defaultType = if (isCredit) TransactionType.INCOME else TransactionType.EXPENSE
         val defaultCategory = "Uncategorized"
 
@@ -119,7 +151,7 @@ object CategorizationEngine {
      */
     fun suggestKeyword(description: String): String {
         val clean = normalize(description)
-        val tokens = clean.split(" ").filter { it.length > 2 && !it.matches(Regex("^[0-9]+$")) }
+        val tokens = clean.split(" ").filter { it.length > 2 && !it.matches(DIGITS_ONLY) }
         // Look for prominent brand or business token
         val filtered = tokens.filterNot { 
             it in listOf("upi", "yesb0ptmupi", "yesb0yblupi", "idib000t039", "cnrb0000033", "transfer", "bank", "mrs", "mr", "and", "the", "for", "ticket") 

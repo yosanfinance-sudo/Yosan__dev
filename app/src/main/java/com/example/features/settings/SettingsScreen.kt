@@ -16,7 +16,6 @@ import android.app.Activity
 import com.example.features.auth.BiometricAuthManager
 import com.example.features.auth.BiometricCapability
 import com.example.features.auth.GoogleAuthManager
-import com.example.features.auth.GoogleAuthResult
 import com.example.features.drive.GoogleDriveAuthManager
 import com.example.features.drive.DriveAuthTokenResult
 import com.google.android.gms.auth.api.signin.GoogleSignIn
@@ -200,7 +199,9 @@ fun SettingsScreen(
     val settingsPrefs = remember { AppPreferences(context) }
     var isMessageTrackingEnabled by remember { mutableStateOf(settingsPrefs.isMessageTrackingEnabled) }
     var trackingMode by remember { mutableStateOf(settingsPrefs.messageTrackingMode) }
+    var trackingDaysBack by remember { mutableIntStateOf(settingsPrefs.messageTrackingDaysBack) }
     var showTrackingModeDialog by remember { mutableStateOf(false) }
+    var showTrackingTimeRangeDialog by remember { mutableStateOf(false) }
     var showNotifPermissionDialog by remember { mutableStateOf(false) }
     var isScanningSms by remember { mutableStateOf(false) }
 
@@ -213,7 +214,7 @@ fun SettingsScreen(
             isMessageTrackingEnabled = true
             settingsPrefs.isMessageTrackingEnabled = true
             coroutineScope.launch {
-                val count = MessageIngestionManager.scanSmsInbox(context, 30)
+                val count = MessageIngestionManager.scanSmsInbox(context, trackingDaysBack)
                 isScanningSms = false
                 statusNotificationMsg = "SMS scan complete: Found $count transactions awaiting your approval!"
             }
@@ -306,19 +307,7 @@ fun SettingsScreen(
     val linkGoogleAccountLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { res ->
-        val googleAuthManager = GoogleAuthManager(context)
-        val claims = googleAuthManager.getSignedInAccountFromIntent(res.data)
-            ?: res.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME)?.let { accName ->
-                val cleanEmail = accName.trim().lowercase()
-                com.example.features.auth.GoogleClaims(
-                    sub = "google_${com.example.data.local.AppDatabase.sanitizeUserKey(cleanEmail)}",
-                    email = cleanEmail,
-                    name = GoogleAuthManager.resolveDisplayName(context, cleanEmail)
-                        ?: GoogleAuthManager.formatEmailAsReadableName(cleanEmail),
-                    picture = ""
-                )
-            }
-        if (claims != null) {
+        GoogleAuthManager(context).claimsFromPickerResult(res.data)?.let { claims ->
             pendingMigrationClaims = claims
             showLinkOfflineConfirmDialog = true
         }
@@ -465,18 +454,7 @@ fun SettingsScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     FilledTonalButton(
                                         onClick = {
-                                            val googleAuthManager = GoogleAuthManager(context)
-                                            googleAuthManager.signOut {
-                                                val pickerIntent = googleAuthManager.createSystemAccountPickerIntent()
-                                                if (pickerIntent != null) {
-                                                    linkGoogleAccountLauncher.launch(pickerIntent)
-                                                } else {
-                                                    try {
-                                                        val signInIntent = googleAuthManager.getGoogleSignInIntent()
-                                                        linkGoogleAccountLauncher.launch(signInIntent)
-                                                    } catch (_: Exception) {}
-                                                }
-                                            }
+                                            linkGoogleAccountLauncher.launch(GoogleAuthManager(context).createAccountPickerIntent())
                                         },
                                         shape = RoundedCornerShape(8.dp),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
@@ -743,10 +721,27 @@ fun SettingsScreen(
                                 }
                             )
                         }
+                        AppleDivider()
+                        val timeRangeLabel = when (trackingDaysBack) {
+                            7 -> "Last 7 Days"
+                            15 -> "Last 15 Days"
+                            30 -> "Last 30 Days"
+                            60 -> "Last 60 Days"
+                            90 -> "Last 90 Days"
+                            365 -> "Past 1 Year"
+                            else -> "Past $trackingDaysBack Days"
+                        }
+                        AppleSettingsRow(
+                            title = "Tracking Time Range",
+                            icon = Icons.Default.DateRange,
+                            iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            valueText = timeRangeLabel,
+                            onClick = { showTrackingTimeRangeDialog = true }
+                        )
                         if (trackingMode != "NOTIFICATIONS_ONLY") {
                             AppleDivider()
                             AppleSettingsRow(
-                                title = "Scan SMS Inbox (Past 30 Days)",
+                                title = "Scan SMS Inbox ($timeRangeLabel)",
                                 icon = Icons.Default.Search,
                                 iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                                 valueText = if (isScanningSms) "Scanning..." else "Scan Now",
@@ -761,7 +756,7 @@ fun SettingsScreen(
                                             isMessageTrackingEnabled = true
                                             settingsPrefs.isMessageTrackingEnabled = true
                                             coroutineScope.launch {
-                                                val count = MessageIngestionManager.scanSmsInbox(context, 30)
+                                                val count = MessageIngestionManager.scanSmsInbox(context, trackingDaysBack)
                                                 isScanningSms = false
                                                 statusNotificationMsg = "SMS scan complete: Found $count transactions awaiting your approval!"
                                             }
@@ -1096,122 +1091,17 @@ fun SettingsScreen(
 
                     AppleDivider()
 
-                    // Display Refresh Rate Segment Selector
-                    val refreshRateMode by viewModel.refreshRateMode.collectAsState()
-                    val displayCaps by com.example.utils.AdaptiveRefreshRateManager.capabilities.collectAsState()
-                    val peakHz = displayCaps.peakRefreshRate.toInt()
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.size(30.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Speed,
-                                            contentDescription = "Refresh Rate",
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(14.dp))
-                                Column {
-                                    Text(
-                                        text = "Display Refresh Rate",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        text = if (displayCaps.isHighRefreshRateSupported) {
-                                            when (refreshRateMode) {
-                                                "HIGH" -> "Locked at ${peakHz}Hz for maximum fluidity"
-                                                "STANDARD" -> "Locked at 60Hz to conserve battery"
-                                                else -> "Adaptive: 60Hz static • 90Hz scrolling • ${peakHz}Hz nav"
-                                            }
-                                        } else {
-                                            "Standard 60Hz (Hardware default)"
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                    AppleSettingsRow(
+                        title = "Dashboard Sections",
+                        subtitle = "Enable, disable, or reorder cards on your dashboard",
+                        icon = Icons.Default.DashboardCustomize,
+                        iconBgColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                        iconTint = MaterialTheme.colorScheme.primary,
+                        showChevron = true,
+                        onClick = {
+                            showCustomizeDashboard = true
                         }
-
-                        if (displayCaps.isHighRefreshRateSupported) {
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Apple iOS-Style 3-Segment Control (Adaptive, High, 60Hz)
-                            Surface(
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                                shape = RoundedCornerShape(9.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(36.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(2.dp)
-                                ) {
-                                    listOf(
-                                        "ADAPTIVE" to "Adaptive",
-                                        "HIGH" to "High (${peakHz}Hz)",
-                                        "STANDARD" to "60Hz"
-                                    ).forEach { (mode, label) ->
-                                        val isSelected = refreshRateMode == mode
-                                        Surface(
-                                            color = if (isSelected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                            shape = RoundedCornerShape(7.dp),
-                                            shadowElevation = if (isSelected) 2.dp else 0.dp,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .fillMaxHeight()
-                                                .clip(RoundedCornerShape(7.dp))
-                                                .clickable {
-                                                    com.example.utils.HapticHelper.vibrateTick(context)
-                                                    viewModel.setRefreshRateMode(mode)
-                                                }
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = label,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = when (refreshRateMode) {
-                                    "HIGH" -> "Maintains ${peakHz}Hz continuously for ultra-smooth rendering everywhere."
-                                    "STANDARD" -> "Limits display to 60Hz to maximize battery longevity."
-                                    else -> "Accelerates to 90Hz during scrolling & touches, ramps to ${peakHz}Hz during navigation transitions, and relaxes to 60Hz when static."
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                                modifier = Modifier.padding(horizontal = 2.dp)
-                            )
-                        }
-                    }
+                    )
 
 
                 }
@@ -1735,6 +1625,7 @@ fun SettingsScreen(
                             currentEmail.isNotBlank() && acc.email.equals(currentEmail, ignoreCase = true)
                         }
                         val isTargetBioEnabled = appPrefs.isBiometricEnabledForUser(acc.email)
+                        val showEmailOnly = !isTargetOffline && GoogleAuthManager.isNameDerivedFromEmail(acc.name, acc.email)
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1812,9 +1703,12 @@ fun SettingsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = acc.name.ifBlank { "User" },
+                                            text = if (showEmailOnly) acc.email else acc.name.ifBlank { "User" },
                                             style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
                                         if (isTargetBioEnabled) {
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -1835,13 +1729,15 @@ fun SettingsScreen(
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = acc.email.ifBlank { "Offline Profile" },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    if (!showEmailOnly) {
+                                        Text(
+                                            text = acc.email.ifBlank { "Offline Profile" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                                 if (!isCurrent) {
                                     IconButton(
@@ -2936,7 +2832,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Google Sign-In verified for:\n${currentClaims.email}",
+                        text = "Google account selected:\n${currentClaims.email}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -3668,6 +3564,54 @@ fun SettingsScreen(
         )
     }
 
+    if (showTrackingTimeRangeDialog) {
+        AlertDialog(
+            onDismissRequest = { showTrackingTimeRangeDialog = false },
+            title = { Text("Select Tracking Time Range", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        7 to "Last 7 Days (Past Week)",
+                        15 to "Last 15 Days (Half Month)",
+                        30 to "Last 30 Days (Past Month - Recommended)",
+                        60 to "Last 60 Days (Past 2 Months)",
+                        90 to "Last 90 Days (Quarterly)",
+                        365 to "Past 1 Year (365 Days)"
+                    ).forEach { (days, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    trackingDaysBack = days
+                                    settingsPrefs.messageTrackingDaysBack = days
+                                    showTrackingTimeRangeDialog = false
+                                }
+                                .padding(vertical = 8.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = trackingDaysBack == days,
+                                onClick = {
+                                    trackingDaysBack = days
+                                    settingsPrefs.messageTrackingDaysBack = days
+                                    showTrackingTimeRangeDialog = false
+                                }
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(label, style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTrackingTimeRangeDialog = false }) {
+                    Text("Done")
+                }
+            }
+        )
+    }
+
     if (showNotifPermissionDialog) {
         AlertDialog(
             onDismissRequest = { showNotifPermissionDialog = false },
@@ -3747,6 +3691,9 @@ fun SettingsScreen(
             },
             onReassignAndDelete = { id, fallbackId, fallbackName ->
                 viewModel.reassignAndDeleteCategory(id, fallbackId, fallbackName)
+            },
+            onAddRule = { keyword, category, priority, matchType, subcategoryId, subcategoryName ->
+                viewModel.addRule(keyword, category, priority, matchType, subcategoryId, subcategoryName)
             },
             onDismiss = { showCategoryDialog = false }
         )
@@ -4029,62 +3976,6 @@ fun AppleDivider() {
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f)
     )
 }
-
-@Composable
-fun MoreMenuItem(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    iconColor: Color,
-    onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Surface(
-            color = iconColor.copy(alpha = 0.12f),
-            shape = CircleShape,
-            modifier = Modifier.size(40.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = title,
-                    tint = iconColor,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        if (trailing != null) {
-            trailing()
-            Spacer(modifier = Modifier.width(8.dp))
-        }
-        Icon(
-            imageVector = Icons.Default.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
-}
-
 
 enum class SettingsTab(val label: String) {
     FINANCE("Finance"),

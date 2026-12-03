@@ -38,6 +38,15 @@ interface PendingTransactionDao {
     @Query("DELETE FROM pending_transactions WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("SELECT * FROM pending_transactions ORDER BY timestamp DESC")
+    suspend fun getAllPendingTransactionsList(): List<PendingTransactionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<PendingTransactionEntity>)
+
+    @Query("DELETE FROM pending_transactions")
+    suspend fun deleteAll()
+
     @Query("DELETE FROM pending_transactions WHERE status = 'DISMISSED' OR status = 'APPROVED'")
     suspend fun purgeProcessed()
 }

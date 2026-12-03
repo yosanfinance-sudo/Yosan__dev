@@ -47,6 +47,12 @@ object UndoJsonHelper {
                 obj.put("categoryId", tx.categoryId)
             }
             obj.put("categoryName", tx.categoryName)
+            if (tx.subcategoryId != null) {
+                obj.put("subcategoryId", tx.subcategoryId)
+            }
+            if (tx.subcategoryName != null) {
+                obj.put("subcategoryName", tx.subcategoryName)
+            }
             obj.put("source", tx.source)
             obj.put("referenceNumber", tx.referenceNumber)
             obj.put("notes", tx.notes)
@@ -93,6 +99,8 @@ object UndoJsonHelper {
                     balanceAfterTransaction = if (obj.has("balanceAfterTransaction") && !obj.isNull("balanceAfterTransaction")) obj.optDouble("balanceAfterTransaction") else null,
                     categoryId = if (obj.has("categoryId") && !obj.isNull("categoryId")) obj.optLong("categoryId") else null,
                     categoryName = obj.optString("categoryName", "Uncategorized"),
+                    subcategoryId = if (obj.has("subcategoryId") && !obj.isNull("subcategoryId")) obj.optLong("subcategoryId") else null,
+                    subcategoryName = if (obj.has("subcategoryName") && !obj.isNull("subcategoryName")) obj.optString("subcategoryName") else null,
                     source = obj.optString("source", "MANUAL"),
                     referenceNumber = obj.optString("referenceNumber", ""),
                     notes = obj.optString("notes", ""),
@@ -117,6 +125,8 @@ object UndoJsonHelper {
         obj.put("keyword", rule.keyword)
         obj.put("categoryId", rule.categoryId)
         obj.put("categoryName", rule.categoryName)
+        if (rule.subcategoryId != null) obj.put("subcategoryId", rule.subcategoryId)
+        if (rule.subcategoryName != null) obj.put("subcategoryName", rule.subcategoryName)
         obj.put("transactionType", rule.transactionType.name)
         obj.put("priority", rule.priority)
         obj.put("matchType", rule.matchType.name)
@@ -135,6 +145,8 @@ object UndoJsonHelper {
                 keyword = obj.optString("keyword", ""),
                 categoryId = obj.optLong("categoryId", 1L),
                 categoryName = obj.optString("categoryName", "Uncategorized"),
+                subcategoryId = if (obj.has("subcategoryId") && !obj.isNull("subcategoryId")) obj.optLong("subcategoryId") else null,
+                subcategoryName = if (obj.has("subcategoryName") && !obj.isNull("subcategoryName")) obj.optString("subcategoryName") else null,
                 transactionType = try {
                     TransactionType.valueOf(obj.optString("transactionType", "EXPENSE"))
                 } catch (_: Exception) {

@@ -77,16 +77,7 @@ class SecureTokenManager(context: Context) {
 
     private val sharedPreferences: SharedPreferences = run {
         try {
-            val masterKey = MasterKey.Builder(context)
-                .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-                .build()
-            EncryptedSharedPreferences.create(
-                context,
-                "secure_auth_prefs",
-                masterKey,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
-            )
+            encryptedPreferences(context.applicationContext)
         } catch (t: Throwable) {
             // Fallback for JVM/Robolectric unit tests or devices where KeyStore is unavailable/corrupt (Section 13)
             isUsingFallback = true
@@ -652,21 +643,45 @@ class SecureTokenManager(context: Context) {
         return sharedPreferences.getString(key, null) ?: getBackupPassphrase()
     }
 
-    fun saveOAuthStateNonce(nonce: String) {
-        sharedPreferences.edit().putString(KEY_OAUTH_STATE_NONCE, nonce).apply()
-    }
-
-    fun getOAuthStateNonce(): String? = sharedPreferences.getString(KEY_OAUTH_STATE_NONCE, null)
-
-    fun clearOAuthStateNonce() {
-        sharedPreferences.edit().remove(KEY_OAUTH_STATE_NONCE).apply()
-    }
-
     fun clearCredentials() {
         sharedPreferences.edit().clear().apply()
     }
 
+    /** Small secrets (e.g. user-supplied API keys) that must not sit in plain preferences. */
+    fun getSecret(key: String): String = decryptIfFallback(sharedPreferences.getString(KEY_SECRET_PREFIX + key, null)) ?: ""
+
+    fun putSecret(key: String, value: String) {
+        sharedPreferences.edit().putString(KEY_SECRET_PREFIX + key, encryptIfFallback(value)).apply()
+    }
+
     companion object {
+        /** Marks a session that exists on this device only. Never sent to the server. */
+        const val LOCAL_ONLY_TOKEN = "offline_local"
+        private const val KEY_SECRET_PREFIX = "secret_"
+
+        fun isServerToken(token: String?): Boolean =
+            !token.isNullOrBlank() && !token.startsWith("offline_") && !token.startsWith("yosan_tok_")
+
+        @Volatile
+        private var cachedEncryptedPreferences: SharedPreferences? = null
+
+        /**
+         * Opening EncryptedSharedPreferences hits the Android Keystore, so it is done once per process.
+         * A failure is not cached: the caller falls back and the next instance tries again.
+         */
+        private fun encryptedPreferences(appContext: Context): SharedPreferences =
+            cachedEncryptedPreferences ?: synchronized(this) {
+                cachedEncryptedPreferences ?: EncryptedSharedPreferences.create(
+                    appContext,
+                    "secure_auth_prefs",
+                    MasterKey.Builder(appContext)
+                        .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                        .build(),
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                ).also { cachedEncryptedPreferences = it }
+            }
+
         private const val KEY_ACTIVE_USER_EMAIL = "active_user_email"
         private const val KEY_ACCESS_TOKEN = "access_token"
         private const val KEY_REFRESH_TOKEN = "refresh_token"

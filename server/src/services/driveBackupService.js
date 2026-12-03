@@ -571,43 +571,35 @@ function restoreBackupData(userId, data) {
     db.prepare('DELETE FROM categories WHERE user_id = ?').run(userId);
     db.prepare('DELETE FROM accounts WHERE user_id = ?').run(userId);
 
+    // Primary keys in the payload are untrusted: always insert fresh rows and remap references.
+    const accountIds = new Map();
+    const categoryIds = new Map();
+    const loanIds = new Map();
+
     // Restore accounts
     if (Array.isArray(data.accounts)) {
-      const stmtWithId = db.prepare(`
-        INSERT OR REPLACE INTO accounts (id, user_id, account_name, bank_name, account_number_masked, account_type, opening_balance, current_balance, is_default, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      const stmtNoId = db.prepare(`
+      const stmt = db.prepare(`
         INSERT INTO accounts (user_id, account_name, bank_name, account_number_masked, account_type, opening_balance, current_balance, is_default, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const a of data.accounts) {
-        if (a.id) {
-          stmtWithId.run(a.id, userId, a.account_name || a.accountName, a.bank_name || a.bankName || '', a.account_number_masked || a.accountNumberMasked || '', a.account_type || a.accountType || 'BANK', a.opening_balance || a.openingBalance || 0, a.current_balance || a.currentBalance || 0, a.is_default || a.isDefault ? 1 : 0, now, now);
-        } else {
-          stmtNoId.run(userId, a.account_name || a.accountName, a.bank_name || a.bankName || '', a.account_number_masked || a.accountNumberMasked || '', a.account_type || a.accountType || 'BANK', a.opening_balance || a.openingBalance || 0, a.current_balance || a.currentBalance || 0, a.is_default || a.isDefault ? 1 : 0, now, now);
-        }
+        const row = stmt.run(userId, a.account_name || a.accountName, a.bank_name || a.bankName || '', a.account_number_masked || a.accountNumberMasked || '', a.account_type || a.accountType || 'BANK', a.opening_balance || a.openingBalance || 0, a.current_balance || a.currentBalance || 0, a.is_default || a.isDefault ? 1 : 0, now, now);
+        if (a.id) accountIds.set(Number(a.id), row.lastInsertRowid);
       }
     }
 
     // Restore categories
     if (Array.isArray(data.categories)) {
-      const stmtWithId = db.prepare(`
-        INSERT OR REPLACE INTO categories (id, user_id, name, type, icon, color, is_default, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `);
-      const stmtNoId = db.prepare(`
+      const stmt = db.prepare(`
         INSERT INTO categories (user_id, name, type, icon, color, is_default, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
       for (const c of data.categories) {
-        if (c.id) {
-          stmtWithId.run(c.id, userId, c.name, c.type, c.icon || 'category', c.color || '#64748B', c.is_default || c.isDefault ? 1 : 0, now);
-        } else {
-          stmtNoId.run(userId, c.name, c.type, c.icon || 'category', c.color || '#64748B', c.is_default || c.isDefault ? 1 : 0, now);
-        }
+        const row = stmt.run(userId, c.name, c.type, c.icon || 'category', c.color || '#64748B', c.is_default || c.isDefault ? 1 : 0, now);
+        if (c.id) categoryIds.set(Number(c.id), row.lastInsertRowid);
       }
     }
+    const mapCategory = (id) => categoryIds.get(Number(id)) ?? null;
 
     // Restore rules
     if (Array.isArray(data.rules)) {
@@ -616,13 +608,18 @@ function restoreBackupData(userId, data) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const r of data.rules) {
-        stmt.run(userId, r.pattern || r.keyword, r.category_id || r.categoryId || null, r.category_name || r.categoryName, r.transaction_type || r.transactionType || 'EXPENSE', r.priority || 10, r.match_type || r.matchType || 'CONTAINS', r.is_active || r.isActive ? 1 : 0, now);
+        stmt.run(userId, r.pattern || r.keyword, mapCategory(r.category_id || r.categoryId), r.category_name || r.categoryName, r.transaction_type || r.transactionType || 'EXPENSE', r.priority || 10, r.match_type || r.matchType || 'CONTAINS', r.is_active || r.isActive ? 1 : 0, now);
       }
     }
 
     // Restore transactions
-    const firstAccount = db.prepare('SELECT id FROM accounts WHERE user_id = ? LIMIT 1').get(userId);
-    const defaultAccId = firstAccount ? firstAccount.id : 1;
+    let defaultAccId = db.prepare('SELECT id FROM accounts WHERE user_id = ? LIMIT 1').get(userId)?.id;
+    if (!defaultAccId && Array.isArray(data.transactions) && data.transactions.length > 0) {
+      defaultAccId = db.prepare(`
+        INSERT INTO accounts (user_id, account_name, bank_name, account_number_masked, account_type, opening_balance, current_balance, is_default, created_at, updated_at)
+        VALUES (?, 'Restored Account', '', '', 'BANK', 0, 0, 1, ?, ?)
+      `).run(userId, now, now).lastInsertRowid;
+    }
 
     if (Array.isArray(data.transactions)) {
       const stmt = db.prepare(`
@@ -630,9 +627,7 @@ function restoreBackupData(userId, data) {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const t of data.transactions) {
-        const rawAccId = t.account_id || t.accountId;
-        const validAccount = rawAccId ? db.prepare('SELECT id FROM accounts WHERE id = ?').get(rawAccId) : null;
-        const targetAccId = validAccount ? validAccount.id : defaultAccId;
+        const targetAccId = accountIds.get(Number(t.account_id || t.accountId)) ?? defaultAccId;
 
         stmt.run(
           userId,
@@ -644,7 +639,7 @@ function restoreBackupData(userId, data) {
           t.amount || 0,
           t.transaction_type || t.transactionType || 'EXPENSE',
           t.balance_after_transaction || t.balanceAfterTransaction || null,
-          t.category_id || t.categoryId || null,
+          mapCategory(t.category_id || t.categoryId),
           t.category_name || t.categoryName || 'Uncategorized',
           t.source || 'RESTORE',
           t.reference_number || t.referenceNumber || '',
@@ -661,12 +656,11 @@ function restoreBackupData(userId, data) {
     // Restore loans
     if (Array.isArray(data.loans)) {
       const stmt = db.prepare(`
-        INSERT OR REPLACE INTO loans (id, user_id, borrower_lender_name, loan_type, amount, total_repaid, remaining_amount, interest_rate, due_date, notes, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO loans (user_id, borrower_lender_name, loan_type, amount, total_repaid, remaining_amount, interest_rate, due_date, notes, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       for (const l of data.loans) {
-        stmt.run(
-          l.id || null,
+        const row = stmt.run(
           userId,
           l.borrower_lender_name || l.borrowerLenderName || 'Unknown',
           l.loan_type || l.loanType || 'GIVEN',
@@ -680,20 +674,22 @@ function restoreBackupData(userId, data) {
           l.created_at || l.createdAt || now,
           l.updated_at || l.updatedAt || now
         );
+        if (l.id) loanIds.set(Number(l.id), row.lastInsertRowid);
       }
     }
 
     // Restore loan repayments
     if (Array.isArray(data.loanRepayments)) {
       const stmt = db.prepare(`
-        INSERT OR REPLACE INTO loan_repayments (id, user_id, loan_id, amount, repayment_date, payment_method, notes, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO loan_repayments (user_id, loan_id, amount, repayment_date, payment_method, notes, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `);
       for (const r of data.loanRepayments) {
+        const loanId = loanIds.get(Number(r.loan_id || r.loanId));
+        if (!loanId) continue; // belongs to no loan in this backup
         stmt.run(
-          r.id || null,
           userId,
-          r.loan_id || r.loanId,
+          loanId,
           r.amount || 0,
           r.repayment_date || r.repaymentDate || new Date(now).toISOString().split('T')[0],
           r.payment_method || r.paymentMethod || 'CASH',

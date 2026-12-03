@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
         BudgetEntity::class,
         PendingTransactionEntity::class
     ],
-    version = 14,
+    version = 16,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -243,6 +243,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_14_15 = object : Migration(14, 15) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `categorization_rules` ADD COLUMN `subcategoryId` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `categorization_rules` ADD COLUMN `subcategoryName` TEXT DEFAULT NULL")
+            }
+        }
+
+        // Lookup indices only: no rows or columns change
+        val MIGRATION_15_16 = object : Migration(15, 16) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                listOf("accountId", "transactionDate", "referenceNumber", "syncId", "importId", "transferId").forEach { column ->
+                    db.execSQL("CREATE INDEX IF NOT EXISTS `index_transactions_$column` ON `transactions` (`$column`)")
+                }
+            }
+        }
+
         fun sanitizeUserKey(userKey: String?): String {
             if (userKey.isNullOrBlank()) return "guest"
             val clean = userKey.trim().lowercase()
@@ -273,7 +289,7 @@ abstract class AppDatabase : RoomDatabase() {
                 AppDatabase::class.java,
                 dbName
             )
-                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
+                .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                 .addCallback(AppDatabaseCallback(context.applicationContext, scope, dbName))
 
             // Only allow destructive migration in debug builds; release builds preserve data and trigger emergency backup

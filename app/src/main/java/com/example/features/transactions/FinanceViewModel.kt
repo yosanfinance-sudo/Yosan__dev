@@ -8,8 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
-import com.example.data.local.DatabaseInitializer
 import com.example.data.local.entity.*
 import com.example.features.auth.data.AuthRepository
 import com.example.features.auth.GetUserProfileUseCase
@@ -752,10 +752,11 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             val finalAccountId = accountId ?: pending.accountId
-            val finalCatId = categoryId ?: pending.categoryId
+            val finalCatId = if (categoryName != null) categoryId else pending.categoryId
             val finalCatName = categoryName ?: pending.categoryName
-            val finalSubcatId = subcategoryId ?: pending.subcategoryId
-            val finalSubcatName = subcategoryName ?: pending.subcategoryName
+            val finalSubcatId = if (categoryName != null) subcategoryId else pending.subcategoryId
+            val finalSubcatName = if (categoryName != null) subcategoryName else pending.subcategoryName
+            val isCatAssigned = finalCatId != null && !finalCatName.equals("Uncategorized", ignoreCase = true)
 
             val debit = if (pending.transactionType == TransactionType.EXPENSE) pending.amount else 0.0
             val credit = if (pending.transactionType == TransactionType.INCOME) pending.amount else 0.0
@@ -770,15 +771,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 transactionType = pending.transactionType,
                 categoryId = finalCatId,
                 categoryName = finalCatName,
-                subcategoryId = finalSubcatId,
-                subcategoryName = finalSubcatName,
+                subcategoryId = if (isCatAssigned) finalSubcatId else null,
+                subcategoryName = if (isCatAssigned) finalSubcatName else null,
                 source = pending.source,
                 notes = if (!pending.referenceNumber.isNullOrBlank()) "Ref: ${pending.referenceNumber}" else "",
                 referenceNumber = pending.referenceNumber ?: "",
                 balanceAfterTransaction = pending.runningBalance,
                 isManual = false,
-                isCategorized = true,
-                categorizationConfidence = 1.0f
+                isCategorized = isCatAssigned,
+                categorizationConfidence = if (isCatAssigned) 1.0f else 0.0f
             )
 
             repository.insertTransaction(tx)
@@ -798,11 +799,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     fun approveAllPendingTransactions(items: List<PendingTransactionEntity>) {
         viewModelScope.launch(Dispatchers.IO) {
-            items.forEach { pending ->
+            val approved = items.map { pending ->
                 val debit = if (pending.transactionType == TransactionType.EXPENSE) pending.amount else 0.0
                 val credit = if (pending.transactionType == TransactionType.INCOME) pending.amount else 0.0
+                val isCatAssigned = pending.categoryId != null && !pending.categoryName.equals("Uncategorized", ignoreCase = true)
 
-                val tx = TransactionEntity(
+                TransactionEntity(
                     accountId = pending.accountId,
                     transactionDate = pending.transactionDate,
                     description = pending.description,
@@ -810,21 +812,23 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     creditAmount = credit,
                     amount = pending.amount,
                     transactionType = pending.transactionType,
-                    categoryId = pending.categoryId,
-                    categoryName = pending.categoryName,
-                    subcategoryId = pending.subcategoryId,
-                    subcategoryName = pending.subcategoryName,
+                    categoryId = if (isCatAssigned) pending.categoryId else null,
+                    categoryName = if (isCatAssigned) pending.categoryName else "Uncategorized",
+                    subcategoryId = if (isCatAssigned) pending.subcategoryId else null,
+                    subcategoryName = if (isCatAssigned) pending.subcategoryName else null,
                     source = pending.source,
                     notes = if (!pending.referenceNumber.isNullOrBlank()) "Ref: ${pending.referenceNumber}" else "",
                     referenceNumber = pending.referenceNumber ?: "",
                     balanceAfterTransaction = pending.runningBalance,
                     isManual = false,
-                    isCategorized = true,
-                    categorizationConfidence = 1.0f
+                    isCategorized = isCatAssigned,
+                    categorizationConfidence = if (isCatAssigned) 1.0f else 0.0f
                 )
-                repository.insertTransaction(tx)
             }
-            database.pendingTransactionDao().approveAll(items.map { it.id })
+            database.withTransaction {
+                repository.insertTransactions(approved)
+                database.pendingTransactionDao().approveAll(items.map { it.id })
+            }
             showMessage("${items.size} transactions approved and added to statement")
             companyExpenseCoordinator.scanForCompanyExpenses()
             triggerAutoBackup()
@@ -959,7 +963,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             val matchesMonth = monthFilter == null || tx.transactionDate.startsWith(monthFilter)
             matchesQuery && matchesType && matchesCat && matchesAcc && matchesMonth
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun setSearchQuery(query: String) { _searchQuery.value = query }
     fun setTypeFilter(type: TransactionType?) { _selectedTypeFilter.value = type }
@@ -1009,37 +1013,59 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
                 val existingCats = database.categoryDao().getAllCategoriesList()
                 val seenCats = mutableMapOf<String, CategoryEntity>()
-                val allTxs = database.transactionDao().getAllTransactionsList()
+                val duplicateCats = mutableListOf<Pair<CategoryEntity, CategoryEntity>>()
                 for (cat in existingCats) {
-                    val key = "${cat.name.trim().lowercase()}_${cat.type}"
+                    // Subcategories may legitimately share a name under different parents
+                    val key = "${cat.name.trim().lowercase()}_${cat.type}_${cat.parentCategoryId}"
                     val surviving = seenCats[key]
                     if (surviving != null) {
-                        // Relink any transaction referencing the duplicate category to the surviving one
-                        allTxs.filter { it.categoryId == cat.id }.forEach { tx ->
-                            database.transactionDao().updateTransactionCategory(
-                                tx.id,
-                                surviving.id,
-                                surviving.name,
-                                tx.transactionType
-                            )
-                        }
-                        database.categoryDao().deleteCategory(cat.id)
+                        duplicateCats.add(cat to surviving)
                     } else {
                         seenCats[key] = cat
                     }
                 }
 
-                val activeRules = database.categorizationRuleDao().getActiveRulesList()
-                val txs = database.transactionDao().getAllTransactionsList()
-                val uncategorized = txs.filter { it.categoryName.equals("Uncategorized", ignoreCase = true) }
-                uncategorized.forEach { tx ->
-                    val result = CategorizationEngine.categorize(tx.description, activeRules, tx.creditAmount > 0.0)
-                    if (result.matchedRule != null) {
-                        database.transactionDao().updateTransactionCategory(tx.id, result.categoryId, result.categoryName, result.transactionType)
+                if (duplicateCats.isNotEmpty()) {
+                    database.withTransaction {
+                        duplicateCats.forEach { (duplicate, surviving) ->
+                            // Relink any transaction referencing the duplicate category to the surviving one
+                            database.transactionDao().getTransactionsByCategoryId(duplicate.id).forEach { tx ->
+                                database.transactionDao().updateTransactionCategory(
+                                    tx.id,
+                                    surviving.id,
+                                    surviving.name,
+                                    tx.transactionType
+                                )
+                            }
+                            database.categoryDao().deleteCategory(duplicate.id)
+                        }
+                        // Drop subcategories orphaned by the removed duplicates
+                        database.categoryDao().deleteSystemCategories()
                     }
                 }
 
-                DatabaseInitializer.seedDefaultSubcategoriesIfMissing(database)
+                val activeRules = database.categorizationRuleDao().getActiveRulesList()
+                if (activeRules.isNotEmpty()) {
+                    val recategorized = database.transactionDao().getUncategorizedTransactions().mapNotNull { tx ->
+                        CategorizationEngine.categorize(tx.description, activeRules, tx.creditAmount > 0.0)
+                            .takeIf { it.matchedRule != null }
+                            ?.let { tx to it }
+                    }
+                    if (recategorized.isNotEmpty()) {
+                        database.withTransaction {
+                            recategorized.forEach { (tx, result) ->
+                                database.transactionDao().updateTransactionCategoryWithSubcategory(
+                                    tx.id,
+                                    result.categoryId,
+                                    result.categoryName,
+                                    result.subcategoryId,
+                                    result.subcategoryName,
+                                    result.transactionType
+                                )
+                            }
+                        }
+                    }
+                }
             } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
 
             companyExpenseCoordinator.scanForCompanyExpenses()
@@ -1067,8 +1093,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         subcategoryId: Long? = null, subcategoryName: String? = null
     ) = transactionCoordinator.addManualTransaction(date, description, amount, type, categoryId, categoryName, accountId, notes, advanceId, subcategoryId, subcategoryName)
 
-    fun updateTransactionCategory(tx: TransactionEntity, newCategory: CategoryEntity) =
-        transactionCoordinator.updateTransactionCategory(tx, newCategory)
+    fun updateTransactionCategory(tx: TransactionEntity, newCategory: CategoryEntity, explicitSubcategory: CategoryEntity? = null) =
+        transactionCoordinator.updateTransactionCategory(tx, newCategory, explicitSubcategory)
 
     fun updateTransactionSubcategory(tx: TransactionEntity, subcategory: CategoryEntity?) =
         transactionCoordinator.updateTransactionSubcategory(tx, subcategory)
@@ -1163,7 +1189,14 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     // Delegated Category & Rule Methods
     fun acceptSmartRule(prompt: SmartRulePrompt) = categoryRuleCoordinator.acceptSmartRule(prompt)
     fun dismissSmartRule() = categoryRuleCoordinator.dismissSmartRule()
-    fun addRule(keyword: String, category: CategoryEntity, priority: Int, matchType: MatchType) = categoryRuleCoordinator.addRule(keyword, category, priority, matchType)
+    fun addRule(
+        keyword: String,
+        category: CategoryEntity,
+        priority: Int,
+        matchType: MatchType,
+        subcategoryId: Long? = null,
+        subcategoryName: String? = null
+    ) = categoryRuleCoordinator.addRule(keyword, category, priority, matchType, subcategoryId, subcategoryName)
     fun toggleRule(id: Long, isActive: Boolean) = categoryRuleCoordinator.toggleRule(id, isActive)
     fun deleteRule(id: Long) = categoryRuleCoordinator.deleteRule(id)
     fun updateRule(rule: CategorizationRuleEntity) = categoryRuleCoordinator.updateRule(rule)

@@ -1642,7 +1642,7 @@ private fun StatementHeaderAction(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             color = tint,
             maxLines = 1

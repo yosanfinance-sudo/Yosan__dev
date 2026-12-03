@@ -109,11 +109,46 @@ fun MainContainerScreen(
 
     val userProfile by viewModel.userProfile.collectAsState()
 
+    // 1. App Startup: For first-time users, show the Statement section first
     LaunchedEffect(userProfile?.email) {
         val currentEmail = userProfile?.email
-        if (!appPreferences.isProductTourCompletedForUser(currentEmail)) {
-            currentSubScreen = SubScreen.IMPORT_STATEMENT
-            SpotlightTourManager.startTour()
+        if (!appPreferences.isSectionTourCompleted("STATEMENTS", currentEmail)) {
+            currentTab = MainTab.TRANSACTIONS
+            currentSubScreen = SubScreen.NONE
+            SpotlightTourManager.startStep(SpotlightStep.IMPORT_STATEMENT)
+        }
+    }
+
+    // 2. Contextual per-section tour triggering when entering each section
+    LaunchedEffect(currentTab, currentSubScreen, userProfile?.email) {
+        val currentEmail = userProfile?.email
+        if (currentSubScreen == SubScreen.COMPANY_EXPENSES) {
+            if (!appPreferences.isSectionTourCompleted("OFFICIAL_EXPENSES", currentEmail) && SpotlightTourManager.activeStep == null) {
+                SpotlightTourManager.startStep(SpotlightStep.OFFICIAL_EXPENSES)
+            }
+        } else if (currentSubScreen == SubScreen.NONE) {
+            when (currentTab) {
+                MainTab.TRANSACTIONS -> {
+                    if (!appPreferences.isSectionTourCompleted("STATEMENTS", currentEmail) && SpotlightTourManager.activeStep == null) {
+                        SpotlightTourManager.startStep(SpotlightStep.IMPORT_STATEMENT)
+                    }
+                }
+                MainTab.DASHBOARD -> {
+                    if (!appPreferences.isSectionTourCompleted("DASHBOARD", currentEmail) && appPreferences.isSectionTourCompleted("STATEMENTS", currentEmail) && SpotlightTourManager.activeStep == null) {
+                        SpotlightTourManager.startStep(SpotlightStep.DASHBOARD_CASHFLOW)
+                    }
+                }
+                MainTab.REPORTS -> {
+                    if (!appPreferences.isSectionTourCompleted("REPORTS", currentEmail) && SpotlightTourManager.activeStep == null) {
+                        SpotlightTourManager.startStep(SpotlightStep.REPORTS_PDF)
+                    }
+                }
+                MainTab.SETTINGS -> {
+                    if (!appPreferences.isSectionTourCompleted("SETTINGS", currentEmail) && SpotlightTourManager.activeStep == null) {
+                        SpotlightTourManager.startStep(SpotlightStep.SETTINGS_SECURITY)
+                    }
+                }
+            }
         }
     }
     var showIntroNoteDialog by remember { mutableStateOf(false) }
@@ -693,8 +728,6 @@ fun MainContainerScreen(
                             SpotlightTourManager.nextStep()
                         }
                         SpotlightStep.STATEMENTS_LEDGER -> {
-                            currentSubScreen = SubScreen.NONE
-                            currentTab = MainTab.TRANSACTIONS
                             SpotlightTourManager.nextStep()
                         }
                         SpotlightStep.STATEMENTS_FILTER -> {
@@ -702,27 +735,24 @@ fun MainContainerScreen(
                             SpotlightTourManager.nextStep()
                         }
                         SpotlightStep.IMPORT_HISTORY -> {
-                            currentSubScreen = SubScreen.COMPANY_EXPENSES
-                            SpotlightTourManager.nextStep()
+                            appPreferences.setSectionTourCompleted("STATEMENTS", userProfile?.email, true)
+                            SpotlightTourManager.dismissTour()
+                            android.widget.Toast.makeText(context, "Statements tour completed! Explore other sections when you're ready.", android.widget.Toast.LENGTH_SHORT).show()
                         }
                         SpotlightStep.OFFICIAL_EXPENSES -> {
-                            currentSubScreen = SubScreen.NONE
-                            currentTab = MainTab.DASHBOARD
-                            SpotlightTourManager.nextStep()
+                            appPreferences.setSectionTourCompleted("OFFICIAL_EXPENSES", userProfile?.email, true)
+                            SpotlightTourManager.dismissTour()
                         }
                         SpotlightStep.DASHBOARD_CASHFLOW -> {
-                            currentSubScreen = SubScreen.NONE
-                            currentTab = MainTab.REPORTS
-                            SpotlightTourManager.nextStep()
+                            appPreferences.setSectionTourCompleted("DASHBOARD", userProfile?.email, true)
+                            SpotlightTourManager.dismissTour()
                         }
                         SpotlightStep.REPORTS_PDF -> {
-                            currentSubScreen = SubScreen.NONE
-                            currentTab = MainTab.SETTINGS
-                            SpotlightTourManager.nextStep()
+                            appPreferences.setSectionTourCompleted("REPORTS", userProfile?.email, true)
+                            SpotlightTourManager.dismissTour()
                         }
                         SpotlightStep.SETTINGS_SECURITY -> {
-                            currentSubScreen = SubScreen.NONE
-                            currentTab = MainTab.DASHBOARD
+                            appPreferences.setSectionTourCompleted("SETTINGS", userProfile?.email, true)
                             appPreferences.setProductTourCompletedForUser(userProfile?.email, true)
                             SpotlightTourManager.dismissTour()
                         }
@@ -731,22 +761,16 @@ fun MainContainerScreen(
                 onBack = {
                     when (tourStep) {
                         SpotlightStep.SETTINGS_SECURITY -> {
-                            currentSubScreen = SubScreen.NONE
-                            currentTab = MainTab.REPORTS
-                            SpotlightTourManager.previousStep()
+                            SpotlightTourManager.dismissTour()
                         }
                         SpotlightStep.REPORTS_PDF -> {
-                            currentSubScreen = SubScreen.NONE
-                            currentTab = MainTab.DASHBOARD
-                            SpotlightTourManager.previousStep()
+                            SpotlightTourManager.dismissTour()
                         }
                         SpotlightStep.DASHBOARD_CASHFLOW -> {
-                            currentSubScreen = SubScreen.COMPANY_EXPENSES
-                            SpotlightTourManager.previousStep()
+                            SpotlightTourManager.dismissTour()
                         }
                         SpotlightStep.OFFICIAL_EXPENSES -> {
-                            currentSubScreen = SubScreen.IMPORT_STATEMENT
-                            SpotlightTourManager.previousStep()
+                            SpotlightTourManager.dismissTour()
                         }
                         SpotlightStep.IMPORT_HISTORY -> {
                             currentSubScreen = SubScreen.NONE
@@ -763,14 +787,29 @@ fun MainContainerScreen(
                             SpotlightTourManager.previousStep()
                         }
                         SpotlightStep.IMPORT_STATEMENT -> {
-                            SpotlightTourManager.previousStep()
+                            SpotlightTourManager.dismissTour()
                         }
                     }
                 },
                 onDismiss = {
-                    currentSubScreen = SubScreen.NONE
-                    currentTab = MainTab.DASHBOARD
-                    appPreferences.setProductTourCompletedForUser(userProfile?.email, true)
+                    when (tourStep) {
+                        SpotlightStep.IMPORT_STATEMENT, SpotlightStep.STATEMENTS_LEDGER, SpotlightStep.STATEMENTS_FILTER, SpotlightStep.IMPORT_HISTORY -> {
+                            appPreferences.setSectionTourCompleted("STATEMENTS", userProfile?.email, true)
+                        }
+                        SpotlightStep.OFFICIAL_EXPENSES -> {
+                            appPreferences.setSectionTourCompleted("OFFICIAL_EXPENSES", userProfile?.email, true)
+                        }
+                        SpotlightStep.DASHBOARD_CASHFLOW -> {
+                            appPreferences.setSectionTourCompleted("DASHBOARD", userProfile?.email, true)
+                        }
+                        SpotlightStep.REPORTS_PDF -> {
+                            appPreferences.setSectionTourCompleted("REPORTS", userProfile?.email, true)
+                        }
+                        SpotlightStep.SETTINGS_SECURITY -> {
+                            appPreferences.setSectionTourCompleted("SETTINGS", userProfile?.email, true)
+                            appPreferences.setProductTourCompletedForUser(userProfile?.email, true)
+                        }
+                    }
                     SpotlightTourManager.dismissTour()
                 }
             )

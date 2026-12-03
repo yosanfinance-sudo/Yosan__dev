@@ -17,15 +17,3 @@ class GetAccountsUseCase(private val repository: TransactionRepository) {
 class GetCategoriesUseCase(private val repository: TransactionRepository) {
     operator fun invoke(): Flow<List<CategoryEntity>> = repository.allCategories
 }
-
-class AddTransactionUseCase(private val repository: TransactionRepository) {
-    suspend operator fun invoke(transaction: TransactionEntity): Long {
-        return repository.insertTransaction(transaction)
-    }
-}
-
-class DeleteTransactionUseCase(private val repository: TransactionRepository) {
-    suspend operator fun invoke(id: Long) {
-        repository.deleteTransaction(id)
-    }
-}

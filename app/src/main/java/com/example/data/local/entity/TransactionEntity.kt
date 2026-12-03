@@ -2,6 +2,7 @@ package com.example.data.local.entity
 
 import androidx.compose.runtime.Immutable
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 enum class TransactionType {
@@ -9,7 +10,17 @@ enum class TransactionType {
 }
 
 @Immutable
-@Entity(tableName = "transactions")
+@Entity(
+    tableName = "transactions",
+    indices = [
+        Index("accountId"),
+        Index("transactionDate"),
+        Index("referenceNumber"),
+        Index("syncId"),
+        Index("importId"),
+        Index("transferId")
+    ]
+)
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,

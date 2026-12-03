@@ -141,21 +141,13 @@ fun OnboardingScreen(
         }
     }
 
-    val handleSelectedEmail: (String, String?, String?) -> Unit = { rawEmail, explicitName, idToken ->
-        val cleanEmail = rawEmail.trim().lowercase()
-        if (cleanEmail.isNotBlank()) {
-            val autoName = GoogleAuthManager.formatEmailAsReadableName(cleanEmail)
-
-            userName = autoName
-            emailInput = cleanEmail
-            officialExpenseKeywordInput = appPreferences.getOfficialExpenseKeywordForUser(cleanEmail).ifBlank { "Company" }
-
-            authViewModel.signInWithGoogleAccount(
-                email = cleanEmail,
-                name = autoName,
-                idToken = idToken,
-                markOnboardingCompleted = false
-            ) { finalClaims ->
+    val googleAccountLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val picked = GoogleAuthManager(context).claimsFromPickerResult(res.data) ?: return@rememberLauncherForActivityResult
+        authViewModel.signInWithGoogleAccount(
+            account = picked,
+            onComplete = { finalClaims ->
                 val finalName = GoogleAuthManager.formatEmailAsReadableName(finalClaims.email)
                 userName = finalName
                 emailInput = finalClaims.email
@@ -163,50 +155,17 @@ fun OnboardingScreen(
                 appPreferences.lastUserName = finalName
                 appPreferences.lastUserEmail = finalClaims.email
 
-                // Registration confirmed: show explicit Enter Dashboard button instead of auto-redirecting
                 confirmedAccountName = finalName
                 confirmedAccountEmail = finalClaims.email
                 isConfirmedOffline = false
                 isRegistrationConfirmed = true
             }
-        }
+        )
     }
 
-    val systemAccountPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        appPreferences.isExternalIntentActive = false
-        val selectedEmail = result.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME)
-        if (result.resultCode == android.app.Activity.RESULT_OK && !selectedEmail.isNullOrBlank()) {
-            handleSelectedEmail(selectedEmail, null, null)
-        }
-    }
-
-    val googleSignInLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        appPreferences.isExternalIntentActive = false
-        val googleAuthManager = GoogleAuthManager(context)
-        val claims = if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
-            googleAuthManager.getSignedInAccountFromIntent(result.data)
-        } else null
-        val selectedEmail = claims?.email
-            ?: result.data?.getStringExtra(android.accounts.AccountManager.KEY_ACCOUNT_NAME)
-        if (!selectedEmail.isNullOrBlank()) {
-            handleSelectedEmail(selectedEmail, claims?.name, claims?.idToken)
-        } else if (result.data != null) {
-            // Fall back cleanly to system account chooser on unsuccessful Google Play Services sign-in
-            val pickerIntent = googleAuthManager.createSystemAccountPickerIntent()
-            if (pickerIntent != null) {
-                try {
-                    appPreferences.isExternalIntentActive = true
-                    systemAccountPickerLauncher.launch(pickerIntent)
-                } catch (e: Exception) {
-                    appPreferences.isExternalIntentActive = false
-                    android.util.Log.e("Onboarding", "Picker fallback error: ${e.message}")
-                }
-            }
-        }
+    val startGoogleSignIn: () -> Unit = {
+        authViewModel.clearError()
+        googleAccountLauncher.launch(GoogleAuthManager(context).createAccountPickerIntent())
     }
 
     var showWalkthroughDialog by remember { mutableStateOf(false) }
@@ -314,7 +273,12 @@ fun OnboardingScreen(
                                     )
 
                                     Text(
-                                        text = "Welcome to Yosan, $confirmedAccountName",
+                                        // A name derived from the email would repeat the address shown just below
+                                        text = if (!isConfirmedOffline && GoogleAuthManager.isNameDerivedFromEmail(confirmedAccountName, confirmedAccountEmail)) {
+                                            "Welcome to Yosan"
+                                        } else {
+                                            "Welcome to Yosan, $confirmedAccountName"
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
@@ -475,53 +439,11 @@ fun OnboardingScreen(
 
                                     Spacer(modifier = Modifier.height(16.dp))
 
-                                    // 1. Primary Action: Continue with Google
+                                    // 1. Primary Action: Sign in with Google
                                     Button(
                                         onClick = {
                                             HapticHelper.vibrateClick(context)
-                                            authViewModel.signInWithGoogle(
-                                                context = context,
-                                                onFallbackPicker = {
-                                                    val googleAuthManager = GoogleAuthManager(context)
-                                                    val pickerIntent = googleAuthManager.createSystemAccountPickerIntent()
-                                                    if (pickerIntent != null) {
-                                                        try {
-                                                            appPreferences.isExternalIntentActive = true
-                                                            systemAccountPickerLauncher.launch(pickerIntent)
-                                                        } catch (_: Exception) {
-                                                            appPreferences.isExternalIntentActive = false
-                                                            try {
-                                                                val signInIntent = googleAuthManager.getGoogleSignInIntent()
-                                                                appPreferences.isExternalIntentActive = true
-                                                                googleSignInLauncher.launch(signInIntent)
-                                                            } catch (_: Exception) {
-                                                                appPreferences.isExternalIntentActive = false
-                                                            }
-                                                        }
-                                                    } else {
-                                                        try {
-                                                            val signInIntent = googleAuthManager.getGoogleSignInIntent()
-                                                            appPreferences.isExternalIntentActive = true
-                                                            googleSignInLauncher.launch(signInIntent)
-                                                        } catch (_: Exception) {
-                                                            appPreferences.isExternalIntentActive = false
-                                                        }
-                                                    }
-                                                },
-                                                onComplete = { finalClaims ->
-                                                    val finalName = GoogleAuthManager.formatEmailAsReadableName(finalClaims.email)
-                                                    userName = finalName
-                                                    emailInput = finalClaims.email
-                                                    authViewModel.setStoragePreference(selectedStorageMode)
-                                                    appPreferences.lastUserName = finalName
-                                                    appPreferences.lastUserEmail = finalClaims.email
-
-                                                    confirmedAccountName = finalName
-                                                    confirmedAccountEmail = finalClaims.email
-                                                    isConfirmedOffline = false
-                                                    isRegistrationConfirmed = true
-                                                }
-                                            )
+                                            startGoogleSignIn()
                                         },
                                         enabled = !authLoading,
                                         modifier = Modifier
@@ -550,7 +472,7 @@ fun OnboardingScreen(
                                             )
                                             Spacer(modifier = Modifier.width(10.dp))
                                             Text(
-                                                text = "Continue with Google",
+                                                text = "Sign in with Google",
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.SemiBold
                                             )
@@ -643,24 +565,7 @@ fun OnboardingScreen(
                                             if (rememberedAccounts.isNotEmpty()) {
                                                 showSwitchAccountDialog = true
                                             } else {
-                                                val googleAuthManager = GoogleAuthManager(context)
-                                                val pickerIntent = googleAuthManager.createSystemAccountPickerIntent()
-                                                if (pickerIntent != null) {
-                                                    try {
-                                                        appPreferences.isExternalIntentActive = true
-                                                        systemAccountPickerLauncher.launch(pickerIntent)
-                                                    } catch (_: Exception) {
-                                                        appPreferences.isExternalIntentActive = false
-                                                    }
-                                                } else {
-                                                    try {
-                                                        val signInIntent = googleAuthManager.getGoogleSignInIntent()
-                                                        appPreferences.isExternalIntentActive = true
-                                                        googleSignInLauncher.launch(signInIntent)
-                                                    } catch (_: Exception) {
-                                                        appPreferences.isExternalIntentActive = false
-                                                    }
-                                                }
+                                                startGoogleSignIn()
                                             }
                                         },
                                         modifier = Modifier
@@ -685,7 +590,6 @@ fun OnboardingScreen(
                                     }
 
                                 authError?.let { err ->
-                                    val isDevError = GoogleAuthManager.isDeveloperConsoleError(Exception(err))
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Card(
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)),
@@ -704,50 +608,10 @@ fun OnboardingScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(10.dp))
                                                 Text(
-                                                    text = if (isDevError) "Google Cloud requires SHA-1 registration for 1-tap sign-in." else err,
+                                                    text = err,
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onErrorContainer
                                                 )
-                                            }
-                                            if (isDevError) {
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Button(
-                                                        onClick = {
-                                                            val googleAuthManager = GoogleAuthManager(context)
-                                                            val pickerIntent = googleAuthManager.createSystemAccountPickerIntent()
-                                                            if (pickerIntent != null) {
-                                                                try {
-                                                                    appPreferences.isExternalIntentActive = true
-                                                                    systemAccountPickerLauncher.launch(pickerIntent)
-                                                                } catch (_: Exception) {
-                                                                    appPreferences.isExternalIntentActive = false
-                                                                }
-                                                            }
-                                                        },
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-                                                    ) {
-                                                        Text("Choose Account", style = MaterialTheme.typography.labelMedium)
-                                                    }
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            val currentSha1 = GoogleAuthManager.getSigningCertificateSha1(context)
-                                                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                                                            val clip = android.content.ClipData.newPlainText("SHA-1", currentSha1)
-                                                            clipboard?.setPrimaryClip(clip)
-                                                            android.widget.Toast.makeText(context, "Copied SHA-1 to clipboard!", android.widget.Toast.LENGTH_SHORT).show()
-                                                        },
-                                                        modifier = Modifier.weight(1f),
-                                                        shape = RoundedCornerShape(8.dp)
-                                                    ) {
-                                                        Text("Copy SHA-1", style = MaterialTheme.typography.labelMedium)
-                                                    }
-                                                }
                                             }
                                         }
                                     }
@@ -1361,7 +1225,8 @@ fun OnboardingScreen(
                                 acc.email.equals("offline", ignoreCase = true) ||
                                 acc.email.equals("guest", ignoreCase = true)
                             val isTargetBioEnabled = appPreferences.isBiometricEnabledForUser(acc.email)
-                            val targetName = acc.name.ifBlank { if (isTargetOffline) "Offline Profile" else "User" }
+                            val showEmailOnly = !isTargetOffline && GoogleAuthManager.isNameDerivedFromEmail(acc.name, acc.email)
+                            val targetName = if (showEmailOnly) acc.email else acc.name.ifBlank { if (isTargetOffline) "Offline Profile" else "User" }
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1436,7 +1301,10 @@ fun OnboardingScreen(
                                             Text(
                                                 text = targetName,
                                                 style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false)
                                             )
                                             if (isTargetBioEnabled) {
                                                 Spacer(modifier = Modifier.width(4.dp))
@@ -1448,13 +1316,15 @@ fun OnboardingScreen(
                                                 )
                                             }
                                         }
-                                        Text(
-                                            text = if (isTargetOffline) "Offline Profile" else acc.email,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        if (!showEmailOnly) {
+                                            Text(
+                                                text = if (isTargetOffline) "Offline Profile" else acc.email,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                     IconButton(
                                         onClick = {
@@ -1479,24 +1349,7 @@ fun OnboardingScreen(
                     OutlinedButton(
                         onClick = {
                             showSwitchAccountDialog = false
-                            val googleAuthManager = GoogleAuthManager(context)
-                            val pickerIntent = googleAuthManager.createSystemAccountPickerIntent()
-                            if (pickerIntent != null) {
-                                try {
-                                    appPreferences.isExternalIntentActive = true
-                                    systemAccountPickerLauncher.launch(pickerIntent)
-                                } catch (_: Exception) {
-                                    appPreferences.isExternalIntentActive = false
-                                }
-                            } else {
-                                try {
-                                    val signInIntent = googleAuthManager.getGoogleSignInIntent()
-                                    appPreferences.isExternalIntentActive = true
-                                    googleSignInLauncher.launch(signInIntent)
-                                } catch (_: Exception) {
-                                    appPreferences.isExternalIntentActive = false
-                                }
-                            }
+                            startGoogleSignIn()
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp)
@@ -1543,57 +1396,5 @@ fun OnboardingScreen(
                 }
             }
         )
-    }
-}
-
-@Composable
-private fun IntroFeatureCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconTint: Color,
-    containerColor: Color,
-    title: String,
-    description: String
-) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        border = BorderStroke(1.dp, iconTint.copy(alpha = 0.22f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            Surface(
-                shape = CircleShape,
-                color = iconTint.copy(alpha = 0.16f),
-                modifier = Modifier.size(38.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 16.sp
-                )
-            }
-        }
     }
 }

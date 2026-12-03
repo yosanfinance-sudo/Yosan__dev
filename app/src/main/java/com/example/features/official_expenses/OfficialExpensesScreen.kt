@@ -559,7 +559,7 @@ fun OfficialExpensesScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                items(advanceSummaries, key = { it.advanceId }) { summary ->
+                items(advanceSummaries, key = { it.advanceId }, contentType = { "advance_card" }) { summary ->
                     AdvanceSetCard(
                         summary = summary,
                         onAddSpendClick = onAddExpenseClick,
@@ -612,7 +612,7 @@ fun OfficialExpensesScreen(
                 }
             }
         } else {
-            items(filteredExpenses, key = { it.id }) { expense ->
+            items(filteredExpenses, key = { it.id }, contentType = { "expense_card" }) { expense ->
                 val isSelected = selectedExpenseIds.contains(expense.id)
                 OfficialExpenseCard(
                     expense = expense,

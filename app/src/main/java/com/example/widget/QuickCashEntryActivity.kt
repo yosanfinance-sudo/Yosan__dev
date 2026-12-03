@@ -201,12 +201,13 @@ class QuickCashEntryActivity : ComponentActivity() {
 
                 val debit = if (txType == TransactionType.INCOME) 0.0 else amount
                 val credit = if (txType == TransactionType.INCOME) amount else 0.0
-                val catName = category?.name ?: if (txType == TransactionType.INCOME) "Income" else "Cash Expense"
+                val catName = category?.name ?: "Uncategorized"
+                val isCatAssigned = category != null
 
                 val transaction = TransactionEntity(
                     accountId = targetAccount.id,
                     transactionDate = date,
-                    description = description.ifBlank { catName },
+                    description = description.ifBlank { if (isCatAssigned) catName else if (txType == TransactionType.INCOME) "Income" else "Cash Expense" },
                     debitAmount = debit,
                     creditAmount = credit,
                     amount = amount,
@@ -217,7 +218,8 @@ class QuickCashEntryActivity : ComponentActivity() {
                     source = "WIDGET",
                     notes = notes.ifBlank { "Logged via Yosan Quick Widget" },
                     isManual = true,
-                    isCategorized = true
+                    isCategorized = isCatAssigned,
+                    categorizationConfidence = if (isCatAssigned) 1.0f else 0.0f
                 )
                 db.transactionDao().insertTransaction(transaction)
                 db.accountDao().updateBalance(targetAccount.id, newBalance)
@@ -346,7 +348,7 @@ fun QuickCashBottomSheetContent(
                 // 2. Load categories from DB (never seed defaults - user may have intentionally cleared them)
                 val catList = db.categoryDao().getAllCategoriesList()
                 categories = catList
-                selectedCategory = catList.firstOrNull { it.type == CategoryType.EXPENSE }
+                selectedCategory = null
             } catch (e: Exception) {
                 android.util.Log.e("QuickCashEntry", "Failed loading database metadata", e)
             }
@@ -363,10 +365,6 @@ fun QuickCashBottomSheetContent(
         }
         if (parsed.note.isNotBlank()) {
             description = parsed.note
-        }
-        val matched = QuickCashParser.matchCategory(parsed.suggestedCategoryName, categories)
-        if (matched != null) {
-            selectedCategory = matched
         }
     }
 
@@ -500,7 +498,7 @@ fun QuickCashBottomSheetContent(
                             selected = selectedTab == AddTab.EXPENSE,
                             onClick = {
                                 selectedTab = AddTab.EXPENSE
-                                selectedCategory = categories.firstOrNull { it.type == CategoryType.EXPENSE }
+                                selectedCategory = null
                             },
                             label = { Text("Expense") },
                             colors = FilterChipDefaults.filterChipColors(
@@ -514,7 +512,7 @@ fun QuickCashBottomSheetContent(
                             selected = selectedTab == AddTab.INCOME,
                             onClick = {
                                 selectedTab = AddTab.INCOME
-                                selectedCategory = categories.firstOrNull { it.type == CategoryType.INCOME }
+                                selectedCategory = null
                             },
                             label = { Text("Income") },
                             colors = FilterChipDefaults.filterChipColors(
@@ -706,13 +704,32 @@ fun QuickCashBottomSheetContent(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     val filteredCats = categories.filter {
-                        if (selectedTab == AddTab.INCOME) it.type == CategoryType.INCOME else it.type == CategoryType.EXPENSE
+                        it.parentCategoryId == null && if (selectedTab == AddTab.INCOME) it.type == CategoryType.INCOME else it.type == CategoryType.EXPENSE
                     }
 
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        item {
+                            FilterChip(
+                                selected = selectedCategory == null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    selectedCategory = null
+                                },
+                                label = { Text("Uncategorized") },
+                                leadingIcon = if (selectedCategory == null) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                } else null
+                            )
+                        }
                         items(filteredCats) { cat ->
                             val isSelected = selectedCategory?.id == cat.id
                             val catColor = try {

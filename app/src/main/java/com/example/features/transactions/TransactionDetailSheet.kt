@@ -469,71 +469,73 @@ fun TransactionDetailSheet(
                         categories.filter { it.parentCategoryId == activeParentCategory.id }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Subcategory for ${activeParentCategory.name}",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        TextButton(
-                            onClick = {
-                                newSubcategoryName = ""
-                                showAddSubcategoryDialog = true
-                            },
-                            contentPadding = PaddingValues(0.dp)
+                    if (availableSubcategories.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("+ Subcategory", fontSize = 12.sp)
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val isGeneralSelected = currentTx.subcategoryId == null && currentTx.subcategoryName.isNullOrBlank()
-                        FilterChip(
-                            selected = isGeneralSelected,
-                            onClick = {
-                                if (!isGeneralSelected) {
-                                    viewModel.updateTransactionSubcategory(currentTx, null)
-                                }
-                            },
-                            label = { Text("General / None", style = MaterialTheme.typography.labelSmall) },
-                            leadingIcon = if (isGeneralSelected) {
-                                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
-                            } else null
-                        )
-
-                        availableSubcategories.forEach { subcat ->
-                            val isSubSelected = currentTx.subcategoryId == subcat.id ||
-                                    (currentTx.subcategoryId == null && currentTx.subcategoryName.equals(subcat.name, ignoreCase = true))
-
-                            FilterChip(
-                                selected = isSubSelected,
+                            Text(
+                                text = "Subcategory for ${activeParentCategory.name}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            TextButton(
                                 onClick = {
-                                    if (isSubSelected) {
+                                    newSubcategoryName = ""
+                                    showAddSubcategoryDialog = true
+                                },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("+ Subcategory", fontSize = 12.sp)
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            val isGeneralSelected = currentTx.subcategoryId == null && currentTx.subcategoryName.isNullOrBlank()
+                            FilterChip(
+                                selected = isGeneralSelected,
+                                onClick = {
+                                    if (!isGeneralSelected) {
                                         viewModel.updateTransactionSubcategory(currentTx, null)
-                                    } else {
-                                        viewModel.updateTransactionSubcategory(currentTx, subcat)
                                     }
                                 },
-                                label = { Text(subcat.name, style = MaterialTheme.typography.labelSmall) },
-                                leadingIcon = if (isSubSelected) {
+                                label = { Text("None", style = MaterialTheme.typography.labelSmall) },
+                                leadingIcon = if (isGeneralSelected) {
                                     { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
                                 } else null
                             )
+
+                            availableSubcategories.forEach { subcat ->
+                                val isSubSelected = currentTx.subcategoryId == subcat.id ||
+                                        (currentTx.subcategoryId == null && currentTx.subcategoryName.equals(subcat.name, ignoreCase = true))
+
+                                FilterChip(
+                                    selected = isSubSelected,
+                                    onClick = {
+                                        if (isSubSelected) {
+                                            viewModel.updateTransactionSubcategory(currentTx, null)
+                                        } else {
+                                            viewModel.updateTransactionSubcategory(currentTx, subcat)
+                                        }
+                                    },
+                                    label = { Text(subcat.name, style = MaterialTheme.typography.labelSmall) },
+                                    leadingIcon = if (isSubSelected) {
+                                        { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp)) }
+                                    } else null
+                                )
+                            }
                         }
                     }
                 }
@@ -1050,7 +1052,6 @@ fun TransactionDetailSheet(
                                                 .clip(RoundedCornerShape(8.dp))
                                                 .clickable {
                                                     viewModel.updateTransactionCategory(currentTx, cat)
-                                                    viewModel.updateTransactionSubcategory(currentTx, null)
                                                     showCategoryPicker = false
                                                 }
                                                 .padding(vertical = 8.dp, horizontal = 6.dp),
@@ -1083,8 +1084,7 @@ fun TransactionDetailSheet(
                                                             .fillMaxWidth()
                                                             .clip(RoundedCornerShape(6.dp))
                                                             .clickable {
-                                                                viewModel.updateTransactionCategory(currentTx, cat)
-                                                                viewModel.updateTransactionSubcategory(currentTx, sub)
+                                                                viewModel.updateTransactionCategory(currentTx, cat, sub)
                                                                 showCategoryPicker = false
                                                             }
                                                             .padding(vertical = 6.dp, horizontal = 6.dp),

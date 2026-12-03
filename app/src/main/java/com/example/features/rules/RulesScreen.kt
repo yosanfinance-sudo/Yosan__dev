@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.BorderStroke
@@ -67,6 +69,9 @@ fun RulesScreen(
     var editingCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var catName by remember { mutableStateOf("") }
     var catType by remember { mutableStateOf(CategoryType.EXPENSE) }
+    var isSubcategory by remember { mutableStateOf(false) }
+    var selectedParentId by remember { mutableStateOf<Long?>(null) }
+    var catKeywords by remember { mutableStateOf("") }
     val colorsList = listOf("#EF4444", "#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899", "#06B6D4", "#94A3B8")
     var selectedColorHex by remember { mutableStateOf(colorsList.first()) }
 
@@ -349,6 +354,9 @@ fun RulesScreen(
                                 editingCategory = null
                                 catName = ""
                                 catType = CategoryType.EXPENSE
+                                isSubcategory = false
+                                selectedParentId = null
+                                catKeywords = ""
                                 selectedColorHex = colorsList.first()
                                 showAddCatDialog = true
                             },
@@ -429,6 +437,9 @@ fun RulesScreen(
                                         editingCategory = cat
                                         catName = cat.name
                                         catType = cat.type
+                                        isSubcategory = cat.parentCategoryId != null
+                                        selectedParentId = cat.parentCategoryId
+                                        catKeywords = ""
                                         selectedColorHex = cat.colorHex
                                         showAddCatDialog = true
                                     }
@@ -481,7 +492,13 @@ fun RulesScreen(
     // Add/Edit Rule Dialog
     if (showAddRuleDialog || editingRule != null) {
         var keyword by remember(showAddRuleDialog, editingRule) { mutableStateOf(editingRule?.keyword ?: "") }
-        var selectedCategory by remember(showAddRuleDialog, editingRule) { mutableStateOf(categories.firstOrNull { it.id == editingRule?.categoryId } ?: categories.firstOrNull()) }
+        var selectedCategory by remember(showAddRuleDialog, editingRule, categories) {
+            val rootCats = categories.filter { it.parentCategoryId == null }
+            mutableStateOf(rootCats.firstOrNull { it.id == editingRule?.categoryId } ?: rootCats.firstOrNull())
+        }
+        var selectedSubcategory by remember(showAddRuleDialog, editingRule, categories) {
+            mutableStateOf(categories.firstOrNull { it.id == editingRule?.subcategoryId })
+        }
 
         // Build all unique words from all transaction descriptions for suggestions
         val allDescriptionWords = remember(allTransactions) {
@@ -590,32 +607,69 @@ fun RulesScreen(
                         }
                     }
 
+                    val rootCategories = remember(categories) { categories.filter { it.parentCategoryId == null } }
+                    val availableSubcategories = remember(categories, selectedCategory) {
+                        if (selectedCategory != null) categories.filter { it.parentCategoryId == selectedCategory?.id } else emptyList()
+                    }
+
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(text = "Assign to Category", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    LazyColumn(modifier = Modifier.height(120.dp)) {
-                        items(categories) { cat ->
+                    LazyColumn(modifier = Modifier.height(110.dp)) {
+                        items(rootCategories) { cat ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { selectedCategory = cat }
-                                    .padding(vertical = 6.dp),
+                                    .clickable {
+                                        selectedCategory = cat
+                                        selectedSubcategory = null
+                                    }
+                                    .padding(vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 RadioButton(
                                     selected = selectedCategory?.id == cat.id,
-                                    onClick = { selectedCategory = cat }
+                                    onClick = {
+                                        selectedCategory = cat
+                                        selectedSubcategory = null
+                                    }
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Box(
                                     modifier = Modifier
                                         .size(10.dp)
                                         .clip(CircleShape)
-                                        .background(Color(android.graphics.Color.parseColor(cat.colorHex)))
+                                        .background(try { Color(android.graphics.Color.parseColor(cat.colorHex)) } catch (_: Exception) { Color.Gray })
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(text = cat.name, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
+
+                    if (availableSubcategories.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(text = "Assign to Subcategory (Optional)", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedSubcategory == null,
+                                onClick = { selectedSubcategory = null },
+                                label = { Text("None") }
+                            )
+                            availableSubcategories.forEach { sub ->
+                                val isSel = selectedSubcategory?.id == sub.id
+                                FilterChip(
+                                    selected = isSel,
+                                    onClick = { selectedSubcategory = if (isSel) null else sub },
+                                    label = { Text(sub.name) }
+                                )
                             }
                         }
                     }
@@ -636,6 +690,8 @@ fun RulesScreen(
                                 val cat = selectedCategory ?: return@Button
                                 val prio = editingRule?.priority ?: 10
                                 val mType = editingRule?.matchType ?: MatchType.CONTAINS
+                                val subcatId = selectedSubcategory?.id
+                                val subcatName = selectedSubcategory?.name
                                 if (keyword.isNotBlank()) {
                                     if (editingRule != null) {
                                         val resolvedType = when (cat.type) {
@@ -650,6 +706,8 @@ fun RulesScreen(
                                             keyword = keyword.trim(),
                                             categoryId = cat.id,
                                             categoryName = cat.name,
+                                            subcategoryId = subcatId,
+                                            subcategoryName = subcatName,
                                             transactionType = resolvedType,
                                             priority = prio,
                                             matchType = mType
@@ -658,7 +716,7 @@ fun RulesScreen(
                                         editingRule = null
                                         showAddRuleDialog = false
                                     } else {
-                                        viewModel.addRule(keyword.trim(), cat, prio, mType)
+                                        viewModel.addRule(keyword.trim(), cat, prio, mType, subcatId, subcatName)
                                         showAddRuleDialog = false
                                     }
                                 }
@@ -743,6 +801,54 @@ fun RulesScreen(
                             )
                         }
                     }
+                    val potentialParents = remember(categories, catType, editingCategory) {
+                        categories.filter { it.parentCategoryId == null && it.type == catType && (editingCategory == null || it.id != editingCategory?.id) }
+                    }
+
+                    if (potentialParents.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.clickable { isSubcategory = !isSubcategory }
+                        ) {
+                            Checkbox(checked = isSubcategory, onCheckedChange = { isSubcategory = it })
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Nest as subcategory under parent category", style = MaterialTheme.typography.bodySmall)
+                        }
+
+                        if (isSubcategory) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text("Select Parent Category", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                potentialParents.forEach { p ->
+                                    val isPSelected = selectedParentId == p.id
+                                    FilterChip(
+                                        selected = isPSelected,
+                                        onClick = { selectedParentId = if (isPSelected) null else p.id },
+                                        label = { Text(p.name) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = catKeywords,
+                        onValueChange = { catKeywords = it },
+                        label = { Text("Auto-Match Keywords (comma-separated)") },
+                        placeholder = { Text("e.g. swiggy, zomato, uber") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+
                     Spacer(modifier = Modifier.height(24.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -760,20 +866,51 @@ fun RulesScreen(
                                     val usedColors = categories.map { it.colorHex.uppercase() }.toSet()
                                     val finalColor = if (selectedColorHex.isNotBlank()) selectedColorHex
                                     else editingCategory?.colorHex ?: colorsList.firstOrNull { it.uppercase() !in usedColors } ?: colorsList[categories.size % colorsList.size]
+                                    val finalParentId = if (isSubcategory) selectedParentId else null
+                                    val parentCat = categories.firstOrNull { it.id == finalParentId }
+
                                     if (editingCategory != null) {
                                         val updatedCat = editingCategory!!.copy(
                                             name = catName.trim(),
                                             type = catType,
                                             colorHex = finalColor,
+                                            parentCategoryId = finalParentId,
                                             updatedAt = System.currentTimeMillis()
                                         )
                                         viewModel.updateCategory(updatedCat)
+                                        if (catKeywords.isNotBlank()) {
+                                            val kwList = catKeywords.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                            kwList.forEach { kw ->
+                                                viewModel.addRule(
+                                                    keyword = kw,
+                                                    category = parentCat ?: updatedCat,
+                                                    priority = 10,
+                                                    matchType = MatchType.CONTAINS,
+                                                    subcategoryId = if (finalParentId != null) updatedCat.id else null,
+                                                    subcategoryName = if (finalParentId != null) updatedCat.name else null
+                                                )
+                                            }
+                                        }
                                         editingCategory = null
                                     } else {
-                                        viewModel.addCategory(catName.trim(), catType, finalColor)
+                                        viewModel.addCategory(catName.trim(), catType, finalColor, finalParentId)
+                                        if (catKeywords.isNotBlank() && parentCat != null) {
+                                            val kwList = catKeywords.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                            kwList.forEach { kw ->
+                                                viewModel.addRule(
+                                                    keyword = kw,
+                                                    category = parentCat,
+                                                    priority = 10,
+                                                    matchType = MatchType.CONTAINS,
+                                                    subcategoryId = null,
+                                                    subcategoryName = catName.trim()
+                                                )
+                                            }
+                                        }
                                     }
                                     showAddCatDialog = false
                                     catName = ""
+                                    catKeywords = ""
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -843,7 +980,8 @@ fun RuleCard(
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    CategoryChip(categoryName = rule.categoryName)
+                    val chipText = if (!rule.subcategoryName.isNullOrBlank()) "${rule.categoryName} • ${rule.subcategoryName}" else rule.categoryName
+                    CategoryChip(categoryName = chipText)
                 }
             }
         }

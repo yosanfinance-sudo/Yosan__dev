@@ -83,9 +83,12 @@ fun FinanceManagerTheme(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val typography = androidx.compose.runtime.remember(context) { Typography.withFontFamily(appFontFamily(context)) }
+
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = typography,
         content = content
     )
 }

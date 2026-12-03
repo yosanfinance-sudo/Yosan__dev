@@ -214,6 +214,18 @@ function initSchema() {
 
     CREATE INDEX IF NOT EXISTS idx_feedbacks_user ON feedbacks (user_id);
     CREATE INDEX IF NOT EXISTS idx_feedbacks_sync_id ON feedbacks (sync_id);
+
+    -- Every finance query filters by user_id; email lookups use lower(email)
+    CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (lower(email));
+    CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON refresh_tokens (user_id);
+    CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts (user_id);
+    CREATE INDEX IF NOT EXISTS idx_categories_user ON categories (user_id);
+    CREATE INDEX IF NOT EXISTS idx_rules_user ON categorization_rules (user_id);
+    CREATE INDEX IF NOT EXISTS idx_transactions_user_date ON transactions (user_id, transaction_date);
+    CREATE INDEX IF NOT EXISTS idx_transactions_account ON transactions (account_id);
+    CREATE INDEX IF NOT EXISTS idx_loans_user ON loans (user_id);
+    CREATE INDEX IF NOT EXISTS idx_loan_repayments_loan ON loan_repayments (loan_id);
+    CREATE INDEX IF NOT EXISTS idx_company_expenses_user ON company_expenses (user_id);
   `);
 
   // Safe migrations for existing database files
@@ -227,6 +239,13 @@ function initSchema() {
   }
 }
 
+// Expired refresh tokens and OTPs can never be accepted again (OTPs kept one extra day)
+function purgeExpiredCredentials(now = Date.now()) {
+  db.prepare('DELETE FROM refresh_tokens WHERE expires_at < ?').run(now);
+  db.prepare('DELETE FROM email_verifications WHERE expires_at < ?').run(now - 24 * 60 * 60 * 1000);
+}
+
 initSchema();
+purgeExpiredCredentials();
 
 module.exports = db;

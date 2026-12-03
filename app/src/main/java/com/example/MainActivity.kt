@@ -39,16 +39,6 @@ private enum class RootScreenState {
 
 class MainActivity : FragmentActivity() {
 
-    private var activeAuthViewModel: AuthViewModel? = null
-
-    override fun onNewIntent(intent: android.content.Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        intent.data?.let { uri ->
-            activeAuthViewModel?.handleDeepLink(uri)
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -69,7 +59,6 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val authViewModel: AuthViewModel = viewModel()
-            activeAuthViewModel = authViewModel
 
             val authState by authViewModel.authState.collectAsState()
             val authUser by authViewModel.user.collectAsState()
@@ -102,13 +91,6 @@ class MainActivity : FragmentActivity() {
             // Keep Adaptive Refresh Rate preference synced with active user profile
             LaunchedEffect(currentEmail) {
                 com.example.utils.AdaptiveRefreshRateManager.loadUserPreference(applicationContext, currentEmail)
-            }
-
-            // Check if activity was launched with an OAuth deep link intent
-            LaunchedEffect(intent?.data) {
-                intent?.data?.let { uri ->
-                    authViewModel.handleDeepLink(uri)
-                }
             }
 
             val userProfile by financeViewModel.userProfile.collectAsState()

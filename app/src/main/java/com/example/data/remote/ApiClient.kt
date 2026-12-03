@@ -48,7 +48,7 @@ object ApiClient {
         // Section 11: Avoid hardcoded third-party production URL
         return when {
             defaultOnlineUrl.isNotBlank() -> if (defaultOnlineUrl.endsWith("/")) defaultOnlineUrl else "$defaultOnlineUrl/"
-            else -> "https://api.yosan.finance/"
+            else -> "https://yosan-xgsd.onrender.com/"
         }
     }
 
@@ -60,92 +60,93 @@ object ApiClient {
         } else {
             prefs.edit().putString(KEY_CUSTOM_URL, url.trim()).apply()
         }
-        retrofit = null
+        authApi = null
+    }
+
+    /** Shared dispatcher, connection pool and thread pool; derive variants with [OkHttpClient.newBuilder]. */
+    private val baseHttpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+
+    private val moshi: Moshi by lazy {
+        Moshi.Builder()
+            .addLast(KotlinJsonAdapterFactory())
+            .build()
     }
 
     @Volatile
-    private var retrofit: Retrofit? = null
+    private var authApi: AuthApi? = null
 
     @Synchronized
     fun getAuthApi(context: Context): AuthApi {
-        if (retrofit == null) {
-            val tokenManager = SecureTokenManager(context)
+        authApi?.let { return it }
+        val appContext = context.applicationContext
+        val tokenManager = SecureTokenManager(appContext)
 
-            // Section 10: Redact sensitive tokens and headers in debug logging
-            val logging = HttpLoggingInterceptor().apply {
-                level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.HEADERS else HttpLoggingInterceptor.Level.NONE
-                redactHeader("Authorization")
-                redactHeader("X-Session-Token")
-                redactHeader("X-User-Email")
+        // Section 10: Redact sensitive tokens and headers in debug logging
+        val logging = HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.HEADERS else HttpLoggingInterceptor.Level.NONE
+            redactHeader("Authorization")
+            redactHeader("X-Session-Token")
+        }
+
+        val authInterceptor = Interceptor { chain ->
+            val original = chain.request()
+            val accessToken = tokenManager.getAccessToken()
+            val sessionToken = tokenManager.getSessionToken()
+
+            val requestBuilder = original.newBuilder()
+            if (SecureTokenManager.isServerToken(accessToken)) {
+                requestBuilder.header("Authorization", "Bearer $accessToken")
             }
+            if (!sessionToken.isNullOrBlank()) {
+                requestBuilder.header("X-Session-Token", sessionToken)
+            }
+            val response = chain.proceed(requestBuilder.build())
 
-            val authInterceptor = Interceptor { chain ->
-                val original = chain.request()
-                val accessToken = tokenManager.getAccessToken()
-                val userEmail = tokenManager.getUserEmail()
-                val sessionToken = tokenManager.getSessionToken()
-
-                val requestBuilder = original.newBuilder()
-                if (!accessToken.isNullOrBlank()) {
-                    requestBuilder.header("Authorization", "Bearer $accessToken")
-                }
-                if (!userEmail.isNullOrBlank()) {
-                    requestBuilder.header("X-User-Email", userEmail)
-                }
-                if (!sessionToken.isNullOrBlank()) {
-                    requestBuilder.header("X-Session-Token", sessionToken)
-                }
-                val response = chain.proceed(requestBuilder.build())
-
-                // Automatic Session Refresh on HTTP 401 Unauthorized
-                if (response.code == 401 && !original.url.encodedPath.contains("/auth/refresh") && !original.url.encodedPath.contains("/auth/google")) {
-                    val refreshToken = tokenManager.getRefreshToken()
-                    if (!refreshToken.isNullOrBlank() && !refreshToken.startsWith("offline_")) {
-                        val newToken = synchronized(this) {
-                            val currentToken = tokenManager.getAccessToken()
-                            if (currentToken != accessToken && !currentToken.isNullOrBlank()) {
-                                currentToken
-                            } else {
-                                refreshAccessTokenSync(context, refreshToken)
-                            }
-                        }
-
-                        if (!newToken.isNullOrBlank()) {
-                            response.close()
-                            val retryRequestBuilder = original.newBuilder()
-                                .header("Authorization", "Bearer $newToken")
-                            if (!userEmail.isNullOrBlank()) {
-                                retryRequestBuilder.header("X-User-Email", userEmail)
-                            }
-                            val currentSession = tokenManager.getSessionToken()
-                            if (!currentSession.isNullOrBlank()) {
-                                retryRequestBuilder.header("X-Session-Token", currentSession)
-                            }
-                            return@Interceptor chain.proceed(retryRequestBuilder.build())
+            // Automatic Session Refresh on HTTP 401 Unauthorized
+            if (response.code == 401 && !original.url.encodedPath.contains("/auth/refresh") && !original.url.encodedPath.contains("/auth/google")) {
+                val refreshToken = tokenManager.getRefreshToken()
+                if (!refreshToken.isNullOrBlank() && !refreshToken.startsWith("offline_")) {
+                    val newToken = synchronized(this) {
+                        val currentToken = tokenManager.getAccessToken()
+                        if (currentToken != accessToken && !currentToken.isNullOrBlank()) {
+                            currentToken
+                        } else {
+                            refreshAccessTokenSync(appContext, refreshToken)
                         }
                     }
+
+                    if (!newToken.isNullOrBlank()) {
+                        response.close()
+                        val retryRequestBuilder = original.newBuilder()
+                            .header("Authorization", "Bearer $newToken")
+                        val currentSession = tokenManager.getSessionToken()
+                        if (!currentSession.isNullOrBlank()) {
+                            retryRequestBuilder.header("X-Session-Token", currentSession)
+                        }
+                        return@Interceptor chain.proceed(retryRequestBuilder.build())
+                    }
                 }
-                response
             }
-
-            val okHttpClient = OkHttpClient.Builder()
-                .addInterceptor(authInterceptor)
-                .addInterceptor(logging)
-                .connectTimeout(60, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
-                .build()
-
-            val moshi = Moshi.Builder()
-                .addLast(KotlinJsonAdapterFactory())
-                .build()
-
-            retrofit = Retrofit.Builder()
-                .baseUrl(getBaseUrl(context))
-                .client(okHttpClient)
-                .addConverterFactory(MoshiConverterFactory.create(moshi))
-                .build()
+            response
         }
-        return retrofit!!.create(AuthApi::class.java)
+
+        val okHttpClient = baseHttpClient.newBuilder()
+            .addInterceptor(authInterceptor)
+            .addInterceptor(logging)
+            .build()
+
+        return Retrofit.Builder()
+            .baseUrl(getBaseUrl(appContext))
+            .client(okHttpClient)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(AuthApi::class.java)
+            .also { authApi = it }
     }
 
     /**
@@ -160,12 +161,7 @@ object ApiClient {
                 .get()
                 .build()
 
-            val client = OkHttpClient.Builder()
-                .connectTimeout(60, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
-                .build()
-
-            client.newCall(request).enqueue(object : okhttp3.Callback {
+            baseHttpClient.newCall(request).enqueue(object : okhttp3.Callback {
                 override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
                     // Silent fail: best effort wake-up ping
                 }
@@ -191,7 +187,7 @@ object ApiClient {
                 .post(requestBody)
                 .build()
 
-            val rawClient = OkHttpClient.Builder()
+            val rawClient = baseHttpClient.newBuilder()
                 .connectTimeout(15, TimeUnit.SECONDS)
                 .readTimeout(15, TimeUnit.SECONDS)
                 .build()
@@ -207,8 +203,8 @@ object ApiClient {
                     return newAccess
                 }
             } else if ((res.code == 401 || res.code == 403) && !refreshToken.startsWith("offline_")) {
-                tokenManager.clearSession()
-                com.example.utils.AppPreferences(context).isLoggedOut = true
+                // Cloud access ended, but local data stays usable until the user signs in again
+                tokenManager.saveTokens(SecureTokenManager.LOCAL_ONLY_TOKEN, SecureTokenManager.LOCAL_ONLY_TOKEN)
             }
             null
         } catch (_: Exception) {
@@ -217,31 +213,26 @@ object ApiClient {
     }
 
     @Volatile
-    private var googleDriveRetrofit: Retrofit? = null
+    private var googleDriveApi: GoogleDriveApi? = null
 
     @Synchronized
     fun getGoogleDriveApi(): GoogleDriveApi {
-        if (googleDriveRetrofit == null) {
-            val logging = HttpLoggingInterceptor().apply {
-                level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BODY else HttpLoggingInterceptor.Level.NONE
-            }
-            val client = OkHttpClient.Builder()
-                .addInterceptor(logging)
-                .connectTimeout(60, TimeUnit.SECONDS)
-                .readTimeout(60, TimeUnit.SECONDS)
-                .build()
-
-            val moshi = Moshi.Builder()
-                .addLast(KotlinJsonAdapterFactory())
-                .build()
-
-            googleDriveRetrofit = Retrofit.Builder()
-                .baseUrl("https://www.googleapis.com/")
-                .client(client)
-                .addConverterFactory(MoshiConverterFactory.create(moshi))
-                .build()
+        googleDriveApi?.let { return it }
+        val logging = HttpLoggingInterceptor().apply {
+            level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.HEADERS else HttpLoggingInterceptor.Level.NONE
+            redactHeader("Authorization")
         }
-        return googleDriveRetrofit!!.create(GoogleDriveApi::class.java)
+        val client = baseHttpClient.newBuilder()
+            .addInterceptor(logging)
+            .build()
+
+        return Retrofit.Builder()
+            .baseUrl("https://www.googleapis.com/")
+            .client(client)
+            .addConverterFactory(MoshiConverterFactory.create(moshi))
+            .build()
+            .create(GoogleDriveApi::class.java)
+            .also { googleDriveApi = it }
     }
 }
 

@@ -1143,6 +1143,23 @@ fun ImportRowPreviewCard(row: ParsedImportRow, modifier: Modifier = Modifier) {
                     categoryName = row.suggestedCategory,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (!row.suggestedSubcategoryName.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(6.dp)
+                    ) {
+                        Text(
+                            text = row.suggestedSubcategoryName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                }
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = DateUtils.formatShortDisplay(row.date),

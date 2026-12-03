@@ -28,6 +28,16 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions WHERE accountId = :accountId ORDER BY transactionDate DESC, id DESC")
     suspend fun getTransactionsByAccountList(accountId: Long): List<TransactionEntity>
 
+    /** Transactions of [accountId] plus legacy rows that were never assigned to an account (accountId 0). */
+    @Query("SELECT * FROM transactions WHERE accountId IN (:accountId, 0)")
+    suspend fun getTransactionsByAccountOrUnassigned(accountId: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE categoryName = 'Uncategorized' COLLATE NOCASE")
+    suspend fun getUncategorizedTransactions(): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE categoryId = :categoryId")
+    suspend fun getTransactionsByCategoryId(categoryId: Long): List<TransactionEntity>
+
     @Query("SELECT * FROM transactions WHERE categoryName = :categoryName ORDER BY transactionDate DESC, id DESC")
     fun getTransactionsByCategory(categoryName: String): Flow<List<TransactionEntity>>
 
@@ -71,8 +81,17 @@ interface TransactionDao {
     @Update
     suspend fun updateTransaction(transaction: TransactionEntity)
 
-    @Query("UPDATE transactions SET categoryId = :categoryId, categoryName = :categoryName, transactionType = :transactionType, isCategorized = 1, categorizationConfidence = 1.0, updatedAt = :updatedAt WHERE id = :id")
+    @Query("UPDATE transactions SET categoryId = :categoryId, categoryName = :categoryName, subcategoryId = NULL, subcategoryName = NULL, transactionType = :transactionType, isCategorized = CASE WHEN :categoryId IS NULL AND LOWER(:categoryName) = 'uncategorized' THEN 0 ELSE 1 END, categorizationConfidence = CASE WHEN :categoryId IS NULL AND LOWER(:categoryName) = 'uncategorized' THEN 0.0 ELSE 1.0 END, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateTransactionCategory(id: Long, categoryId: Long?, categoryName: String, transactionType: TransactionType, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE transactions SET categoryId = :categoryId, categoryName = :categoryName, subcategoryId = :subcategoryId, subcategoryName = :subcategoryName, transactionType = :transactionType, isCategorized = CASE WHEN :categoryId IS NULL AND LOWER(:categoryName) = 'uncategorized' THEN 0 ELSE 1 END, categorizationConfidence = CASE WHEN :categoryId IS NULL AND LOWER(:categoryName) = 'uncategorized' THEN 0.0 ELSE 1.0 END, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateTransactionCategoryWithSubcategory(id: Long, categoryId: Long?, categoryName: String, subcategoryId: Long?, subcategoryName: String?, transactionType: TransactionType, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE transactions SET subcategoryId = NULL, subcategoryName = NULL, updatedAt = :updatedAt WHERE subcategoryId = :subcategoryId OR (subcategoryId IS NULL AND (:parentId IS NULL OR categoryId = :parentId) AND LOWER(subcategoryName) = LOWER(:subcategoryName))")
+    suspend fun clearSubcategoryFromTransactions(subcategoryId: Long, parentId: Long?, subcategoryName: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE transactions SET subcategoryName = :newName, updatedAt = :updatedAt WHERE subcategoryId = :subcategoryId")
+    suspend fun renameSubcategoryOnTransactions(subcategoryId: Long, newName: String, updatedAt: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM transactions WHERE id = :id")
     suspend fun deleteTransaction(id: Long)

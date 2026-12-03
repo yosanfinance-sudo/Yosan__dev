@@ -59,9 +59,7 @@ class TransactionRepository(private val database: AppDatabase) {
         val isSingleOrPrimary = allAccounts.size <= 1 || (primaryAccount != null && account.id == primaryAccount.id)
 
         val txs = if (isSingleOrPrimary) {
-            transactionDao.getAllTransactionsList().filter {
-                it.accountId == accountId || it.accountId == 0L || (account.id == 1L && it.accountId == 1L)
-            }
+            transactionDao.getTransactionsByAccountOrUnassigned(accountId)
         } else {
             transactionDao.getTransactionsByAccountList(accountId)
         }

@@ -462,6 +462,7 @@ fun CategoryManagementDialog(
     onUpdateCategory: (CategoryEntity) -> Unit,
     onDeleteCategory: (Long) -> Unit,
     onReassignAndDelete: (Long, Long, String) -> Unit,
+    onAddRule: ((String, CategoryEntity, Int, com.example.data.local.entity.MatchType, Long?, String?) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     var selectedFilter by remember { mutableStateOf<CategoryType?>(null) }
@@ -740,18 +741,23 @@ fun CategoryManagementDialog(
                 }
 
                 Spacer(modifier = Modifier.height(14.dp))
-                Button(
-                    onClick = {
-                        initialParentIdForNew = null
-                        editingCategory = null
-                        showAddCategoryDialog = true
-                    },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add")
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Add Category")
+                    Button(
+                        onClick = {
+                            initialParentIdForNew = null
+                            editingCategory = null
+                            showAddCategoryDialog = true
+                        },
+                        modifier = Modifier.weight(1.5f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Add Category", fontSize = 13.sp)
+                    }
                 }
             }
         },
@@ -770,6 +776,7 @@ fun CategoryManagementDialog(
         var catColor by remember { mutableStateOf(editingCategory?.colorHex ?: "#3B82F6") }
         var isSubcategory by remember { mutableStateOf(editingCategory?.parentCategoryId != null || initialParentIdForNew != null) }
         var selectedParentId by remember { mutableStateOf(editingCategory?.parentCategoryId ?: initialParentIdForNew) }
+        var catKeywords by remember { mutableStateOf("") }
         var errorMessage by remember { mutableStateOf<String?>(null) }
 
         val potentialParents = remember(categories, catType, editingCategory) {
@@ -871,6 +878,16 @@ fun CategoryManagementDialog(
                             }
                         }
                     }
+
+                    OutlinedTextField(
+                        value = catKeywords,
+                        onValueChange = { catKeywords = it },
+                        label = { Text("Auto-Match Keywords (comma-separated)") },
+                        placeholder = { Text("e.g. swiggy, zomato, uber") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    )
                 }
             },
             confirmButton = {
@@ -891,21 +908,49 @@ fun CategoryManagementDialog(
                         val finalParentId = if (isSubcategory) selectedParentId else null
                         if (isEditing) {
                             editingCategory?.let { current ->
-                                onUpdateCategory(
-                                    current.copy(
-                                        name = trimmed,
-                                        type = catType,
-                                        colorHex = catColor,
-                                        parentCategoryId = finalParentId,
-                                        updatedAt = System.currentTimeMillis()
-                                    )
+                                val updated = current.copy(
+                                    name = trimmed,
+                                    type = catType,
+                                    colorHex = catColor,
+                                    parentCategoryId = finalParentId,
+                                    updatedAt = System.currentTimeMillis()
                                 )
+                                onUpdateCategory(updated)
+                                if (catKeywords.isNotBlank() && onAddRule != null) {
+                                    val parentCat = potentialParents.firstOrNull { it.id == finalParentId }
+                                    catKeywords.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { kw ->
+                                        onAddRule(
+                                            kw,
+                                            parentCat ?: updated,
+                                            10,
+                                            com.example.data.local.entity.MatchType.CONTAINS,
+                                            if (finalParentId != null) updated.id else null,
+                                            if (finalParentId != null) updated.name else null
+                                        )
+                                    }
+                                }
                             }
                         } else {
                             onAddCategory(trimmed, catType, catColor, finalParentId)
+                            if (catKeywords.isNotBlank() && onAddRule != null) {
+                                val parentCat = potentialParents.firstOrNull { it.id == finalParentId }
+                                if (parentCat != null) {
+                                    catKeywords.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { kw ->
+                                        onAddRule(
+                                            kw,
+                                            parentCat,
+                                            10,
+                                            com.example.data.local.entity.MatchType.CONTAINS,
+                                            null,
+                                            trimmed
+                                        )
+                                    }
+                                }
+                            }
                         }
                         showAddCategoryDialog = false
                         editingCategory = null
+                        catKeywords = ""
                     },
                     shape = RoundedCornerShape(12.dp)
                 ) {

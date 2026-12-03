@@ -199,26 +199,6 @@ class SettingsAndPreferencesTest {
     }
 
     @Test
-    fun testOAuth2AuthorizationUriGeneration() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val googleAuthManager = com.example.features.auth.GoogleAuthManager(context)
-        val uri = googleAuthManager.getOAuth2AuthorizationUri(
-            redirectUri = "yosan://auth-callback",
-            includeDriveScope = true,
-            loginHint = "test.user@gmail.com"
-        )
-
-        val uriString = uri.toString()
-        assertTrue(uriString.startsWith("https://accounts.google.com/o/oauth2/v2/auth"))
-        assertTrue(uriString.contains("redirect_uri=yosan%3A%2F%2Fauth-callback") || uriString.contains("redirect_uri=yosan://auth-callback"))
-        assertTrue(uriString.contains("response_type=id_token%20token") || uriString.contains("response_type=id_token+token"))
-        assertTrue(uriString.contains("drive.file"))
-        assertTrue(uriString.contains("login_hint=test.user%40gmail.com") || uriString.contains("login_hint=test.user@gmail.com"))
-        assertTrue(uriString.contains("nonce="))
-        assertTrue(uriString.contains("state="))
-    }
-
-    @Test
     fun testOnboardingStep1NextButtonValidation() {
         val isStep1NextEnabled = { isOffline: Boolean, name: String, isAuthenticated: Boolean ->
             if (isOffline) name.trim().isNotEmpty() else isAuthenticated

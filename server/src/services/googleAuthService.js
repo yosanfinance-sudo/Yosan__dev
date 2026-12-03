@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const config = require('../config');
 const db = require('../db');
 const userRepository = require('../repositories/userRepository');
+const driveRepository = require('../repositories/driveRepository');
 
 const client = new OAuth2Client(config.GOOGLE_WEB_CLIENT_ID);
 
@@ -48,7 +49,7 @@ async function verifyGoogleToken(idToken) {
       email: payload.email || '',
       name: payload.name || [payload.given_name, payload.family_name].filter(Boolean).join(' ') || payload.preferred_username || (payload.email ? payload.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'User'),
       picture: payload.picture || '',
-      emailVerified: payload.email_verified ?? true
+      emailVerified: payload.email_verified === true
     };
   } catch (err) {
     throw new Error('INVALID_GOOGLE_TOKEN');
@@ -73,11 +74,38 @@ function generateTokens(user) {
   return { accessToken, refreshToken };
 }
 
+/**
+ * Resolves the one account for a Google identity. An account created earlier by email only
+ * (OTP, Drive) is linked instead of duplicated, provided Google verified the address.
+ * Returns undefined when a new account should be created.
+ */
+function findOrLinkGoogleUser(claims, now) {
+  const existing = userRepository.getUserByGoogleSub(claims.sub);
+  if (existing || !claims.email) return existing;
+
+  const sameEmail = userRepository.getUsersByEmail(claims.email);
+  if (sameEmail.length === 0) return undefined;
+
+  const emailOnly = sameEmail.filter(u => u.google_sub.startsWith('email_'));
+  // Never take over an account bound to another Google identity, and never trust an unverified address
+  if (emailOnly.length !== sameEmail.length || !claims.emailVerified) {
+    throw new Error('EMAIL_LINKED_TO_ANOTHER_ACCOUNT');
+  }
+
+  // Whoever created the email-only row must not keep a session or a Drive target on the linked account
+  db.transaction(() => {
+    userRepository.linkGoogleIdentity(emailOnly[0].id, claims.sub, claims.picture, now);
+    userRepository.deleteRefreshTokensByUserId(emailOnly[0].id);
+    driveRepository.deleteDriveConnection(emailOnly[0].id);
+  })();
+  return userRepository.getUserById(emailOnly[0].id);
+}
+
 async function handleGoogleAuth(idToken) {
   const claims = await verifyGoogleToken(idToken);
   const now = Date.now();
 
-  let user = userRepository.getUserByGoogleSub(claims.sub);
+  let user = findOrLinkGoogleUser(claims, now);
   let isNewUser = false;
 
   if (user) {
@@ -88,6 +116,7 @@ async function handleGoogleAuth(idToken) {
     }
     user = userRepository.getUserById(user.id);
   } else {
+    if (!claims.emailVerified) throw new Error('INVALID_GOOGLE_PAYLOAD');
     // Create new user
     isNewUser = true;
     const result = userRepository.createUser(
@@ -169,6 +198,7 @@ function seedDefaultCategories(userId, now) {
 module.exports = {
   verifyGoogleToken,
   handleGoogleAuth,
+  findOrLinkGoogleUser,
   generateTokens,
   seedDefaultCategories
 };

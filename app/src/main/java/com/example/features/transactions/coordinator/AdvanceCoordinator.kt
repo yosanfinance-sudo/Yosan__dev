@@ -10,8 +10,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+private val TAGGED_ADVANCE_ID = Regex("""#(ADV[-_ ]*\d+)""", RegexOption.IGNORE_CASE)
+private val BARE_ADVANCE_ID = Regex("""\b(ADV[-_ ]*\d+)\b""", RegexOption.IGNORE_CASE)
+private val ADVANCE_NUMBER = Regex("""(?:ADV|advance[_\s-]*id|advance)[_\s-]*(\d+)""", RegexOption.IGNORE_CASE)
 
 class AdvanceCoordinator(
     private val database: AppDatabase,
@@ -33,8 +38,8 @@ class AdvanceCoordinator(
             }
         }
         for (comp in compExpenses) {
-            val match = Regex("""#(ADV[-_ ]*\d+)""", RegexOption.IGNORE_CASE).find(comp.notes)
-                ?: Regex("""\b(ADV[-_ ]*\d+)\b""", RegexOption.IGNORE_CASE).find(comp.notes)
+            val match = TAGGED_ADVANCE_ID.find(comp.notes)
+                ?: BARE_ADVANCE_ID.find(comp.notes)
             match?.groupValues?.get(1)?.let { advanceIds.add(it.uppercase().replace(" ", "-")) }
         }
 
@@ -66,14 +71,14 @@ class AdvanceCoordinator(
                 linkedCompanyExpenses = spentComp
             )
         }.sortedByDescending { it.inflowTransaction?.transactionDate ?: it.advanceId }
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun generateNextAdvanceId(): String {
         val txs = allTransactionsFlow.value
         val existingNums = mutableSetOf<Int>()
         for (tx in txs) {
             val id = tx.advanceId ?: continue
-            val match = Regex("""(?:ADV|advance[_\s-]*id|advance)[_\s-]*(\d+)""", RegexOption.IGNORE_CASE).find(id)
+            val match = ADVANCE_NUMBER.find(id)
             if (match != null) {
                 match.groupValues[1].toIntOrNull()?.let { existingNums.add(it) }
             } else {

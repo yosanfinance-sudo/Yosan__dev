@@ -9,6 +9,9 @@ interface BudgetDao {
     @Query("SELECT * FROM budgets ORDER BY monthYear DESC, categoryId ASC")
     fun getAllBudgets(): Flow<List<BudgetEntity>>
 
+    @Query("SELECT * FROM budgets ORDER BY monthYear DESC, categoryId ASC")
+    suspend fun getAllBudgetsList(): List<BudgetEntity>
+
     @Query("SELECT * FROM budgets WHERE monthYear = :monthYear ORDER BY categoryId ASC")
     fun getBudgetsForMonth(monthYear: String): Flow<List<BudgetEntity>>
 
@@ -38,6 +41,9 @@ interface BudgetDao {
 
     @Query("DELETE FROM budgets WHERE categoryId = :categoryId")
     suspend fun deleteBudgetsForCategory(categoryId: Long)
+
+    @Query("DELETE FROM budgets WHERE subcategoryId = :subcategoryId")
+    suspend fun deleteBudgetsForSubcategory(subcategoryId: Long)
 
     @Query("DELETE FROM budgets")
     suspend fun deleteAllBudgets()

@@ -1,12 +1,27 @@
 const db = require('../db');
 
+const normalizeEmail = (email) => (email || '').trim().toLowerCase();
+
 class UserRepository {
   getUserByGoogleSub(sub) {
     return db.prepare('SELECT * FROM users WHERE google_sub = ?').get(sub);
   }
 
   getUserByEmail(email) {
-    return db.prepare('SELECT * FROM users WHERE lower(email) = lower(?)').get(email);
+    return db.prepare('SELECT * FROM users WHERE lower(email) = ? ORDER BY id').get(normalizeEmail(email));
+  }
+
+  getUsersByEmail(email) {
+    return db.prepare('SELECT * FROM users WHERE lower(email) = ? ORDER BY id').all(normalizeEmail(email));
+  }
+
+  linkGoogleIdentity(userId, googleSub, picture, now) {
+    return db.prepare(`
+      UPDATE users
+      SET google_sub = ?, email_verified = 1, updated_at = ?,
+          profile_picture_url = CASE WHEN COALESCE(profile_picture_url, '') = '' THEN ? ELSE profile_picture_url END
+      WHERE id = ? AND substr(google_sub, 1, 6) = 'email_'
+    `).run(googleSub, now, picture || '', userId);
   }
 
   getUserById(id) {
@@ -14,7 +29,7 @@ class UserRepository {
   }
 
   updateUserEmail(userId, newEmail, now) {
-    return db.prepare('UPDATE users SET email = ?, email_verified = 1, updated_at = ? WHERE id = ?').run(newEmail, now, userId);
+    return db.prepare('UPDATE users SET email = ?, email_verified = 1, updated_at = ? WHERE id = ?').run(normalizeEmail(newEmail), now, userId);
   }
 
   getActiveUserById(id) {
@@ -25,7 +40,7 @@ class UserRepository {
     return db.prepare(`
       INSERT INTO users (google_sub, email, name, profile_picture_url, email_verified, created_at, updated_at, last_login_at, is_active)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-    `).run(googleSub, email, name, picture, emailVerified ? 1 : 0, now, now, now);
+    `).run(googleSub, normalizeEmail(email), name, picture, emailVerified ? 1 : 0, now, now, now);
   }
 
   createUserWithEmail(email, name, now) {
@@ -34,7 +49,7 @@ class UserRepository {
     return db.prepare(`
       INSERT INTO users (google_sub, email, name, profile_picture_url, email_verified, created_at, updated_at, last_login_at, is_active)
       VALUES (?, ?, ?, '', 1, ?, ?, ?, 1)
-    `).run(emailSub, email, name || (email ? email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'User'), now, now, now);
+    `).run(emailSub, normalizeEmail(email), name || (email ? email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'User'), now, now, now);
   }
 
   updateLastLogin(userId, now) {

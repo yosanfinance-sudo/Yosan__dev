@@ -76,15 +76,6 @@ object DateUtils {
         }
     }
 
-    fun formatMonthHeader(isoDate: String): String {
-        return try {
-            val date = isoFormat.get().parse(isoDate) ?: return isoDate
-            monthFormat.get().format(date)
-        } catch (e: Exception) {
-            isoDate
-        }
-    }
-
     fun formatDateTime(timestamp: Long): String {
         return try {
             dateTimeFormat.get().format(Date(timestamp))

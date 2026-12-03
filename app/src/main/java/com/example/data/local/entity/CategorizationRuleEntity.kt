@@ -16,6 +16,8 @@ data class CategorizationRuleEntity(
     val keyword: String,
     val categoryId: Long,
     val categoryName: String,
+    val subcategoryId: Long? = null,
+    val subcategoryName: String? = null,
     val transactionType: TransactionType = TransactionType.EXPENSE,
     val priority: Int = 1,
     val matchType: MatchType = MatchType.CONTAINS,

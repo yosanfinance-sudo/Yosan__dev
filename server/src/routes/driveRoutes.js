@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
 const driveController = require('../controllers/driveController');
-const optionalAuthMiddleware = require('../middleware/optionalAuthMiddleware');
+const authMiddleware = require('../middleware/authMiddleware');
 
-router.use(optionalAuthMiddleware);
+router.use(authMiddleware);
 
 router.post('/connect', driveController.connectDrive);
 router.get('/status', driveController.getStatus);

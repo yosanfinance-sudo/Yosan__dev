@@ -111,6 +111,7 @@ fun DashboardScreen(
 
     var activeDialogTitle by remember { mutableStateOf<String?>(null) }
     var activeDialogTransactions by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
+    var showSpendingCalendar by remember { mutableStateOf(false) }
 
     val recentTransactions = remember(allTransactions) { allTransactions.take(5) }
     val activeLoans = remember(loans) { loans.filter { it.remainingAmount > 0 }.take(4) }
@@ -193,6 +194,22 @@ fun DashboardScreen(
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
+                        }
+
+                        // Daily Spending Calendar option next to the + icon
+                        IconButton(
+                            onClick = {
+                                HapticHelper.vibrateClick(context)
+                                showSpendingCalendar = true
+                            },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CalendarMonth,
+                                contentDescription = "Daily Spending Calendar",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
 
                         IconButton(
@@ -327,7 +344,7 @@ fun DashboardScreen(
                                                     text = acc.accountType.name,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 9.sp,
+                                                    fontSize = 11.sp,
                                                     color = when (acc.accountType) {
                                                         AccountType.CASH -> IncomeGreen
                                                         AccountType.WALLET -> OutstandingAmber
@@ -343,7 +360,7 @@ fun DashboardScreen(
                                                     text = acc.accountNumberMasked,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    fontSize = 10.sp
+                                                    fontSize = 11.sp
                                                 )
                                             }
                                         }
@@ -626,20 +643,20 @@ fun DashboardScreen(
                         }
                         // 1. Personal Expense Card
                         DashboardCardType.PERSONAL_EXPENSE -> {
-                            item {
-                                val personalTxs = remember(allTransactions) {
-                                    allTransactions.filter {
-                                        it.transactionType == TransactionType.EXPENSE &&
-                                                !it.categoryName.equals("Official Expense", ignoreCase = true)
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
+                                val (personalTxsCount, personalExpenseTotal, personalIncomeTotal) = remember(allTransactions) {
+                                    var count = 0
+                                    var expense = 0.0
+                                    var income = 0.0
+                                    allTransactions.forEach { tx ->
+                                        if (tx.transactionType == TransactionType.EXPENSE && !tx.categoryName.equals("Official Expense", ignoreCase = true)) {
+                                            count++
+                                            expense += if (tx.debitAmount > 0.0) tx.debitAmount else tx.amount
+                                        } else if (tx.transactionType == TransactionType.INCOME) {
+                                            income += if (tx.creditAmount > 0.0) tx.creditAmount else tx.amount
+                                        }
                                     }
-                                }
-                                val personalExpenseTotal = remember(personalTxs) {
-                                    personalTxs.sumOf { if (it.debitAmount > 0.0) it.debitAmount else it.amount }
-                                }
-                                val personalIncomeTotal = remember(allTransactions) {
-                                    allTransactions.filter {
-                                        it.transactionType == TransactionType.INCOME
-                                    }.sumOf { if (it.creditAmount > 0.0) it.creditAmount else it.amount }
+                                    Triple(count, expense, income)
                                 }
 
                                 Card(
@@ -684,7 +701,7 @@ fun DashboardScreen(
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                     Text(
-                                                        text = "${personalTxs.size} transactions",
+                                                        text = "$personalTxsCount transactions",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                                     )
@@ -742,7 +759,7 @@ fun DashboardScreen(
 
                         // 2. Official Expense Card
                         DashboardCardType.OFFICIAL_EXPENSE -> {
-                            item {
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                 val officialMetrics = summary.officialExpenseMetrics
                                 val outstanding = officialMetrics.outstandingReimbursement + officialMetrics.pendingClaimsTotal + officialMetrics.appliedClaimsTotal
                                 val reimbursed = officialMetrics.totalReimbursed
@@ -895,7 +912,7 @@ fun DashboardScreen(
 
                         // 3. Lend Card
                         DashboardCardType.LEND -> {
-                            item {
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                 val lendMetrics = summary.lendingMetrics
                                 val pendingCollection = lendMetrics.outstandingLending
                                 val totalRepaid = lendMetrics.totalRepaid
@@ -1003,7 +1020,7 @@ fun DashboardScreen(
 
                         // 4. Borrow Card
                         DashboardCardType.BORROW -> {
-                            item {
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                 val borrowMetrics = summary.borrowingMetrics
                                 val outstandingDebt = borrowMetrics.outstandingBorrowing
                                 val totalRepaid = borrowMetrics.totalRepaid
@@ -1111,7 +1128,7 @@ fun DashboardScreen(
 
                         // 5. Investments Card
                         DashboardCardType.INVESTMENT -> {
-                            item {
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                 val investTxs = remember(allTransactions) {
                                     allTransactions.filter {
                                         it.transactionType == TransactionType.INVESTMENT ||
@@ -1195,7 +1212,7 @@ fun DashboardScreen(
 
                         // 6. Rotational / Transfers Card
                         DashboardCardType.ROTATIONAL -> {
-                            item {
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                 val transferTxs = remember(allTransactions) {
                                     allTransactions.filter {
                                         it.transactionType == TransactionType.TRANSFER ||
@@ -1280,7 +1297,7 @@ fun DashboardScreen(
                         // 6. Monthly Breakdown Card
                         DashboardCardType.MONTHLY_BREAKDOWN -> {
                             if (monthlyTrends.isNotEmpty()) {
-                                item {
+                                item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1397,7 +1414,7 @@ fun DashboardScreen(
 
                         // 7. Spending by Category Card
                         DashboardCardType.CATEGORY_WISE -> {
-                            item {
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                 DonutCategoryChart(
                                     items = categoryBreakdown,
                                     title = "Spending by Category",
@@ -1422,7 +1439,7 @@ fun DashboardScreen(
 
                         // 8. Income by Category Card
                         DashboardCardType.INCOME_CATEGORY -> {
-                            item {
+                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
                                 DonutCategoryChart(
                                     items = categoryIncomeBreakdown,
                                     title = "Income by Category",
@@ -1461,6 +1478,24 @@ fun DashboardScreen(
                 activeDialogTitle = null
                 activeDialogTransactions = emptyList()
                 onTransactionClick(tx)
+            },
+            isRevealed = isRevealed,
+            isPrivacyEnabled = privacyEnabled,
+            onToggleReveal = { viewModel.revealAmountsTemporarily() }
+        )
+    }
+
+    if (showSpendingCalendar) {
+        DailySpendingCalendarSheet(
+            transactions = allTransactions,
+            onDismiss = { showSpendingCalendar = false },
+            onTransactionClick = { tx ->
+                showSpendingCalendar = false
+                onTransactionClick(tx)
+            },
+            onAddForDate = { _ ->
+                showSpendingCalendar = false
+                onOpenAddSheet()
             },
             isRevealed = isRevealed,
             isPrivacyEnabled = privacyEnabled,

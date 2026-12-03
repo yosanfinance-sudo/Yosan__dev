@@ -132,10 +132,6 @@ fun AddTransactionSheet(
                 if (parsed.note.isNotBlank()) {
                     description = parsed.note
                 }
-                val matched = QuickCashParser.matchCategory(parsed.suggestedCategoryName, categories)
-                if (matched != null) {
-                    selectedCategory = matched
-                }
             }
         }
     }
@@ -329,10 +325,6 @@ fun AddTransactionSheet(
                         if (parsed.note.isNotBlank()) {
                             description = parsed.note
                         }
-                        val matched = QuickCashParser.matchCategory(parsed.suggestedCategoryName, categories)
-                        if (matched != null) {
-                            selectedCategory = matched
-                        }
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -500,6 +492,19 @@ fun AddTransactionSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        item {
+                            FilterChip(
+                                selected = selectedCategory == null,
+                                onClick = {
+                                    selectedCategory = null
+                                    selectedSubcategory = null
+                                },
+                                label = { Text("Uncategorized") },
+                                leadingIcon = if (selectedCategory == null) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null
+                            )
+                        }
                         items(filteredCats) { cat ->
                             val isSelected = selectedCategory?.id == cat.id
                             val catColor = try {
@@ -543,54 +548,56 @@ fun AddTransactionSheet(
                         }
                     }
 
-                    // Subcategory Selector Row
+                    // Subcategory Selector Row (only shown when the selected category has subcategories)
                     if (selectedCategory != null) {
                         val availableSubcategories = remember(selectedCategory, categories) {
                             categories.filter { it.parentCategoryId == selectedCategory?.id }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Subcategory for ${selectedCategory?.name}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            item {
-                                FilterChip(
-                                    selected = selectedSubcategory == null,
-                                    onClick = { selectedSubcategory = null },
-                                    label = { Text("General / None") }
-                                )
-                            }
-                            items(availableSubcategories) { subcat ->
-                                val isSubSelected = selectedSubcategory?.id == subcat.id
-                                FilterChip(
-                                    selected = isSubSelected,
-                                    onClick = { selectedSubcategory = if (isSubSelected) null else subcat },
-                                    label = { Text(subcat.name) },
-                                    leadingIcon = {
-                                        if (isSubSelected) {
-                                            Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                        if (availableSubcategories.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Text(
+                                text = "Subcategory for ${selectedCategory?.name}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            LazyRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                item {
+                                    FilterChip(
+                                        selected = selectedSubcategory == null,
+                                        onClick = { selectedSubcategory = null },
+                                        label = { Text("None") }
+                                    )
+                                }
+                                items(availableSubcategories) { subcat ->
+                                    val isSubSelected = selectedSubcategory?.id == subcat.id
+                                    FilterChip(
+                                        selected = isSubSelected,
+                                        onClick = { selectedSubcategory = if (isSubSelected) null else subcat },
+                                        label = { Text(subcat.name) },
+                                        leadingIcon = {
+                                            if (isSubSelected) {
+                                                Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                                            }
                                         }
-                                    }
-                                )
-                            }
-                            item {
-                                AssistChip(
-                                    onClick = {
-                                        newSubcategoryName = ""
-                                        showAddSubcategoryDialog = true
-                                    },
-                                    label = { Text("+ Subcategory") },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    }
-                                )
+                                    )
+                                }
+                                item {
+                                    AssistChip(
+                                        onClick = {
+                                            newSubcategoryName = ""
+                                            showAddSubcategoryDialog = true
+                                        },
+                                        label = { Text("+ Subcategory") },
+                                        leadingIcon = {
+                                            Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1056,26 +1063,22 @@ fun AddTransactionSheet(
                     val manualAccId = selectedAccountId
                     when (selectedTab) {
                         AddTab.EXPENSE -> {
-                            val cat = selectedCategory ?: categories.firstOrNull { it.type == com.example.data.local.entity.CategoryType.EXPENSE }
-                            if (cat == null) {
-                                HapticHelper.vibrateError(context)
-                                viewModel.showMessage("Please create an Expense category in Settings first!")
-                                return@Button
-                            }
+                            val cat = selectedCategory
+                            val resolvedCatName = cat?.name ?: "Uncategorized"
                             viewModel.addManualTransaction(
                                 date = dateText,
-                                description = if (description.isNotBlank()) description else (selectedSubcategory?.name ?: cat.name),
+                                description = if (description.isNotBlank()) description else (selectedSubcategory?.name ?: cat?.name ?: "Expense"),
                                 amount = amt,
                                 type = TransactionType.EXPENSE,
-                                categoryId = cat.id,
-                                categoryName = cat.name,
+                                categoryId = cat?.id,
+                                categoryName = resolvedCatName,
                                 accountId = manualAccId,
                                 notes = notes,
                                 advanceId = advanceId.takeIf { it.isNotBlank() },
-                                subcategoryId = selectedSubcategory?.id,
-                                subcategoryName = selectedSubcategory?.name
+                                subcategoryId = if (cat != null) selectedSubcategory?.id else null,
+                                subcategoryName = if (cat != null) selectedSubcategory?.name else null
                             )
-                            if (cat.name.equals("Official Expense", ignoreCase = true)) {
+                            if (cat?.name?.equals("Official Expense", ignoreCase = true) == true) {
                                 viewModel.addCompanyExpense(
                                     date = dateText,
                                     amount = amt,
@@ -1089,12 +1092,8 @@ fun AddTransactionSheet(
                             }
                         }
                         AddTab.INCOME -> {
-                            val cat = selectedCategory ?: categories.firstOrNull { it.type == com.example.data.local.entity.CategoryType.INCOME }
-                            if (cat == null) {
-                                HapticHelper.vibrateError(context)
-                                viewModel.showMessage("Please create an Income category in Settings first!")
-                                return@Button
-                            }
+                            val cat = selectedCategory
+                            val resolvedCatName = cat?.name ?: "Uncategorized"
                             val cleanAdvId = advanceId.trim().takeIf { it.isNotBlank() }
                             if (cleanAdvId != null && !viewModel.isAdvanceIdUnique(cleanAdvId)) {
                                 HapticHelper.vibrateError(context)
@@ -1106,13 +1105,13 @@ fun AddTransactionSheet(
                                 description = if (description.isNotBlank()) description else (selectedSubcategory?.name ?: "Income Credit"),
                                 amount = amt,
                                 type = TransactionType.INCOME,
-                                categoryId = cat.id,
-                                categoryName = cat.name,
+                                categoryId = cat?.id,
+                                categoryName = resolvedCatName,
                                 accountId = manualAccId,
                                 notes = notes,
                                 advanceId = cleanAdvId,
-                                subcategoryId = selectedSubcategory?.id,
-                                subcategoryName = selectedSubcategory?.name
+                                subcategoryId = if (cat != null) selectedSubcategory?.id else null,
+                                subcategoryName = if (cat != null) selectedSubcategory?.name else null
                             )
                         }
                         AddTab.LEND_MONEY -> {
@@ -1167,16 +1166,18 @@ fun AddTransactionSheet(
                                 viewModel.showMessage("Please enter the Investment Name/Type")
                                 return@Button
                             }
-                            val investCat = categories.firstOrNull { it.type == CategoryType.INVESTMENT || it.name.equals("Investment", ignoreCase = true) || it.name.equals("Investments", ignoreCase = true) }
+                            val investCat = selectedCategory
                             viewModel.addManualTransaction(
                                 date = dateText,
                                 description = "Investment: ${investmentName.trim()}",
                                 amount = amt,
                                 type = TransactionType.INVESTMENT,
                                 categoryId = investCat?.id,
-                                categoryName = investCat?.name ?: "Investments",
+                                categoryName = investCat?.name ?: "Uncategorized",
                                 accountId = manualAccId,
-                                notes = notes
+                                notes = notes,
+                                subcategoryId = if (investCat != null) selectedSubcategory?.id else null,
+                                subcategoryName = if (investCat != null) selectedSubcategory?.name else null
                             )
                         }
                         AddTab.COMPANY_EXPENSE -> {
@@ -1187,14 +1188,13 @@ fun AddTransactionSheet(
                             }
                             val officialReason = if (description.isNotBlank()) description.trim() else "Official Expense"
                             val cat = categories.firstOrNull { it.name.equals("Official Expense", ignoreCase = true) }
-                                ?: categories.firstOrNull { it.type == CategoryType.EXPENSE }
                             viewModel.addManualTransaction(
                                 date = dateText,
                                 description = "$officialReason ($companyName)",
                                 amount = amt,
                                 type = TransactionType.EXPENSE,
                                 categoryId = cat?.id,
-                                categoryName = "Official Expense",
+                                categoryName = cat?.name ?: "Uncategorized",
                                 accountId = manualAccId,
                                 notes = notes,
                                 advanceId = advanceId.takeIf { it.isNotBlank() }

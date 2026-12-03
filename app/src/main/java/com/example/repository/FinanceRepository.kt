@@ -177,10 +177,6 @@ class FinanceRepository(private val database: AppDatabase) {
     suspend fun deleteCompanyExpense(id: Long) = companyExpenseDao.deleteCompanyExpense(id)
 
     // Automatic Categorization Helper
-    suspend fun autoCategorize(description: String, isCredit: Boolean = false): CategorizationResult {
-        val activeRules = ruleDao.getActiveRulesList()
-        return CategorizationEngine.categorize(description, activeRules, isCredit)
-    }
 
     private val transactionRepo by lazy { com.example.features.transactions.data.TransactionRepository(database) }
 

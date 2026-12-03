@@ -1,35 +1,14 @@
 const driveBackupService = require('../services/driveBackupService');
-const userRepository = require('../repositories/userRepository');
-
-function resolveUserId(req) {
-  if (req.user && req.user.id) return req.user.id;
-  const email = (req.body && req.body.driveEmail) || req.headers['x-user-email'] || (req.query && req.query.email);
-  if (email) {
-    const cleanEmail = email.trim().toLowerCase();
-    const user = userRepository.getUserByEmail(cleanEmail);
-    if (user) return user.id;
-    const res = userRepository.createUserWithEmail(cleanEmail, '', Date.now());
-    userRepository.createUserProfile(res.lastInsertRowid, Date.now());
-    return res.lastInsertRowid;
-  }
-  return null;
-}
 
 class DriveController {
   async connectDrive(req, res) {
-    const { authCode, refreshToken, googleSub, driveEmail } = req.body;
+    const { authCode, refreshToken, driveEmail } = req.body;
     try {
-      const userId = resolveUserId(req);
-      if (!userId) {
-        return res.status(400).json({
-          error: 'EMAIL_REQUIRED',
-          message: 'User account or email is required to connect Google Drive'
-        });
-      }
+      const userId = req.user.id;
       const result = await driveBackupService.connectDrive(
         userId,
         authCode || refreshToken,
-        googleSub || (req.user && req.user.googleSub),
+        req.user.googleSub,
         driveEmail
       );
       res.json(result);
@@ -44,10 +23,7 @@ class DriveController {
 
   async getStatus(req, res) {
     try {
-      const userId = resolveUserId(req);
-      if (!userId) {
-        return res.json({ isConnected: false, driveEmail: null });
-      }
+      const userId = req.user.id;
       const status = driveBackupService.getDriveStatus(userId);
       res.json(status);
     } catch (err) {
@@ -57,10 +33,7 @@ class DriveController {
 
   async disconnectDrive(req, res) {
     try {
-      const userId = resolveUserId(req);
-      if (!userId) {
-        return res.json({ success: true, message: 'Google Drive disconnected' });
-      }
+      const userId = req.user.id;
       const result = await driveBackupService.disconnectDrive(userId);
       res.json(result);
     } catch (err) {
@@ -70,10 +43,7 @@ class DriveController {
 
   async backupNow(req, res) {
     try {
-      const userId = resolveUserId(req);
-      if (!userId) {
-        return res.status(400).json({ error: 'USER_REQUIRED', message: 'User account could not be identified' });
-      }
+      const userId = req.user.id;
       const clientPayload = req.body && (req.body.payload || (req.body.accounts || req.body.transactions ? req.body : null));
       const result = await driveBackupService.uploadBackup(userId, clientPayload);
       res.json(result);
@@ -84,8 +54,7 @@ class DriveController {
 
   async listBackups(req, res) {
     try {
-      const userId = resolveUserId(req);
-      if (!userId) return res.json({ backups: [] });
+      const userId = req.user.id;
       const backups = await driveBackupService.listBackups(userId);
       res.json({ backups });
     } catch (err) {
@@ -95,8 +64,7 @@ class DriveController {
 
   async getBackupVersion(req, res) {
     try {
-      const userId = resolveUserId(req);
-      if (!userId) return res.status(400).json({ error: 'USER_REQUIRED' });
+      const userId = req.user.id;
       const version = req.params.version || req.query.version;
       const data = await driveBackupService.getBackupVersionPayload(userId, version);
       res.json({
@@ -117,8 +85,7 @@ class DriveController {
     }
 
     try {
-      const userId = resolveUserId(req);
-      if (!userId) return res.status(400).json({ error: 'USER_REQUIRED' });
+      const userId = req.user.id;
       const versionData = await driveBackupService.getBackupVersionPayload(userId, version);
       const result = driveBackupService.restoreBackupData(userId, versionData);
       res.json({
@@ -142,10 +109,7 @@ class DriveController {
       if (!backupData) {
         return res.status(400).json({ error: 'BACKUP_DATA_REQUIRED', message: 'backupData is required in the request body' });
       }
-      const userId = resolveUserId(req);
-      if (!userId) {
-        return res.status(400).json({ error: 'USER_REQUIRED', message: 'User account could not be identified' });
-      }
+      const userId = req.user.id;
       const result = driveBackupService.restoreBackupData(userId, backupData);
       res.json(result);
     } catch (err) {
@@ -155,10 +119,7 @@ class DriveController {
 
   async getLatestBackup(req, res) {
     try {
-      const userId = resolveUserId(req);
-      if (!userId) {
-        return res.json({ hasBackup: false, backupJson: null });
-      }
+      const userId = req.user.id;
       const result = await driveBackupService.getLatestBackup(userId);
       res.json(result);
     } catch (err) {

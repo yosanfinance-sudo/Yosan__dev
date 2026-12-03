@@ -33,6 +33,12 @@ class AppPreferences(private val context: Context) {
             prefs.edit().putString("key_message_tracking_mode", value).apply()
         }
 
+    var messageTrackingDaysBack: Int
+        get() = prefs.getInt("key_message_tracking_days_back", 30)
+        set(value) {
+            prefs.edit().putInt("key_message_tracking_days_back", value).apply()
+        }
+
     var isOnboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) {
@@ -197,6 +203,30 @@ class AppPreferences(private val context: Context) {
             .putBoolean("${KEY_PRODUCT_TOUR_COMPLETED}_$userKey", completed)
             .putBoolean(KEY_PRODUCT_TOUR_COMPLETED, completed)
             .apply()
+    }
+
+    fun isSectionTourCompleted(section: String, userEmail: String?): Boolean {
+        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
+            "guest"
+        } else {
+            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
+        }
+        val key = "section_tour_${section}_$userKey"
+        return if (prefs.contains(key)) {
+            prefs.getBoolean(key, false)
+        } else {
+            isProductTourCompletedForUser(userEmail)
+        }
+    }
+
+    fun setSectionTourCompleted(section: String, userEmail: String?, completed: Boolean) {
+        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
+            "guest"
+        } else {
+            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
+        }
+        val key = "section_tour_${section}_$userKey"
+        prefs.edit().putBoolean(key, completed).apply()
     }
 
     var isIntroNoteDismissed: Boolean
@@ -578,7 +608,7 @@ class AppPreferences(private val context: Context) {
         return when {
             aOffline && bOffline -> true
             !aOffline && !bOffline -> {
-                (a.email.isNotBlank() && a.email.equals(b.email.trim(), ignoreCase = true)) ||
+                (a.email.isNotBlank() && a.email.trim().equals(b.email.trim(), ignoreCase = true)) ||
                 (a.googleSub.isNotBlank() && a.googleSub == b.googleSub)
             }
             else -> false
@@ -641,7 +671,7 @@ class AppPreferences(private val context: Context) {
     }
 
     fun saveRememberedAccount(account: RememberedAccount) {
-        val cleanEmail = account.email.trim()
+        val cleanEmail = account.email.trim().lowercase()
         val cleanName = account.name.trim()
         if (cleanEmail.isBlank() && cleanName.isBlank()) return
 
@@ -748,8 +778,22 @@ class AppPreferences(private val context: Context) {
     }
 
     var geminiApiKey: String
-        get() = prefs.getString(KEY_GEMINI_API_KEY, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_GEMINI_API_KEY, value.trim()).apply()
+        get() = readSecret(KEY_GEMINI_API_KEY)
+        set(value) = writeSecret(KEY_GEMINI_API_KEY, value.trim())
+
+    private val secrets by lazy { SecureTokenManager(context) }
+
+    private fun writeSecret(key: String, value: String) {
+        secrets.putSecret(key, value)
+        prefs.edit().remove(key).apply()
+    }
+
+    /** Moves a value saved in plain preferences by an older version into encrypted storage. */
+    private fun readSecret(key: String): String {
+        val legacy = prefs.getString(key, null)
+        if (legacy != null) writeSecret(key, legacy)
+        return secrets.getSecret(key)
+    }
 
     fun getGeminiApiKeyForUser(userEmail: String?): String {
         val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
@@ -757,7 +801,7 @@ class AppPreferences(private val context: Context) {
         } else {
             com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
         }
-        val perUser = prefs.getString("${KEY_GEMINI_API_KEY}_$userKey", "") ?: ""
+        val perUser = readSecret("${KEY_GEMINI_API_KEY}_$userKey")
         return perUser.ifBlank { geminiApiKey }
     }
 
@@ -768,7 +812,8 @@ class AppPreferences(private val context: Context) {
         } else {
             com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
         }
-        prefs.edit().putString("${KEY_GEMINI_API_KEY}_$userKey", cleanKey).putString(KEY_GEMINI_API_KEY, cleanKey).apply()
+        writeSecret("${KEY_GEMINI_API_KEY}_$userKey", cleanKey)
+        writeSecret(KEY_GEMINI_API_KEY, cleanKey)
     }
 
     var officialExpenseKeyword: String

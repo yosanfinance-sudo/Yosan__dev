@@ -149,6 +149,8 @@ object BackupService {
                 obj.put("keyword", rule.keyword)
                 obj.put("categoryId", rule.categoryId)
                 obj.put("categoryName", rule.categoryName)
+                if (rule.subcategoryId != null) obj.put("subcategoryId", rule.subcategoryId)
+                if (rule.subcategoryName != null) obj.put("subcategoryName", rule.subcategoryName)
                 obj.put("matchType", rule.matchType.name)
                 obj.put("priority", rule.priority)
                 obj.put("isActive", rule.isActive)
@@ -180,6 +182,8 @@ object BackupService {
                 if (tx.balanceAfterTransaction != null) obj.put("balanceAfterTransaction", tx.balanceAfterTransaction)
                 if (tx.categoryId != null) obj.put("categoryId", tx.categoryId)
                 obj.put("categoryName", tx.categoryName)
+                if (tx.subcategoryId != null) obj.put("subcategoryId", tx.subcategoryId)
+                if (tx.subcategoryName != null) obj.put("subcategoryName", tx.subcategoryName)
                 obj.put("source", tx.source)
                 obj.put("referenceNumber", tx.referenceNumber)
                 obj.put("notes", tx.notes)
@@ -302,6 +306,61 @@ object BackupService {
             root.put("statementImports", stmtArray)
         } catch (e: Exception) {
             android.util.Log.e("BackupService", "Error serializing statement imports", e)
+        }
+
+        // 10. Budgets
+        try {
+            val budgets = database.budgetDao().getAllBudgetsList()
+            val budgetArray = JSONArray()
+            budgets.forEach { b ->
+                val obj = JSONObject()
+                obj.put("id", b.id)
+                obj.put("categoryId", b.categoryId)
+                if (b.subcategoryId != null) obj.put("subcategoryId", b.subcategoryId)
+                obj.put("monthYear", b.monthYear)
+                obj.put("budgetAmount", b.budgetAmount)
+                obj.put("alertThresholdPercent", b.alertThresholdPercent)
+                obj.put("isRolloverEnabled", b.isRolloverEnabled)
+                obj.put("createdAt", b.createdAt)
+                obj.put("updatedAt", b.updatedAt)
+                budgetArray.put(obj)
+            }
+            root.put("budgets", budgetArray)
+        } catch (e: Exception) {
+            android.util.Log.e("BackupService", "Error serializing budgets", e)
+        }
+
+        // 11. Pending Transactions
+        try {
+            val pending = database.pendingTransactionDao().getAllPendingTransactionsList()
+            val pendingArray = JSONArray()
+            pending.forEach { p ->
+                val obj = JSONObject()
+                obj.put("id", p.id)
+                obj.put("amount", p.amount)
+                obj.put("transactionType", p.transactionType.name)
+                obj.put("description", p.description)
+                if (p.merchant != null) obj.put("merchant", p.merchant)
+                if (p.categoryId != null) obj.put("categoryId", p.categoryId)
+                obj.put("categoryName", p.categoryName)
+                if (p.subcategoryId != null) obj.put("subcategoryId", p.subcategoryId)
+                if (p.subcategoryName != null) obj.put("subcategoryName", p.subcategoryName)
+                obj.put("accountId", p.accountId)
+                if (p.accountOrCardMask != null) obj.put("accountOrCardMask", p.accountOrCardMask)
+                if (p.referenceNumber != null) obj.put("referenceNumber", p.referenceNumber)
+                if (p.runningBalance != null) obj.put("runningBalance", p.runningBalance)
+                obj.put("transactionDate", p.transactionDate)
+                obj.put("timestamp", p.timestamp)
+                obj.put("source", p.source)
+                obj.put("rawMessage", p.rawMessage)
+                obj.put("deduplicationKey", p.deduplicationKey)
+                obj.put("status", p.status.name)
+                obj.put("createdAt", p.createdAt)
+                pendingArray.put(obj)
+            }
+            root.put("pendingTransactions", pendingArray)
+        } catch (e: Exception) {
+            android.util.Log.e("BackupService", "Error serializing pending transactions", e)
         }
 
         return root
@@ -469,6 +528,8 @@ object BackupService {
                     if (root.has("categories")) database.categoryDao().deleteAllCategories()
                     if (root.has("rules")) database.categorizationRuleDao().deleteAllRules()
                     if (root.has("statementImports")) database.statementImportDao().deleteAllImports()
+                    if (root.has("budgets")) database.budgetDao().deleteAllBudgets()
+                    if (root.has("pendingTransactions")) database.pendingTransactionDao().deleteAll()
                 }
 
                 // 1. User Profile
@@ -599,6 +660,8 @@ object BackupService {
                                 keyword = obj.optString("keyword", ""),
                                 categoryId = obj.optLong("categoryId", 0L),
                                 categoryName = obj.optString("categoryName", "Uncategorized"),
+                                subcategoryId = if (obj.has("subcategoryId") && !obj.isNull("subcategoryId")) obj.optLong("subcategoryId") else null,
+                                subcategoryName = if (obj.has("subcategoryName") && !obj.isNull("subcategoryName")) obj.optString("subcategoryName") else null,
                                 matchType = matchType,
                                 priority = obj.optInt("priority", 0),
                                 isActive = obj.optBoolean("isActive", true),
@@ -640,6 +703,8 @@ object BackupService {
                                 balanceAfterTransaction = if (obj.has("balanceAfterTransaction") && !obj.isNull("balanceAfterTransaction")) obj.optDouble("balanceAfterTransaction") else null,
                                 categoryId = if (obj.has("categoryId") && !obj.isNull("categoryId")) obj.optLong("categoryId") else null,
                                 categoryName = obj.optString("categoryName", "Uncategorized"),
+                                subcategoryId = if (obj.has("subcategoryId") && !obj.isNull("subcategoryId")) obj.optLong("subcategoryId") else null,
+                                subcategoryName = if (obj.has("subcategoryName") && !obj.isNull("subcategoryName")) obj.optString("subcategoryName") else null,
                                 source = obj.optString("source", "MANUAL"),
                                 referenceNumber = obj.optString("referenceNumber", ""),
                                 notes = obj.optString("notes", ""),
@@ -826,6 +891,107 @@ object BackupService {
                     }
                 } catch (e: Exception) {
                     android.util.Log.e("BackupService", "Error restoring statement imports", e)
+                }
+            }
+
+            // 10. Budgets
+            if (root.has("budgets")) {
+                try {
+                    val budgetArray = root.getJSONArray("budgets")
+                    val budgetList = mutableListOf<BudgetEntity>()
+                    for (i in 0 until budgetArray.length()) {
+                        val obj = budgetArray.getJSONObject(i)
+                        budgetList.add(
+                            BudgetEntity(
+                                id = obj.optLong("id", 0L),
+                                categoryId = obj.optLong("categoryId", 0L),
+                                subcategoryId = if (obj.has("subcategoryId") && !obj.isNull("subcategoryId")) obj.optLong("subcategoryId") else null,
+                                monthYear = obj.optString("monthYear", ""),
+                                budgetAmount = obj.optDouble("budgetAmount", 0.0),
+                                alertThresholdPercent = obj.optInt("alertThresholdPercent", 80),
+                                isRolloverEnabled = obj.optBoolean("isRolloverEnabled", false),
+                                createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                                updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                    if (budgetList.isNotEmpty()) {
+                        if (clearExisting) {
+                            database.budgetDao().insertBudgets(budgetList)
+                        } else {
+                            val existingKeys = database.budgetDao().getAllBudgetsList()
+                                .map { "${it.categoryId}_${it.subcategoryId}_${it.monthYear}" }.toSet()
+                            val newBudgets = budgetList
+                                .filter { "${it.categoryId}_${it.subcategoryId}_${it.monthYear}" !in existingKeys }
+                                .map { it.copy(id = 0L) }
+                            if (newBudgets.isNotEmpty()) {
+                                database.budgetDao().insertBudgets(newBudgets)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("BackupService", "Error restoring budgets", e)
+                }
+            }
+
+            // 11. Pending Transactions
+            if (root.has("pendingTransactions")) {
+                try {
+                    val pendingArray = root.getJSONArray("pendingTransactions")
+                    val pendingList = mutableListOf<PendingTransactionEntity>()
+                    for (i in 0 until pendingArray.length()) {
+                        val obj = pendingArray.getJSONObject(i)
+                        val txType = try {
+                            TransactionType.valueOf(obj.optString("transactionType", "EXPENSE"))
+                        } catch (_: Exception) {
+                            TransactionType.EXPENSE
+                        }
+                        val status = try {
+                            PendingStatus.valueOf(obj.optString("status", "PENDING"))
+                        } catch (_: Exception) {
+                            PendingStatus.PENDING
+                        }
+                        pendingList.add(
+                            PendingTransactionEntity(
+                                id = obj.optLong("id", 0L),
+                                amount = obj.optDouble("amount", 0.0),
+                                transactionType = txType,
+                                description = obj.optString("description", ""),
+                                merchant = if (obj.has("merchant") && !obj.isNull("merchant")) obj.optString("merchant") else null,
+                                categoryId = if (obj.has("categoryId") && !obj.isNull("categoryId")) obj.optLong("categoryId") else null,
+                                categoryName = obj.optString("categoryName", "Uncategorized"),
+                                subcategoryId = if (obj.has("subcategoryId") && !obj.isNull("subcategoryId")) obj.optLong("subcategoryId") else null,
+                                subcategoryName = if (obj.has("subcategoryName") && !obj.isNull("subcategoryName")) obj.optString("subcategoryName") else null,
+                                accountId = obj.optLong("accountId", 0L),
+                                accountOrCardMask = if (obj.has("accountOrCardMask") && !obj.isNull("accountOrCardMask")) obj.optString("accountOrCardMask") else null,
+                                referenceNumber = if (obj.has("referenceNumber") && !obj.isNull("referenceNumber")) obj.optString("referenceNumber") else null,
+                                runningBalance = if (obj.has("runningBalance") && !obj.isNull("runningBalance")) obj.optDouble("runningBalance") else null,
+                                transactionDate = obj.optString("transactionDate", ""),
+                                timestamp = obj.optLong("timestamp", System.currentTimeMillis()),
+                                source = obj.optString("source", ""),
+                                rawMessage = obj.optString("rawMessage", ""),
+                                deduplicationKey = obj.optString("deduplicationKey", ""),
+                                status = status,
+                                createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                    if (pendingList.isNotEmpty()) {
+                        if (clearExisting) {
+                            database.pendingTransactionDao().insertAll(pendingList)
+                        } else {
+                            val existingKeys = database.pendingTransactionDao().getAllPendingTransactionsList()
+                                .map { it.deduplicationKey }.toSet()
+                            val newPending = pendingList
+                                .filter { it.deduplicationKey !in existingKeys }
+                                .map { it.copy(id = 0L) }
+                            if (newPending.isNotEmpty()) {
+                                database.pendingTransactionDao().insertAll(newPending)
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    android.util.Log.e("BackupService", "Error restoring pending transactions", e)
                 }
             }
             }

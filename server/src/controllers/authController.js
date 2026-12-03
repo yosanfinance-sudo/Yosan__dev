@@ -17,6 +17,9 @@ class AuthController {
       return res.status(200).json(result);
     } catch (err) {
       const isExpected = err.message.startsWith('COOLDOWN_ACTIVE') || err.message.startsWith('INVALID_EMAIL');
+      if (err.message.startsWith('OTP_DELIVERY_FAILED')) {
+        return res.status(503).json({ error: 'OTP_DELIVERY_FAILED', message: 'The verification email could not be sent. Please try again later.' });
+      }
       const status = isExpected ? 400 : 500;
       return res.status(status).json({
         error: isExpected ? err.message.split(':')[0] : 'SEND_OTP_FAILED',
@@ -114,6 +117,9 @@ class AuthController {
       return res.status(200).json(result);
     } catch (err) {
       const isExpected = err.message.startsWith('COOLDOWN_ACTIVE') || err.message.startsWith('INVALID_EMAIL');
+      if (err.message.startsWith('OTP_DELIVERY_FAILED')) {
+        return res.status(503).json({ error: 'OTP_DELIVERY_FAILED', message: 'The verification email could not be sent. Please try again later.' });
+      }
       const status = isExpected ? 400 : 500;
       return res.status(status).json({
         error: isExpected ? err.message.split(':')[0] : 'REQUEST_EMAIL_CHANGE_FAILED',
@@ -156,6 +162,7 @@ class AuthController {
       }
 
       const tokens = googleAuthService.generateTokens(updatedUser);
+      userRepository.insertRefreshToken(tokens.refreshToken, updatedUser.id, now + 30 * 24 * 60 * 60 * 1000);
       return res.status(200).json({
         success: true,
         message: 'Email successfully verified and updated',
@@ -189,6 +196,9 @@ class AuthController {
     } catch (err) {
       if (err.message === 'INVALID_GOOGLE_TOKEN' || err.message === 'INVALID_GOOGLE_PAYLOAD') {
         return res.status(401).json({ error: 'INVALID_GOOGLE_TOKEN', message: 'Google ID token verification failed' });
+      }
+      if (err.message === 'EMAIL_LINKED_TO_ANOTHER_ACCOUNT') {
+        return res.status(409).json({ error: err.message, message: 'This email is already associated with another account' });
       }
       return res.status(500).json({ error: 'AUTH_FAILED', message: err.message || 'Internal server error during authentication' });
     }

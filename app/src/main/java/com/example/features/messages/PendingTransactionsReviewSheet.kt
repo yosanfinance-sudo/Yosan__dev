@@ -499,7 +499,7 @@ private fun PendingItemCard(
                         selectedCategory = null
                         selectedSubcategory = null
                     },
-                    label = { Text("None", fontSize = 12.sp) }
+                    label = { Text("Uncategorized", fontSize = 12.sp) }
                 )
                 rootCats.forEach { cat ->
                     val isSelected = selectedCategory?.id == cat.id
@@ -521,45 +521,47 @@ private fun PendingItemCard(
                 )
             }
 
-            // Subcategories Row (if chosen category has subcategories)
+            // Subcategories Row (only shown if chosen category actually has subcategories)
             if (selectedCategory != null) {
                 val availableSubcats = remember(selectedCategory, categories) {
                     categories.filter { it.parentCategoryId == selectedCategory?.id }
                 }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Sub:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 11.sp
-                    )
-                    FilterChip(
-                        selected = selectedSubcategory == null,
-                        onClick = { selectedSubcategory = null },
-                        label = { Text("None", fontSize = 11.sp) }
-                    )
-                    availableSubcats.forEach { subcat ->
-                        val isSubSelected = selectedSubcategory?.id == subcat.id
+                if (availableSubcats.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Sub:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 11.sp
+                        )
                         FilterChip(
-                            selected = isSubSelected,
-                            onClick = { selectedSubcategory = if (isSubSelected) null else subcat },
-                            label = { Text(subcat.name, fontSize = 11.sp) }
+                            selected = selectedSubcategory == null,
+                            onClick = { selectedSubcategory = null },
+                            label = { Text("None", fontSize = 11.sp) }
+                        )
+                        availableSubcats.forEach { subcat ->
+                            val isSubSelected = selectedSubcategory?.id == subcat.id
+                            FilterChip(
+                                selected = isSubSelected,
+                                onClick = { selectedSubcategory = if (isSubSelected) null else subcat },
+                                label = { Text(subcat.name, fontSize = 11.sp) }
+                            )
+                        }
+                        AssistChip(
+                            onClick = { onAddCategoryClick(selectedCategory?.id) },
+                            label = { Text("+ Subcategory", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
+                            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(12.dp)) },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.height(32.dp)
                         )
                     }
-                    AssistChip(
-                        onClick = { onAddCategoryClick(selectedCategory?.id) },
-                        label = { Text("+ Subcategory", fontSize = 11.sp, fontWeight = FontWeight.SemiBold) },
-                        leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(12.dp)) },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.height(32.dp)
-                    )
                 }
             }
 
@@ -590,9 +592,9 @@ private fun PendingItemCard(
                         onApprove(
                             acc.id,
                             selectedCategory?.id,
-                            selectedCategory?.name ?: pending.categoryName,
-                            selectedSubcategory?.id,
-                            selectedSubcategory?.name
+                            selectedCategory?.name ?: "Uncategorized",
+                            if (selectedCategory != null) selectedSubcategory?.id else null,
+                            if (selectedCategory != null) selectedSubcategory?.name else null
                         )
                     },
                     enabled = selectedAccount != null,

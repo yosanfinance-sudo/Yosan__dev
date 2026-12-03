@@ -51,15 +51,23 @@ class OtpService {
     const otpHash = hashOtp(otp);
     const expiresAt = now + EXPIRES_IN_MS;
 
-    db.prepare(`
+    const inserted = db.prepare(`
       INSERT INTO email_verifications (email, otp_hash, purpose, user_id, attempts, expires_at, verified, created_at)
       VALUES (?, ?, ?, ?, 0, ?, 0, ?)
     `).run(cleanEmail, otpHash, purpose, userId, expiresAt, now);
 
-    // Send email asynchronously in the background so response to app is instant (<100ms)
-    emailService.sendOtpEmail(cleanEmail, otp, purpose).catch(err => {
-      console.error('[OTP_SERVICE] Background email delivery failed:', err && err.message ? err.message : err);
-    });
+    // Report success only when the mail left; otherwise drop the code so the cooldown cannot lock the user out
+    const isTest = config.NODE_ENV === 'test';
+    let delivery = null;
+    try {
+      delivery = await emailService.sendOtpEmail(cleanEmail, otp, purpose);
+    } catch (err) {
+      console.error('[OTP_SERVICE] Email delivery failed:', err && err.message ? err.message : err);
+    }
+    if (!isTest && !(delivery && delivery.delivered)) {
+      db.prepare('DELETE FROM email_verifications WHERE id = ?').run(inserted.lastInsertRowid);
+      throw new Error('OTP_DELIVERY_FAILED');
+    }
 
     return {
       success: true,

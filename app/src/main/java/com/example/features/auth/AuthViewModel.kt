@@ -4,7 +4,6 @@ import android.content.Intent
 
 import android.app.Application
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -259,96 +258,31 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Authenticates user using Google ID Token with OAuth 2.0 / OpenID Connect.
-     * 1. Obtains ID token from Google Credential Manager (or browser OAuth fallback).
-     * 2. Exchanges ID token with Backend Server (/api/auth/google) or falls back to verified offline token.
-     * 3. Remembers previous account credentials and primary bank name on this device.
+     * Signs in with the Google account the user picked on this device and opens its local data.
+     * This does not create a server session; Google Drive asks Google for its own access token.
      */
-    fun signInWithGoogle(
-        context: Context,
-        onFallbackPicker: (() -> Unit)? = null,
+    fun signInWithGoogleAccount(
+        account: GoogleClaims,
         onComplete: ((GoogleClaims) -> Unit)? = null
     ) {
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
             try {
-                val googleAuthManager = GoogleAuthManager(context)
-                when (val result = googleAuthManager.getGoogleIdToken()) {
-                    is GoogleAuthResult.RequiresBrowserOAuth -> {
-                        Log.i(TAG, "Native credentials require browser OAuth: ${result.message}")
-                        _isLoading.value = false
-                        if (onFallbackPicker != null) {
-                            onFallbackPicker.invoke()
-                        } else {
-                            _errorMessage.value = "Google Sign-In requires account selection."
-                        }
-                        return@launch
-                    }
-                    is GoogleAuthResult.FallbackAccountPicker -> {
-                        Log.i(TAG, "Credential Manager unavailable, delegating to system picker: ${result.message}")
-                        _isLoading.value = false
-                        _errorMessage.value = null
-                        if (onFallbackPicker != null) {
-                            onFallbackPicker.invoke()
-                        } else {
-                            _errorMessage.value = "Please select a Google account using on-device account chooser."
-                        }
-                        return@launch
-                    }
-                    is GoogleAuthResult.Success -> {
                         val app = getApplication<Application>()
-                        val idToken = result.idToken
-
-                        if (idToken.isBlank()) {
-                            _errorMessage.value = "Google Play Services returned an empty ID token."
-                            return@launch
-                        }
-
-                        val localClaims = decodeGoogleIdTokenLocally(idToken)
-                        val email = (result.email ?: localClaims?.email ?: "").trim().lowercase()
-                        var name = if (email.isNotBlank()) {
-                            GoogleAuthManager.formatEmailAsReadableName(email)
-                        } else {
-                            result.displayName?.takeIf { it.isNotBlank() && !it.contains("@") }
-                                ?: localClaims?.name?.takeIf { it.isNotBlank() && !it.contains("@") }
-                                ?: GoogleAuthManager.resolveDisplayName(app, email)?.takeIf { it.isNotBlank() }
-                                ?: "User"
-                        }
-                        val photoUrl = result.photoUrl ?: localClaims?.picture ?: ""
-                        val sub = localClaims?.sub ?: email.ifBlank { "google_user" }
-
-                        var accessToken = ""
-                        var refreshToken = ""
+                        val email = account.email
+                        val name = account.name
+                        // Keep what an earlier sign-in of the same account already established
+                        val saved = tokenManager.getUserSession(email)
+                        val hasServerSession = SecureTokenManager.isServerToken(saved?.accessToken)
+                        val photoUrl = saved?.profilePicture ?: ""
+                        val sub = saved?.googleSub?.takeIf { it.isNotBlank() } ?: account.sub
+                        val accessToken = saved?.accessToken?.takeIf { hasServerSession } ?: SecureTokenManager.LOCAL_ONLY_TOKEN
+                        val refreshToken = saved?.refreshToken?.takeIf { hasServerSession && it.isNotBlank() } ?: SecureTokenManager.LOCAL_ONLY_TOKEN
                         val expiresIn: Long? = null
-
-                        // 1. Authenticate with Backend Server OAuth 2.0 endpoint (/api/auth/google)
-                        try {
-                            val authApi = ApiClient.getAuthApi(app)
-                            Log.i(TAG, "Exchanging Google ID token with Backend Server (/api/auth/google)...")
-                            val serverRes = authApi.authenticateGoogle(GoogleAuthRequest(idToken = idToken))
-                            if (serverRes.isSuccessful && serverRes.body() != null) {
-                                val body = serverRes.body()!!
-                                accessToken = body.accessToken
-                                refreshToken = body.refreshToken
-                                if (name.isBlank() || name == "User") {
-                                    val serverName = body.user.name.trim()
-                                    if (serverName.isNotBlank() && !serverName.contains("@") && !serverName.equals("User", ignoreCase = true)) {
-                                        name = serverName
-                                    }
-                                }
-                                Log.i(TAG, "Backend Server OAuth authentication successful")
-                            } else {
-                                Log.w(TAG, "Backend server auth returned ${serverRes.code()}: ${serverRes.message()}")
-                            }
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Backend Server offline or unreachable: ${e.message}. Using offline-first verified token.")
-                        }
-
-                        // 2. Offline-First fallback token generation if backend is unreachable
-                        if (accessToken.isBlank()) {
-                            accessToken = idToken
-                            refreshToken = "offline_ref_${com.example.data.local.AppDatabase.sanitizeUserKey(email)}_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().replace("-", "")}"
+                        val previousEmail = tokenManager.getUserEmail()
+                        if (!previousEmail.isNullOrBlank() && !previousEmail.equals(email, ignoreCase = true)) {
+                            tokenManager.clearActiveSession(preserveSavedSession = true)
                         }
 
                         val sessionToken = SecureTokenManager.generateSessionToken(email)
@@ -373,6 +307,20 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         val prefs = com.example.utils.AppPreferences(app)
                         val userDb = com.example.data.local.AppDatabase.getDatabaseForUser(app, email)
                         var activeAccounts = userDb.accountDao().getAllAccountsList()
+                        if (activeAccounts.isEmpty()) {
+                            userDb.accountDao().insertAccount(
+                                com.example.data.local.entity.AccountEntity(
+                                    accountName = "Cash in Hand",
+                                    bankName = "Hand Cash",
+                                    accountNumberMasked = "CASH-001",
+                                    accountType = com.example.data.local.entity.AccountType.CASH,
+                                    openingBalance = 0.0,
+                                    currentBalance = 0.0,
+                                    isDefault = true
+                                )
+                            )
+                            activeAccounts = userDb.accountDao().getAllAccountsList()
+                        }
 
                         val primaryBank = activeAccounts.firstOrNull { it.isDefault }?.bankName
                             ?: activeAccounts.firstOrNull()?.bankName
@@ -389,6 +337,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                         )
                         prefs.saveRememberedAccount(rememberedAccount)
                         prefs.isLoggedOut = false
+                        prefs.setLoggedOutForUser(email, false)
+                        prefs.isOfflineMode = false
 
                         // Update Room profile
                         val existing = userDb.userProfileDao().getUserProfileOnce()
@@ -424,25 +374,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             isNewUser = !isReturningUser
                         )
 
-                        val claims = GoogleClaims(
-                            sub = sub,
-                            email = email,
-                            name = name,
-                            picture = photoUrl,
-                            idToken = idToken
-                        )
-                        onComplete?.invoke(claims)
-                        return@launch
-                    }
-                    is GoogleAuthResult.Cancelled -> {
-                        Log.d(TAG, "Google Sign-In was cancelled by user")
-                        _errorMessage.value = null
-                    }
-                    is GoogleAuthResult.Error -> {
-                        Log.e(TAG, "Google Sign-In error: ${result.message}")
-                        _errorMessage.value = result.message
-                    }
-                }
+                        onComplete?.invoke(account.copy(sub = sub, picture = photoUrl))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 Log.d(TAG, "signInWithGoogle coroutine cancelled")
                 throw e
@@ -450,521 +382,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e(TAG, "Sign-in exception: ${e.message}", e)
                 _errorMessage.value = "Sign-in error: ${e.localizedMessage ?: e.message}"
-            } finally {
-                _isLoading.value = false
-            }
-        }
-    }
-
-    /**
-     * Launches the system browser or Chrome Custom Tab for standard Google OAuth 2.0.
-     */
-    fun launchGoogleOAuth2Flow(
-        context: Context,
-        includeDriveScope: Boolean = false,
-        loginHint: String? = null
-    ) {
-        val googleAuthManager = GoogleAuthManager(context)
-        val launched = googleAuthManager.launchOAuth2Browser(
-            context = context,
-            redirectUri = "yosan://auth-callback",
-            includeDriveScope = includeDriveScope,
-            loginHint = loginHint
-        )
-        if (!launched) {
-            _errorMessage.value = "Unable to open web browser for Google sign in. Please verify a browser is installed."
-        }
-    }
-
-    /**
-     * Restores active session for a specific remembered account on this device,
-     * maintaining that account's profile identity and associated bank name.
-     */
-    fun restorePreviousAccount(account: com.example.utils.RememberedAccount, onComplete: (() -> Unit)? = null) {
-        viewModelScope.launch {
-            _isLoading.value = true
-            try {
-                val app = getApplication<Application>()
-                val prefs = com.example.utils.AppPreferences(app)
-                val currentProfile = authRepository.getProfileOnce()
-
-                val email = account.email.ifBlank { prefs.lastUserEmail.ifBlank { currentProfile?.email ?: "" } }
-                if (email.isNotBlank()) {
-                    AppDatabase.setActiveUserKey(email)
-                } else {
-                    AppDatabase.setActiveUserKey("guest")
-                }
-                val name = account.name.ifBlank { prefs.lastUserName.ifBlank { currentProfile?.name ?: "User" } }
-                val pic = account.profilePicture.ifBlank { prefs.lastUserProfilePic.ifBlank { currentProfile?.profilePictureUrl ?: "" } }
-                val sub = account.googleSub.ifBlank { prefs.lastGoogleSub.ifBlank { currentProfile?.googleSub ?: email.ifBlank { "yosan_user" } } }
-                val bank = account.bankName.ifBlank { prefs.lastBankName.ifBlank { "Indian Bank" } }
-
-                val restoredAccessToken = "offline_restored_${System.currentTimeMillis()}"
-                val restoredRefreshToken = "offline_refresh_${System.currentTimeMillis()}"
-                tokenManager.saveTokens(
-                    accessToken = restoredAccessToken,
-                    refreshToken = restoredRefreshToken,
-                    email = email
-                )
-                tokenManager.saveUserSession(
-                    userId = 1L,
-                    googleSub = sub,
-                    email = email,
-                    name = name,
-                    profilePicture = pic,
-                    emailVerified = true,
-                    accessToken = restoredAccessToken,
-                    refreshToken = restoredRefreshToken
-                )
-                _isEmailVerified.value = true
-
-                val updatedProfile = (currentProfile ?: UserProfileEntity(id = 1)).copy(
-                    name = name,
-                    email = email,
-                    profilePictureUrl = pic,
-                    googleSub = sub,
-                    isOnboardingCompleted = true,
-                    updatedAt = System.currentTimeMillis()
-                )
-                authRepository.updateProfile(updatedProfile)
-                withContext(Dispatchers.IO) {
-                    database.userProfileDao().updateOnboardingCompleted(true)
-                }
-
-                // Update device preferences and remembered account
-                prefs.saveRememberedAccount(
-                    account.copy(
-                        email = email,
-                        name = name,
-                        profilePicture = pic,
-                        googleSub = sub,
-                        bankName = bank,
-                        lastUsedTimestamp = System.currentTimeMillis()
-                    )
-                )
-                prefs.lastBankName = bank
-                prefs.isLoggedOut = false
-                prefs.isOnboardingCompleted = true
-                if (email.isBlank()) {
-                    prefs.isOfflineMode = true
-                }
-
-                _syncManager = null
-                syncManager.loadInitialStatus()
-                _user.value = buildLocalUser(updatedProfile)
-                _authState.value = AuthState.Authenticated(isNewUser = false)
-                onComplete?.invoke()
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to restore previous account: ${e.message}", e)
-                _errorMessage.value = "Failed to restore account: ${e.localizedMessage}"
-            } finally {
-                _isLoading.value = false
-            }
-        }
-    }
-
-    /**
-     * Re-authenticates and restores active session for the previously remembered account
-     * on this device without requiring repetitive onboarding or duplicate account entry.
-     */
-    fun restorePreviousSession(onComplete: (() -> Unit)? = null) {
-        val app = getApplication<Application>()
-        val prefs = com.example.utils.AppPreferences(app)
-        val latestAccount = prefs.getRememberedAccounts().firstOrNull() ?: com.example.utils.RememberedAccount(
-            email = prefs.lastUserEmail,
-            name = prefs.lastUserName.ifBlank { "User" },
-            profilePicture = prefs.lastUserProfilePic,
-            googleSub = prefs.lastGoogleSub,
-            bankName = prefs.lastBankName
-        )
-        restorePreviousAccount(latestAccount, onComplete)
-    }
-
-    /**
-     * Directly authenticates or switches to a Google Account by email,
-     * maintaining the primary bank name and saving to remembered accounts.
-     */
-    fun signInWithGoogleAccount(
-        email: String,
-        name: String? = null,
-        bankName: String? = null,
-        markOnboardingCompleted: Boolean = true,
-        idToken: String? = null,
-        onComplete: ((GoogleClaims) -> Unit)? = null
-    ) {
-        viewModelScope.launch {
-            _isLoading.value = true
-            _errorMessage.value = null
-            try {
-                val cleanEmail = email.trim().lowercase()
-                if (cleanEmail.isBlank()) {
-                    _errorMessage.value = "Please enter a valid Google Account email."
-                    return@launch
-                }
-                val app = getApplication<Application>()
-                val prefs = com.example.utils.AppPreferences(app)
-
-                // Preserve existing session but clear active session slot when switching accounts
-                val currentEmail = tokenManager.getUserEmail()?.trim()?.lowercase()
-                if (!currentEmail.isNullOrBlank() && !currentEmail.equals(cleanEmail, ignoreCase = true)) {
-                    tokenManager.clearActiveSession(preserveSavedSession = true)
-                }
-
-                // Switch database partition for this Google account
-                AppDatabase.setActiveUserKey(cleanEmail)
-                var resolvedName = if (cleanEmail.isNotBlank()) {
-                    GoogleAuthManager.formatEmailAsReadableName(cleanEmail)
-                } else {
-                    name?.trim()?.takeIf { it.isNotBlank() && !it.contains("@") && !it.equals("User", ignoreCase = true) }
-                        ?: GoogleAuthManager.resolveDisplayName(app, cleanEmail)?.takeIf { it.isNotBlank() }
-                        ?: prefs.getRememberedAccounts().firstOrNull { it.email.equals(cleanEmail, ignoreCase = true) }?.name?.takeIf { it.isNotBlank() && !it.contains("@") }
-                        ?: "User"
-                }
-                var sub = "google_${cleanEmail.replace("@", "_").replace(".", "_")}"
-                var photoUrl = ""
-
-                var effectiveAccessToken = ""
-                var effectiveRefreshToken = ""
-
-                // 1. If ID token is provided, exchange with Backend Server (/api/auth/google)
-                if (!idToken.isNullOrBlank()) {
-                    try {
-                        val authApi = ApiClient.getAuthApi(app)
-                        Log.i(TAG, "Exchanging Google ID token with Backend Server (/api/auth/google)...")
-                        val serverRes = authApi.authenticateGoogle(GoogleAuthRequest(idToken = idToken))
-                        if (serverRes.isSuccessful && serverRes.body() != null) {
-                            val body = serverRes.body()!!
-                            effectiveAccessToken = body.accessToken
-                            effectiveRefreshToken = body.refreshToken
-                            if (!body.user.googleSub.isNullOrBlank()) sub = body.user.googleSub
-                            if (!body.user.profilePictureUrl.isNullOrBlank()) photoUrl = body.user.profilePictureUrl
-                            if (resolvedName.isBlank() || resolvedName == "User") {
-                                val serverName = body.user.name.trim()
-                                if (serverName.isNotBlank() && !serverName.contains("@") && !serverName.equals("User", ignoreCase = true)) {
-                                    resolvedName = serverName
-                                }
-                            }
-                            Log.i(TAG, "Backend Server OAuth authentication successful in signInWithGoogleAccount")
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Backend Server offline or unreachable in signInWithGoogleAccount: ${e.message}")
-                    }
-                }
-
-                // 2. Offline-First fallback token generation if backend is unreachable or no ID token
-                if (effectiveAccessToken.isBlank()) {
-                    effectiveAccessToken = idToken?.takeIf { it.isNotBlank() }
-                        ?: "yosan_tok_${com.example.data.local.AppDatabase.sanitizeUserKey(cleanEmail)}_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().replace("-", "")}"
-                    effectiveRefreshToken = "offline_ref_${com.example.data.local.AppDatabase.sanitizeUserKey(cleanEmail)}_${System.currentTimeMillis()}_${java.util.UUID.randomUUID().toString().replace("-", "")}"
-                }
-
-                val userDb = com.example.data.local.AppDatabase.getDatabaseForUser(app, cleanEmail)
-                val existingAccounts = userDb.accountDao().getAllAccountsList()
-                val primaryBank = bankName?.ifBlank { null }
-                    ?: existingAccounts.firstOrNull { it.isDefault }?.bankName
-                    ?: existingAccounts.firstOrNull()?.bankName
-                    ?: prefs.lastBankName
-
-                val sessionToken = SecureTokenManager.generateSessionToken(cleanEmail)
-
-                tokenManager.saveTokens(
-                    accessToken = effectiveAccessToken,
-                    refreshToken = effectiveRefreshToken,
-                    email = cleanEmail
-                )
-                tokenManager.saveUserSession(
-                    userId = 1L,
-                    googleSub = sub,
-                    email = cleanEmail,
-                    name = resolvedName,
-                    profilePicture = photoUrl,
-                    emailVerified = true,
-                    sessionToken = sessionToken,
-                    accessToken = effectiveAccessToken,
-                    refreshToken = effectiveRefreshToken
-                )
-                _isEmailVerified.value = true
-
-                val remembered = com.example.utils.RememberedAccount(
-                    email = cleanEmail,
-                    name = resolvedName,
-                    profilePicture = "",
-                    googleSub = sub,
-                    bankName = primaryBank,
-                    lastUsedTimestamp = System.currentTimeMillis(),
-                    sessionToken = sessionToken
-                )
-                prefs.saveRememberedAccount(remembered)
-                if (markOnboardingCompleted) {
-                    prefs.isLoggedOut = false
-                }
-
-                val existing = userDb.userProfileDao().getUserProfileOnce()
-                if (existingAccounts.isEmpty()) {
-                    val defaultCash = com.example.data.local.entity.AccountEntity(
-                        accountName = "Cash in Hand",
-                        bankName = "Hand Cash",
-                        accountNumberMasked = "CASH-001",
-                        accountType = com.example.data.local.entity.AccountType.CASH,
-                        openingBalance = 0.0,
-                        currentBalance = 0.0,
-                        isDefault = true
-                    )
-                    userDb.accountDao().insertAccount(defaultCash)
-                }
-
-                if (markOnboardingCompleted) {
-                    prefs.isOnboardingCompleted = true
-                    prefs.setOnboardingCompletedForUser(cleanEmail, true)
-                }
-
-                val updatedProfile = (existing ?: UserProfileEntity(id = 1)).copy(
-                    googleSub = sub,
-                    name = resolvedName,
-                    email = cleanEmail,
-                    emailVerified = true,
-                    isOnboardingCompleted = if (markOnboardingCompleted) true else (existing?.isOnboardingCompleted ?: false),
-                    updatedAt = System.currentTimeMillis()
-                )
-                authRepository.updateProfile(updatedProfile)
-                if (markOnboardingCompleted) {
-                    withContext(Dispatchers.IO) {
-                        userDb.userProfileDao().updateOnboardingCompleted(true)
-                    }
-                }
-
-                _syncManager = null
-                syncManager.loadInitialStatus()
-                _user.value = buildLocalUser(updatedProfile)
-                _authState.value = AuthState.Authenticated(isNewUser = !markOnboardingCompleted)
-
-                val claims = GoogleClaims(
-                    sub = sub,
-                    email = cleanEmail,
-                    name = resolvedName,
-                    picture = photoUrl,
-                    idToken = idToken
-                )
-                onComplete?.invoke(claims)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                Log.d(TAG, "signInWithGoogleAccount coroutine cancelled")
-                throw e
-            } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                Log.e(TAG, "signInWithGoogleAccount error: ${e.message}", e)
-                _errorMessage.value = "Sign in failed: ${e.localizedMessage ?: e.message}"
-            } finally {
-                _isLoading.value = false
-            }
-        }
-    }
-
-    /**
-     * Handles OAuth redirects via deep links (yosan://auth-callback).
-     * Extracts tokens from fragment (#access_token=...&id_token=...) or exchanges authorization code (?code=...).
-     */
-    fun handleDeepLink(uri: Uri, onComplete: ((Boolean, String?) -> Unit)? = null) {
-        viewModelScope.launch {
-            _isLoading.value = true
-            _errorMessage.value = null
-            try {
-                val app = getApplication<Application>()
-                val fragment = uri.fragment
-                val code = uri.getQueryParameter("code")
-                val error = uri.getQueryParameter("error") ?: uri.getQueryParameter("error_description")
-
-                if (!error.isNullOrBlank()) {
-                    _errorMessage.value = error
-                    onComplete?.invoke(false, error)
-                    return@launch
-                }
-
-                // 1. Implicit tokens in fragment: #access_token=...&id_token=...
-                if (!fragment.isNullOrBlank() && (fragment.contains("access_token=") || fragment.contains("id_token="))) {
-                    val params = fragment.split("&").associate {
-                        val parts = it.split("=")
-                        if (parts.size >= 2) parts[0] to parts[1] else parts[0] to ""
-                    }
-                    val accessToken = params["access_token"] ?: ""
-                    val refreshToken = params["refresh_token"] ?: ""
-                    val expiresIn = params["expires_in"]?.toLongOrNull()
-                    val idToken = params["id_token"] ?: ""
-
-                    var email = ""
-                    var name = "User"
-                    var avatar = ""
-                    var uid = ""
-
-                    if (idToken.isNotBlank()) {
-                        val claims = decodeGoogleIdTokenLocally(idToken)
-                        if (claims != null) {
-                            email = claims.email
-                            name = claims.name
-                            avatar = claims.picture
-                            uid = claims.sub
-                        }
-                    }
-
-                    if (params["scope"]?.contains("drive") == true || uri.getQueryParameter("scope")?.contains("drive") == true) {
-                        tokenManager.saveDriveTokens(accessToken, refreshToken, expiresIn, email)
-                    }
-
-                    if (accessToken.isNotBlank() || idToken.isNotBlank()) {
-                        val sessionToken = SecureTokenManager.generateSessionToken(email)
-                        val effectiveAccess = accessToken.ifBlank { idToken }
-                        tokenManager.saveTokens(effectiveAccess, refreshToken, expiresIn, email = email)
-                        tokenManager.saveUserSession(
-                            userId = 1L,
-                            googleSub = uid.ifBlank { email.ifBlank { "google_user" } },
-                            email = email,
-                            name = name,
-                            profilePicture = avatar,
-                            emailVerified = true,
-                            sessionToken = sessionToken,
-                            accessToken = effectiveAccess,
-                            refreshToken = refreshToken,
-                            expiresInSeconds = expiresIn
-                        )
-                        _isEmailVerified.value = true
-
-                        // Switch database partition to this user
-                        AppDatabase.setActiveUserKey(email)
-
-                        val prefs = com.example.utils.AppPreferences(app)
-                        val existing = authRepository.getProfileOnce()
-                        val existingAccounts = database.accountDao().getAllAccountsList()
-                        val hasBankAccount = existingAccounts.any { it.accountType != com.example.data.local.entity.AccountType.CASH }
-                        val isReturningUser = hasBankAccount && (
-                            (existing?.isOnboardingCompleted == true) ||
-                            prefs.isOnboardingCompletedForUser(email)
-                        )
-
-                        if (email.isNotBlank()) prefs.lastUserEmail = email
-                        if (name.isNotBlank()) prefs.lastUserName = name
-                        if (avatar.isNotBlank()) prefs.lastUserProfilePic = avatar
-                        if (uid.isNotBlank()) prefs.lastGoogleSub = uid
-                        prefs.isLoggedOut = false
-
-                        val primaryBank = existingAccounts.firstOrNull { it.isDefault }?.bankName
-                            ?: existingAccounts.firstOrNull()?.bankName
-                            ?: prefs.lastBankName.ifBlank { "Indian Bank" }
-                        prefs.lastBankName = primaryBank
-
-                        val remembered = com.example.utils.RememberedAccount(
-                            email = email,
-                            name = name,
-                            profilePicture = avatar,
-                            googleSub = uid,
-                            bankName = primaryBank,
-                            lastUsedTimestamp = System.currentTimeMillis(),
-                            sessionToken = sessionToken
-                        )
-                        prefs.saveRememberedAccount(remembered)
-
-                        val updated = (existing ?: UserProfileEntity(id = 1)).copy(
-                            googleSub = uid.ifBlank { email.ifBlank { "google_user" } },
-                            email = email,
-                            name = name,
-                            profilePictureUrl = avatar,
-                            emailVerified = true,
-                            isOnboardingCompleted = isReturningUser || existing?.isOnboardingCompleted == true,
-                            updatedAt = System.currentTimeMillis()
-                        )
-                        authRepository.updateProfile(updated)
-
-                        if (isReturningUser) {
-                            prefs.isOnboardingCompleted = true
-                            withContext(Dispatchers.IO) {
-                                database.userProfileDao().updateOnboardingCompleted(true)
-                            }
-                        }
-
-                        syncManager.loadInitialStatus()
-                        _user.value = buildLocalUser(updated)
-                        _authState.value = AuthState.Authenticated(isNewUser = !isReturningUser)
-                        onComplete?.invoke(true, null)
-                        return@launch
-                    }
-                }
-
-                // 2. PKCE Authorization Code (?code=...)
-                if (!code.isNullOrBlank()) {
-                    try {
-                        val authApi = ApiClient.getAuthApi(app)
-                        val response = authApi.authenticateGoogle(GoogleAuthRequest(idToken = code))
-                        if (response.isSuccessful && response.body() != null) {
-                            val body = response.body()!!
-                            val user = body.user
-                            val sessionToken = SecureTokenManager.generateSessionToken(user.email)
-                            tokenManager.saveTokens(body.accessToken, body.refreshToken, null, email = user.email)
-                            val serverName = body.user.name.trim()
-                            val resolvedName = if (serverName.isNotBlank() && !serverName.contains("@") && !serverName.equals("User", ignoreCase = true)) {
-                                serverName
-                            } else {
-                                user.name
-                            }
-                            tokenManager.saveUserSession(
-                                userId = user.id,
-                                googleSub = user.googleSub,
-                                email = user.email,
-                                name = resolvedName,
-                                profilePicture = user.profilePictureUrl ?: "",
-                                emailVerified = user.emailVerified,
-                                sessionToken = sessionToken,
-                                accessToken = body.accessToken,
-                                refreshToken = body.refreshToken
-                            )
-                            _isEmailVerified.value = user.emailVerified
-
-                            val prefs = com.example.utils.AppPreferences(app)
-                            prefs.isLoggedOut = false
-                            if (user.email.isNotBlank()) prefs.lastUserEmail = user.email
-                            if (user.name.isNotBlank()) prefs.lastUserName = user.name
-
-                            val existingAccounts = database.accountDao().getAllAccountsList()
-                            val primaryBank = existingAccounts.firstOrNull { it.isDefault }?.bankName
-                                ?: existingAccounts.firstOrNull()?.bankName
-                                ?: prefs.lastBankName.ifBlank { "Indian Bank" }
-                            prefs.lastBankName = primaryBank
-
-                            val remembered = com.example.utils.RememberedAccount(
-                                email = user.email,
-                                name = user.name.ifBlank { "User" },
-                                profilePicture = user.profilePictureUrl ?: "",
-                                googleSub = user.googleSub,
-                                bankName = primaryBank,
-                                lastUsedTimestamp = System.currentTimeMillis()
-                            )
-                            prefs.saveRememberedAccount(remembered)
-
-                            val existing = authRepository.getProfileOnce()
-                            val updated = (existing ?: UserProfileEntity(id = 1)).copy(
-                                googleSub = user.googleSub,
-                                email = user.email,
-                                name = user.name,
-                                profilePictureUrl = user.profilePictureUrl ?: "",
-                                emailVerified = user.emailVerified,
-                                updatedAt = System.currentTimeMillis()
-                            )
-                            authRepository.updateProfile(updated)
-
-                            syncManager.loadInitialStatus()
-                            _user.value = buildLocalUser(updated)
-                            _authState.value = AuthState.Authenticated(isNewUser = !updated.isOnboardingCompleted)
-                            onComplete?.invoke(true, null)
-                            return@launch
-                        }
-                    } catch (e: Exception) {
-                        Log.e(TAG, "Code exchange exception: ${e.message}", e)
-                    }
-                }
-
-                onComplete?.invoke(false, "Unrecognized callback parameter")
-            } catch (e: Exception) {
-                Log.e(TAG, "handleDeepLink error: ${e.message}", e)
-                val err = e.localizedMessage ?: "Failed to process authentication redirect"
-                _errorMessage.value = err
-                onComplete?.invoke(false, err)
             } finally {
                 _isLoading.value = false
             }
@@ -1431,6 +848,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
                     val prefs = com.example.utils.AppPreferences(app)
                     prefs.isLoggedOut = false
+                    prefs.isOfflineMode = false
+                    prefs.setLoggedOutForUser(authRes.user.email, false)
                     if (authRes.user.email.isNotBlank()) {
                         prefs.lastUserEmail = authRes.user.email
                         if (authRes.user.theme.isNotBlank()) {
@@ -1769,9 +1188,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 if (!switched) {
                     Log.w(TAG, "No stored session found for $cleanEmail. Initializing session.")
                     val sessionToken = SecureTokenManager.generateSessionToken(cleanEmail)
-                    val dummyAccess = "yosan_tok_${com.example.data.local.AppDatabase.sanitizeUserKey(cleanEmail)}_${System.currentTimeMillis()}"
-                    val dummyRefresh = "offline_ref_${com.example.data.local.AppDatabase.sanitizeUserKey(cleanEmail)}_${System.currentTimeMillis()}"
-                    tokenManager.saveTokens(dummyAccess, dummyRefresh, email = cleanEmail)
+                    // Opens this device's local data only; the server never accepts it as a sign-in
+                    tokenManager.saveTokens(SecureTokenManager.LOCAL_ONLY_TOKEN, SecureTokenManager.LOCAL_ONLY_TOKEN, email = cleanEmail)
                     tokenManager.saveUserSession(
                         userId = 1L,
                         googleSub = "user_${AppDatabase.sanitizeUserKey(cleanEmail)}",
@@ -1782,10 +1200,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
                             .ifBlank { "User" },
                         profilePicture = "",
-                        emailVerified = true,
+                        emailVerified = false,
                         sessionToken = sessionToken,
-                        accessToken = dummyAccess,
-                        refreshToken = dummyRefresh
+                        accessToken = SecureTokenManager.LOCAL_ONLY_TOKEN,
+                        refreshToken = SecureTokenManager.LOCAL_ONLY_TOKEN
                     )
                 }
 
@@ -2040,25 +1458,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     com.example.data.local.DatabaseInitializer.purgeLegacyDemoData(guestDb)
                 }
 
-                var linkAccess = ""
-                var linkRefresh = ""
-                if (!claims.idToken.isNullOrBlank()) {
-                    try {
-                        val authApi = ApiClient.getAuthApi(app)
-                        val res = authApi.authenticateGoogle(GoogleAuthRequest(idToken = claims.idToken))
-                        if (res.isSuccessful && res.body() != null) {
-                            linkAccess = res.body()!!.accessToken
-                            linkRefresh = res.body()!!.refreshToken
-                        }
-                    } catch (_: Exception) {}
-                }
-                if (linkAccess.isBlank()) {
-                    linkAccess = claims.idToken?.takeIf { it.isNotBlank() }
-                        ?: "yosan_tok_${com.example.data.local.AppDatabase.sanitizeUserKey(cleanEmail)}_${System.currentTimeMillis()}"
-                    linkRefresh = "offline_ref_${com.example.data.local.AppDatabase.sanitizeUserKey(cleanEmail)}_${System.currentTimeMillis()}"
-                }
                 val sessionToken = SecureTokenManager.generateSessionToken(cleanEmail)
-                tokenManager.saveTokens(linkAccess, linkRefresh, email = cleanEmail)
+                tokenManager.saveTokens(SecureTokenManager.LOCAL_ONLY_TOKEN, SecureTokenManager.LOCAL_ONLY_TOKEN, email = cleanEmail)
 
                 tokenManager.saveUserSession(
                     userId = 1L,
@@ -2068,8 +1469,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     profilePicture = claims.picture,
                     emailVerified = true,
                     sessionToken = sessionToken,
-                    accessToken = linkAccess,
-                    refreshToken = linkRefresh
+                    accessToken = SecureTokenManager.LOCAL_ONLY_TOKEN,
+                    refreshToken = SecureTokenManager.LOCAL_ONLY_TOKEN
                 )
 
                 _syncManager = null

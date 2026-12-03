@@ -131,7 +131,7 @@ fun MetricCard(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
+                    fontSize = 12.sp
                 )
             }
         }
@@ -309,7 +309,7 @@ fun TransactionItemCard(
                             ) {
                                 Text(
                                     text = transaction.subcategoryName!!,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                     maxLines = 1,
@@ -332,7 +332,7 @@ fun TransactionItemCard(
                             ) {
                                 Text(
                                     text = if (idTag.startsWith("#")) idTag else "#$idTag",
-                                    fontSize = 10.sp,
+                                    fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = tagFg,
                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
@@ -344,7 +344,7 @@ fun TransactionItemCard(
                             text = DateUtils.formatForDisplay(transaction.transactionDate),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             maxLines = 1
                         )
                     }
@@ -356,7 +356,7 @@ fun TransactionItemCard(
                             prefix = "Bal: ",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             isRevealed = isRevealed,
                             isPrivacyEnabled = isPrivacyEnabled,
                             onTap = { onToggleReveal?.invoke() }
@@ -412,288 +412,10 @@ fun CategoryChip(
             fontWeight = FontWeight.Medium,
             color = if (colorHex != null) chipColor else MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            fontSize = 10.sp,
+            fontSize = 11.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@Composable
-fun PersonLoanCard(
-    loan: LoanEntity,
-    onRepayClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val progress = if (loan.amount > 0) (loan.amountRepaid / loan.amount).toFloat().coerceIn(0f, 1f) else 0f
-    val animatedProgress by animateFloatAsState(targetValue = progress, animationSpec = tween(600), label = "loanProgress")
-
-    val statusColor = when (loan.status) {
-        LoanStatus.ACTIVE -> OutstandingAmber
-        LoanStatus.PARTIALLY_PAID -> LendingIndigo
-        LoanStatus.PAID -> IncomeGreen
-        LoanStatus.OVERDUE -> ExpenseRed
-        LoanStatus.CANCELLED -> MaterialTheme.colorScheme.outline
-    }
-
-    val isFloating = LocalFloatingEffectEnabled.current
-    val context = LocalContext.current
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isFloating) 3.dp else 0.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(LendingIndigo.copy(alpha = 0.15f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = loan.personName.take(1).uppercase(),
-                            fontWeight = FontWeight.Bold,
-                            color = LendingIndigo
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = loan.personName,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            val lendIdTag = Regex("""#(LEND[-_ ]*\d+)""", RegexOption.IGNORE_CASE).find(loan.notes)?.groupValues?.get(1)
-                            if (!lendIdTag.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Surface(
-                                    color = LendingIndigo.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(6.dp)
-                                ) {
-                                    Text(
-                                        text = "#$lendIdTag",
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = LendingIndigo,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
-                        if (loan.personPhone.isNotBlank()) {
-                            Text(
-                                text = loan.personPhone,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 11.sp
-                            )
-                        }
-                    }
-                }
-
-                Surface(
-                    color = statusColor.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = loan.status.name.replace("_", " "),
-                        color = statusColor,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        fontSize = 10.sp
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Progress bar
-            LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = IncomeGreen,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text(
-                        text = "Outstanding",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = CurrencyFormatter.formatInr(loan.remainingAmount),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (loan.remainingAmount > 0) OutstandingAmber else IncomeGreen
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Repaid",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = CurrencyFormatter.formatInr(loan.amountRepaid),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = IncomeGreen
-                    )
-                }
-
-                if (loan.remainingAmount > 0) {
-                    Button(
-                        onClick = onRepayClick,
-                        modifier = Modifier.height(36.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = LendingIndigo),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = "Repay",
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(text = "Repay", style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun MonthlyTrendChart(
-    trends: List<MonthlyTrendItem>,
-    modifier: Modifier = Modifier
-) {
-    if (trends.isEmpty()) return
-
-    val maxAmount = (trends.maxOfOrNull { maxOf(it.income, it.expense) } ?: 1.0).coerceAtLeast(100.0)
-
-    val isFloating = LocalFloatingEffectEnabled.current
-    val context = LocalContext.current
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isFloating) 3.dp else 0.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Cash Flow Trends",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(IncomeGreen)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "Income", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(ExpenseRed)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(text = "Expense", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Bars representation
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(120.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.Bottom
-            ) {
-                trends.takeLast(6).forEach { item ->
-                    val incomeHeightFrac = (item.income / maxAmount).toFloat().coerceIn(0.05f, 1f)
-                    val expenseHeightFrac = (item.expense / maxAmount).toFloat().coerceIn(0.05f, 1f)
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(42.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.Bottom
-                        ) {
-                            // Income bar
-                            Box(
-                                modifier = Modifier
-                                    .width(12.dp)
-                                    .fillMaxHeight(incomeHeightFrac)
-                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                    .background(IncomeGreen)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            // Expense bar
-                            Box(
-                                modifier = Modifier
-                                    .width(12.dp)
-                                    .fillMaxHeight(expenseHeightFrac)
-                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
-                                    .background(ExpenseRed)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = item.monthLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -715,6 +437,16 @@ fun DonutCategoryChart(
 
     var isExpanded by remember { mutableStateOf(false) }
     val displayItems = if (isExpanded || items.size <= 5) items else items.take(5)
+
+    val parsedItemColors = remember(items) {
+        items.map { item ->
+            try {
+                Color(android.graphics.Color.parseColor(item.colorHex))
+            } catch (e: Exception) {
+                ExpenseRed
+            }
+        }
+    }
 
     val isFloating = LocalFloatingEffectEnabled.current
     val context = LocalContext.current
@@ -787,13 +519,9 @@ fun DonutCategoryChart(
                         var startAngle = -90f
                         val strokeWidth = 18.dp.toPx()
 
-                        items.forEach { item ->
+                        items.forEachIndexed { index, item ->
                             val sweep = (item.percentage / 100f) * 360f
-                            val color = try {
-                                Color(android.graphics.Color.parseColor(item.colorHex))
-                            } catch (e: Exception) {
-                                ExpenseRed
-                            }
+                            val color = parsedItemColors.getOrElse(index) { ExpenseRed }
                             drawArc(
                                 color = color,
                                 startAngle = startAngle,
@@ -818,12 +546,8 @@ fun DonutCategoryChart(
 
                 // Legend / Leaderboard
                 Column(modifier = Modifier.weight(1f)) {
-                    displayItems.forEach { catItem ->
-                        val color = try {
-                            Color(android.graphics.Color.parseColor(catItem.colorHex))
-                        } catch (e: Exception) {
-                            ExpenseRed
-                        }
+                    displayItems.forEachIndexed { index, catItem ->
+                        val color = parsedItemColors.getOrElse(index) { ExpenseRed }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -858,7 +582,7 @@ fun DonutCategoryChart(
                                         text = "${String.format(java.util.Locale.ENGLISH, "%.1f", catItem.percentage)}% • ${catItem.count} txn${if (catItem.count > 1) "s" else ""}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 11.sp
+                                        fontSize = 12.sp
                                     )
                                     if (catItem.subcategories.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(3.dp))
@@ -874,7 +598,7 @@ fun DonutCategoryChart(
                                                     Text(
                                                         text = "${sub.subcategoryName}: ${String.format(java.util.Locale.US, "%.0f", sub.percentage)}%",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        fontSize = 9.5.sp,
+                                                        fontSize = 11.sp,
                                                         color = color,
                                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                                     )
@@ -884,7 +608,7 @@ fun DonutCategoryChart(
                                                 Text(
                                                     text = "+${catItem.subcategories.size - 3}",
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = 9.5.sp,
+                                                    fontSize = 11.sp,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(vertical = 1.dp)
                                                 )
@@ -1066,42 +790,6 @@ fun SmartRulePromptDialog(
     }
 }
 
-
-@Composable
-fun SectionHeader(
-    title: String,
-    modifier: Modifier = Modifier,
-    actionText: String? = null,
-    onActionClick: (() -> Unit)? = null
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        if (actionText != null && onActionClick != null) {
-            TextButton(
-                onClick = onActionClick,
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    text = actionText,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-        }
-    }
-}
 
 @Composable
 fun EmptyState(
@@ -1577,194 +1265,3 @@ fun SkeletonBox(
             .shimmerLoading()
     )
 }
-
-@Composable
-fun SkeletonCard(
-    modifier: Modifier = Modifier,
-    height: androidx.compose.ui.unit.Dp = 100.dp,
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(20.dp)
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SkeletonBox(modifier = Modifier.size(width = 110.dp, height = 16.dp))
-                SkeletonBox(modifier = Modifier.size(28.dp), shape = CircleShape)
-            }
-            Spacer(modifier = Modifier.height(14.dp))
-            SkeletonBox(modifier = Modifier.size(width = 160.dp, height = 24.dp))
-            Spacer(modifier = Modifier.height(8.dp))
-            SkeletonBox(modifier = Modifier.size(width = 90.dp, height = 12.dp))
-        }
-    }
-}
-
-@Composable
-fun SkeletonMetricCard(
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier
-            .width(160.dp)
-            .clip(RoundedCornerShape(20.dp)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                SkeletonBox(modifier = Modifier.size(width = 75.dp, height = 12.dp))
-                SkeletonBox(modifier = Modifier.size(24.dp), shape = CircleShape)
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            SkeletonBox(modifier = Modifier.size(width = 100.dp, height = 20.dp))
-            Spacer(modifier = Modifier.height(6.dp))
-            SkeletonBox(modifier = Modifier.size(width = 60.dp, height = 10.dp))
-        }
-    }
-}
-
-@Composable
-fun SkeletonTransactionItem(
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            SkeletonBox(modifier = Modifier.size(42.dp), shape = RoundedCornerShape(12.dp))
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                SkeletonBox(modifier = Modifier.size(width = 140.dp, height = 16.dp))
-                Spacer(modifier = Modifier.height(6.dp))
-                SkeletonBox(modifier = Modifier.size(width = 90.dp, height = 12.dp))
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            SkeletonBox(modifier = Modifier.size(width = 70.dp, height = 18.dp))
-        }
-    }
-}
-
-@Composable
-fun SkeletonDashboardLoading(
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SkeletonCard(modifier = Modifier.fillMaxWidth(), height = 130.dp)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SkeletonMetricCard(modifier = Modifier.weight(1f))
-            SkeletonMetricCard(modifier = Modifier.weight(1f))
-        }
-        Spacer(modifier = Modifier.height(4.dp))
-        SkeletonBox(modifier = Modifier.size(width = 150.dp, height = 18.dp))
-        repeat(4) {
-            SkeletonTransactionItem()
-        }
-    }
-}
-
-@Composable
-fun SkeletonTransactionsLoading(
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        SkeletonBox(modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            repeat(4) {
-                SkeletonBox(modifier = Modifier.size(width = 75.dp, height = 32.dp), shape = RoundedCornerShape(16.dp))
-            }
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        repeat(5) {
-            SkeletonTransactionItem()
-        }
-    }
-}
-
-@Composable
-fun SkeletonReportsLoading(
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        SkeletonCard(modifier = Modifier.fillMaxWidth(), height = 120.dp)
-        SkeletonCard(modifier = Modifier.fillMaxWidth(), height = 200.dp)
-        SkeletonCard(modifier = Modifier.fillMaxWidth(), height = 160.dp)
-    }
-}
-
-@Composable
-fun SkeletonOfficialExpensesLoading(
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            SkeletonMetricCard(modifier = Modifier.weight(1f))
-            SkeletonMetricCard(modifier = Modifier.weight(1f))
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        repeat(4) {
-            SkeletonTransactionItem()
-        }
-    }
-}
-
-
-

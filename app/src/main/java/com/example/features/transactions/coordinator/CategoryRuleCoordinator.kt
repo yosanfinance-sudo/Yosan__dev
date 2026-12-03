@@ -1,5 +1,6 @@
 package com.example.features.transactions.coordinator
 
+import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.CategoryEntity
 import com.example.data.local.entity.CategoryType
@@ -42,49 +43,71 @@ class CategoryRuleCoordinator(
         keyword: String,
         categoryId: Long?,
         categoryName: String,
-        transactionType: TransactionType
+        transactionType: TransactionType,
+        subcategoryId: Long? = null,
+        subcategoryName: String? = null
     ): Pair<List<TransactionEntity>, List<TransactionEntity>> {
         val prevList = mutableListOf<TransactionEntity>()
         val newList = mutableListOf<TransactionEntity>()
+        val normalizedKeyword = CategorizationEngine.normalize(keyword)
+        if (normalizedKeyword.isBlank()) return Pair(emptyList(), emptyList())
         try {
-            val list = database.transactionDao().getAllTransactionsList()
-            val activeRules = database.categorizationRuleDao().getActiveRulesList()
-            val normalizedKeyword = CategorizationEngine.normalize(keyword)
-            if (normalizedKeyword.isBlank()) return Pair(emptyList(), emptyList())
+            // One transaction: a single Flow invalidation instead of one per row, and all-or-nothing
+            database.withTransaction {
+                val list = database.transactionDao().getAllTransactionsList()
+                val activeRules = database.categorizationRuleDao().getActiveRulesList()
 
-            val isRuleIncome = transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING)
-            val isRuleExpense = transactionType in listOf(TransactionType.EXPENSE, TransactionType.LENDING, TransactionType.INVESTMENT)
+                val isRuleIncome = transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING)
+                val isRuleExpense = transactionType in listOf(TransactionType.EXPENSE, TransactionType.LENDING, TransactionType.INVESTMENT)
 
-            list.forEach { tx ->
-                val normalizedDesc = CategorizationEngine.normalize(tx.description)
-                if (normalizedDesc.contains(normalizedKeyword)) {
-                    val isTxCredit = tx.creditAmount > 0.0 || (tx.debitAmount == 0.0 && tx.transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING))
-                    val isTxDebit = tx.debitAmount > 0.0 || (tx.creditAmount == 0.0 && tx.transactionType in listOf(TransactionType.EXPENSE, TransactionType.LENDING, TransactionType.INVESTMENT))
+                list.forEach { tx ->
+                    val normalizedDesc = CategorizationEngine.normalize(tx.description)
+                    if (normalizedDesc.contains(normalizedKeyword)) {
+                        val isTxCredit = tx.creditAmount > 0.0 || (tx.debitAmount == 0.0 && tx.transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING))
+                        val isTxDebit = tx.debitAmount > 0.0 || (tx.creditAmount == 0.0 && tx.transactionType in listOf(TransactionType.EXPENSE, TransactionType.LENDING, TransactionType.INVESTMENT))
 
-                    // Only apply if the rule direction matches the transaction direction from statement
-                    val matchesDirection = when {
-                        isRuleIncome -> isTxCredit
-                        isRuleExpense -> isTxDebit
-                        else -> true
-                    }
-
-                    if (matchesDirection) {
-                        prevList.add(tx)
-                        val catResult = CategorizationEngine.categorize(tx.description, activeRules, isCredit = isTxCredit)
-                        val targetCatId = catResult.categoryId ?: categoryId
-                        val targetCatName = if (catResult.categoryName.isNotBlank() && !catResult.categoryName.equals("Uncategorized", ignoreCase = true)) {
-                            catResult.categoryName
-                        } else {
-                            categoryName
+                        // Only apply if the rule direction matches the transaction direction from statement
+                        val matchesDirection = when {
+                            isRuleIncome -> isTxCredit
+                            isRuleExpense -> isTxDebit
+                            else -> true
                         }
-                        val targetType = catResult.transactionType
 
-                        database.transactionDao().updateTransactionCategory(tx.id, targetCatId, targetCatName, targetType)
-                        newList.add(tx.copy(categoryId = targetCatId, categoryName = targetCatName, transactionType = targetType, updatedAt = System.currentTimeMillis()))
+                        if (matchesDirection) {
+                            prevList.add(tx)
+                            val catResult = CategorizationEngine.categorize(tx.description, activeRules, isCredit = isTxCredit)
+                            val targetCatId = catResult.categoryId ?: categoryId
+                            val targetCatName = if (catResult.categoryName.isNotBlank() && !catResult.categoryName.equals("Uncategorized", ignoreCase = true)) {
+                                catResult.categoryName
+                            } else {
+                                categoryName
+                            }
+                            val targetSubcatId = catResult.subcategoryId ?: subcategoryId
+                            val targetSubcatName = catResult.subcategoryName ?: subcategoryName
+                            val targetType = catResult.transactionType
+
+                            database.transactionDao().updateTransactionCategoryWithSubcategory(
+                                tx.id, targetCatId, targetCatName, targetSubcatId, targetSubcatName, targetType
+                            )
+                            newList.add(
+                                tx.copy(
+                                    categoryId = targetCatId,
+                                    categoryName = targetCatName,
+                                    subcategoryId = targetSubcatId,
+                                    subcategoryName = targetSubcatName,
+                                    transactionType = targetType,
+                                    updatedAt = System.currentTimeMillis()
+                                )
+                            )
+                        }
                     }
                 }
             }
-        } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            android.util.Log.w("YosanDB", "Operation non-fatal failure", e)
+            return Pair(emptyList(), emptyList())
+        }
         return Pair(prevList, newList)
     }
 
@@ -122,7 +145,14 @@ class CategoryRuleCoordinator(
         _smartRulePrompt.value = prompt
     }
 
-    fun addRule(keyword: String, category: CategoryEntity, priority: Int, matchType: MatchType) {
+    fun addRule(
+        keyword: String,
+        category: CategoryEntity,
+        priority: Int,
+        matchType: MatchType,
+        subcategoryId: Long? = null,
+        subcategoryName: String? = null
+    ) {
         scope.launch {
             val resolvedType = when (category.type) {
                 CategoryType.INCOME -> TransactionType.INCOME
@@ -136,13 +166,17 @@ class CategoryRuleCoordinator(
                 keyword = keyword.trim(),
                 categoryId = category.id,
                 categoryName = category.name,
+                subcategoryId = subcategoryId,
+                subcategoryName = subcategoryName,
                 transactionType = resolvedType,
                 priority = priority,
                 matchType = matchType,
                 isActive = true
             )
             val ruleId = repository.insertRule(rule)
-            val (prev, new) = applyRuleToExistingTransactions(keyword.trim(), category.id, category.name, resolvedType)
+            val (prev, new) = applyRuleToExistingTransactions(
+                keyword.trim(), category.id, category.name, resolvedType, subcategoryId, subcategoryName
+            )
             undoCoordinator.recordUndoAction(
                 actionType = "ADD_RULE",
                 description = "Added rule for '${keyword.trim()}' (applied to ${prev.size} txs)",
@@ -166,31 +200,51 @@ class CategoryRuleCoordinator(
             try {
                 val rule = database.categorizationRuleDao().getRuleById(id)
                 if (rule != null) {
-                    repository.deleteRule(id)
-                    val remainingRules = database.categorizationRuleDao().getActiveRulesList()
-                    val list = database.transactionDao().getAllTransactionsList()
-                    val affectedAccountIds = mutableSetOf<Long>()
-                    val normalizedKeyword = CategorizationEngine.normalize(rule.keyword)
                     val prevList = mutableListOf<TransactionEntity>()
                     val newList = mutableListOf<TransactionEntity>()
+                    database.withTransaction {
+                        repository.deleteRule(id)
+                        val remainingRules = database.categorizationRuleDao().getActiveRulesList()
+                        val list = database.transactionDao().getAllTransactionsList()
+                        val affectedAccountIds = mutableSetOf<Long>()
+                        val normalizedKeyword = CategorizationEngine.normalize(rule.keyword)
 
-                    list.forEach { tx ->
-                        val normalizedDesc = CategorizationEngine.normalize(tx.description)
-                        val wasMatchedByThisRule = (normalizedKeyword.isNotBlank() && (normalizedDesc.contains(normalizedKeyword) || tx.description.contains(rule.keyword.trim(), ignoreCase = true))) &&
-                                (tx.categoryId == rule.categoryId || tx.categoryName.equals(rule.categoryName, ignoreCase = true))
+                        list.forEach { tx ->
+                            val normalizedDesc = CategorizationEngine.normalize(tx.description)
+                            val wasMatchedByThisRule = (normalizedKeyword.isNotBlank() && (normalizedDesc.contains(normalizedKeyword) || tx.description.contains(rule.keyword.trim(), ignoreCase = true))) &&
+                                    (tx.categoryId == rule.categoryId || tx.categoryName.equals(rule.categoryName, ignoreCase = true))
 
-                        if (wasMatchedByThisRule) {
-                            val isTxCredit = tx.creditAmount > 0.0 || (tx.debitAmount == 0.0 && tx.transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING))
-                            val reCat = CategorizationEngine.categorize(tx.description, remainingRules, isCredit = isTxCredit)
-                            prevList.add(tx)
-                            database.transactionDao().updateTransactionCategory(tx.id, reCat.categoryId, reCat.categoryName, reCat.transactionType)
-                            newList.add(tx.copy(categoryId = reCat.categoryId, categoryName = reCat.categoryName, transactionType = reCat.transactionType, updatedAt = System.currentTimeMillis()))
-                            affectedAccountIds.add(tx.accountId)
+                            if (wasMatchedByThisRule) {
+                                val isTxCredit = tx.creditAmount > 0.0 || (tx.debitAmount == 0.0 && tx.transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING))
+                                val reCat = CategorizationEngine.categorize(tx.description, remainingRules, isCredit = isTxCredit)
+                                prevList.add(tx)
+                                database.transactionDao().updateTransactionCategoryWithSubcategory(
+                                    tx.id,
+                                    reCat.categoryId,
+                                    reCat.categoryName,
+                                    reCat.subcategoryId,
+                                    reCat.subcategoryName,
+                                    reCat.transactionType
+                                )
+                                newList.add(
+                                    tx.copy(
+                                        categoryId = reCat.categoryId,
+                                        categoryName = reCat.categoryName,
+                                        subcategoryId = reCat.subcategoryId,
+                                        subcategoryName = reCat.subcategoryName,
+                                        transactionType = reCat.transactionType,
+                                        isCategorized = reCat.categoryId != null && !reCat.categoryName.equals("Uncategorized", ignoreCase = true),
+                                        categorizationConfidence = reCat.confidence,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                                affectedAccountIds.add(tx.accountId)
+                            }
                         }
-                    }
 
-                    affectedAccountIds.forEach { accId ->
-                        repository.recalculateAccountBalance(accId)
+                        affectedAccountIds.forEach { accId ->
+                            repository.recalculateAccountBalance(accId)
+                        }
                     }
 
                     undoCoordinator.recordUndoAction(
@@ -216,7 +270,9 @@ class CategoryRuleCoordinator(
             try {
                 val oldRule = database.categorizationRuleDao().getRuleById(rule.id)
                 repository.updateRule(rule)
-                val (prev, new) = applyRuleToExistingTransactions(rule.keyword, rule.categoryId, rule.categoryName, rule.transactionType)
+                val (prev, new) = applyRuleToExistingTransactions(
+                    rule.keyword, rule.categoryId, rule.categoryName, rule.transactionType, rule.subcategoryId, rule.subcategoryName
+                )
                 undoCoordinator.recordUndoAction(
                     actionType = "EDIT_RULE",
                     description = "Updated rule '${rule.keyword}'",
@@ -252,30 +308,69 @@ class CategoryRuleCoordinator(
             try {
                 val cat = database.categoryDao().getCategoryById(id)
                 if (cat != null) {
-                    repository.deleteCategory(id)
-                    val rulesList = database.categorizationRuleDao().getActiveRulesList()
-                    rulesList.forEach { rule ->
-                        if (rule.categoryId == id || rule.categoryName.equals(cat.name, ignoreCase = true)) {
-                            repository.deleteRule(rule.id)
+                    database.withTransaction {
+                        if (cat.parentCategoryId != null) {
+                            // Deleting a subcategory: remove the subcategory, clear it from rules/transactions/budgets
+                            repository.deleteCategory(id)
+                            database.budgetDao().deleteBudgetsForSubcategory(id)
+                            val rulesList = database.categorizationRuleDao().getAllRulesList()
+                            rulesList.forEach { rule ->
+                                val matchesSub = rule.subcategoryId == id ||
+                                    (rule.categoryId == cat.parentCategoryId && rule.subcategoryName.equals(cat.name, ignoreCase = true))
+                                if (matchesSub) {
+                                    repository.updateRule(
+                                        rule.copy(
+                                            subcategoryId = null,
+                                            subcategoryName = null,
+                                            updatedAt = System.currentTimeMillis()
+                                        )
+                                    )
+                                }
+                            }
+                            database.transactionDao().clearSubcategoryFromTransactions(id, cat.parentCategoryId, cat.name)
+                        } else {
+                            val subcats = database.categoryDao().getSubcategoriesList(id)
+                            subcats.forEach { sub ->
+                                database.budgetDao().deleteBudgetsForSubcategory(sub.id)
+                                database.categoryDao().deleteCategory(sub.id)
+                            }
+                            database.budgetDao().deleteBudgetsForCategory(id)
+                            repository.deleteCategory(id)
+                            val rulesList = database.categorizationRuleDao().getAllRulesList()
+                            rulesList.forEach { rule ->
+                                if (rule.categoryId == id || rule.categoryName.equals(cat.name, ignoreCase = true)) {
+                                    repository.deleteRule(rule.id)
+                                }
+                            }
+                            val remainingRules = database.categorizationRuleDao().getActiveRulesList()
+                            val list = database.transactionDao().getAllTransactionsList()
+                            val affectedAccountIds = mutableSetOf<Long>()
+                            list.forEach { tx ->
+                                if (tx.categoryId == id || tx.categoryName.equals(cat.name, ignoreCase = true)) {
+                                    val isTxCredit = tx.creditAmount > 0.0 || (tx.debitAmount == 0.0 && tx.transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING))
+                                    val reCat = CategorizationEngine.categorize(tx.description, remainingRules, isCredit = isTxCredit)
+                                    database.transactionDao().updateTransactionCategoryWithSubcategory(
+                                        tx.id,
+                                        reCat.categoryId,
+                                        reCat.categoryName,
+                                        reCat.subcategoryId,
+                                        reCat.subcategoryName,
+                                        reCat.transactionType
+                                    )
+                                    affectedAccountIds.add(tx.accountId)
+                                }
+                            }
+                            affectedAccountIds.forEach { accId ->
+                                repository.recalculateAccountBalance(accId)
+                            }
                         }
                     }
-                    val remainingRules = database.categorizationRuleDao().getActiveRulesList()
-                    val list = database.transactionDao().getAllTransactionsList()
-                    val affectedAccountIds = mutableSetOf<Long>()
-                    list.forEach { tx ->
-                        if (tx.categoryId == id || tx.categoryName.equals(cat.name, ignoreCase = true)) {
-                            val isTxCredit = tx.creditAmount > 0.0 || (tx.debitAmount == 0.0 && tx.transactionType in listOf(TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING))
-                            val reCat = CategorizationEngine.categorize(tx.description, remainingRules, isCredit = isTxCredit)
-                            database.transactionDao().updateTransactionCategory(tx.id, reCat.categoryId, reCat.categoryName, reCat.transactionType)
-                            affectedAccountIds.add(tx.accountId)
-                        }
-                    }
-                    affectedAccountIds.forEach { accId ->
-                        repository.recalculateAccountBalance(accId)
-                    }
-                    showMessage("Category deleted")
+                    showMessage(if (cat.parentCategoryId != null) "Subcategory deleted" else "Category deleted")
                 }
-            } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("YosanDB", "Operation non-fatal failure", e)
+            }
         }
     }
 
@@ -284,29 +379,47 @@ class CategoryRuleCoordinator(
             try {
                 val cat = database.categoryDao().getCategoryById(id)
                 if (cat != null) {
-                    val list = database.transactionDao().getAllTransactionsList()
-                    val affectedAccountIds = mutableSetOf<Long>()
                     var reassignedCount = 0
-                    list.forEach { tx ->
-                        if (tx.categoryId == id || tx.categoryName.equals(cat.name, ignoreCase = true)) {
-                            database.transactionDao().updateTransactionCategory(tx.id, fallbackCategoryId, fallbackCategoryName, tx.transactionType)
-                            affectedAccountIds.add(tx.accountId)
-                            reassignedCount++
+                    database.withTransaction {
+                        val subcats = database.categoryDao().getSubcategoriesList(id)
+                        subcats.forEach { sub ->
+                            database.budgetDao().deleteBudgetsForSubcategory(sub.id)
+                            database.categoryDao().deleteCategory(sub.id)
                         }
-                    }
-                    repository.deleteCategory(id)
-                    val rulesList = database.categorizationRuleDao().getActiveRulesList()
-                    rulesList.forEach { rule ->
-                        if (rule.categoryId == id || rule.categoryName.equals(cat.name, ignoreCase = true)) {
-                            repository.updateRule(rule.copy(categoryId = fallbackCategoryId, categoryName = fallbackCategoryName))
+                        database.budgetDao().deleteBudgetsForCategory(id)
+                        val list = database.transactionDao().getAllTransactionsList()
+                        val affectedAccountIds = mutableSetOf<Long>()
+                        list.forEach { tx ->
+                            if (tx.categoryId == id || tx.categoryName.equals(cat.name, ignoreCase = true)) {
+                                database.transactionDao().updateTransactionCategory(tx.id, fallbackCategoryId, fallbackCategoryName, tx.transactionType)
+                                affectedAccountIds.add(tx.accountId)
+                                reassignedCount++
+                            }
                         }
-                    }
-                    affectedAccountIds.forEach { accId ->
-                        repository.recalculateAccountBalance(accId)
+                        repository.deleteCategory(id)
+                        val rulesList = database.categorizationRuleDao().getAllRulesList()
+                        rulesList.forEach { rule ->
+                            if (rule.categoryId == id || rule.categoryName.equals(cat.name, ignoreCase = true)) {
+                                repository.updateRule(
+                                    rule.copy(
+                                        categoryId = fallbackCategoryId,
+                                        categoryName = fallbackCategoryName,
+                                        subcategoryId = null,
+                                        subcategoryName = null
+                                    )
+                                )
+                            }
+                        }
+                        affectedAccountIds.forEach { accId ->
+                            repository.recalculateAccountBalance(accId)
+                        }
                     }
                     showMessage("Category deleted ($reassignedCount transactions moved to $fallbackCategoryName)")
                 }
-            } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("YosanDB", "Operation non-fatal failure", e)
+            }
         }
     }
 
@@ -314,31 +427,20 @@ class CategoryRuleCoordinator(
         scope.launch {
             try {
                 repository.updateCategory(category)
-                val list = database.transactionDao().getAllTransactionsList()
-                val affectedAccountIds = mutableSetOf<Long>()
-                list.forEach { tx ->
-                    if (tx.categoryId == category.id) {
-                        val resolvedType = when (category.type) {
-                            CategoryType.INCOME -> TransactionType.INCOME
-                            CategoryType.INVESTMENT -> TransactionType.INVESTMENT
-                            CategoryType.LENDING -> TransactionType.LENDING
-                            CategoryType.BORROWING -> TransactionType.BORROWING
-                            CategoryType.OTHER -> TransactionType.TRANSFER
-                            else -> TransactionType.EXPENSE
+                if (category.parentCategoryId != null) {
+                    database.transactionDao().renameSubcategoryOnTransactions(category.id, category.name)
+                    val rulesList = database.categorizationRuleDao().getAllRulesList()
+                    rulesList.forEach { rule ->
+                        if (rule.subcategoryId == category.id) {
+                            repository.updateRule(rule.copy(subcategoryName = category.name, updatedAt = System.currentTimeMillis()))
                         }
-                        database.transactionDao().updateTransactionCategory(tx.id, category.id, category.name, resolvedType)
-                        affectedAccountIds.add(tx.accountId)
                     }
-                }
-                affectedAccountIds.forEach { accId ->
-                    repository.recalculateAccountBalance(accId)
-                }
-                val rulesList = database.categorizationRuleDao().getActiveRulesList()
-                rulesList.forEach { rule ->
-                    if (rule.categoryId == category.id) {
-                        val updatedRule = rule.copy(
-                            categoryName = category.name,
-                            transactionType = when (category.type) {
+                } else {
+                    val list = database.transactionDao().getAllTransactionsList()
+                    val affectedAccountIds = mutableSetOf<Long>()
+                    list.forEach { tx ->
+                        if (tx.categoryId == category.id) {
+                            val resolvedType = when (category.type) {
                                 CategoryType.INCOME -> TransactionType.INCOME
                                 CategoryType.INVESTMENT -> TransactionType.INVESTMENT
                                 CategoryType.LENDING -> TransactionType.LENDING
@@ -346,8 +448,36 @@ class CategoryRuleCoordinator(
                                 CategoryType.OTHER -> TransactionType.TRANSFER
                                 else -> TransactionType.EXPENSE
                             }
-                        )
-                        repository.updateRule(updatedRule)
+                            database.transactionDao().updateTransactionCategoryWithSubcategory(
+                                tx.id,
+                                category.id,
+                                category.name,
+                                tx.subcategoryId,
+                                tx.subcategoryName,
+                                resolvedType
+                            )
+                            affectedAccountIds.add(tx.accountId)
+                        }
+                    }
+                    affectedAccountIds.forEach { accId ->
+                        repository.recalculateAccountBalance(accId)
+                    }
+                    val rulesList = database.categorizationRuleDao().getAllRulesList()
+                    rulesList.forEach { rule ->
+                        if (rule.categoryId == category.id) {
+                            val updatedRule = rule.copy(
+                                categoryName = category.name,
+                                transactionType = when (category.type) {
+                                    CategoryType.INCOME -> TransactionType.INCOME
+                                    CategoryType.INVESTMENT -> TransactionType.INVESTMENT
+                                    CategoryType.LENDING -> TransactionType.LENDING
+                                    CategoryType.BORROWING -> TransactionType.BORROWING
+                                    CategoryType.OTHER -> TransactionType.TRANSFER
+                                    else -> TransactionType.EXPENSE
+                                }
+                            )
+                            repository.updateRule(updatedRule)
+                        }
                     }
                 }
                 showMessage("Category updated")

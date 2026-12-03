@@ -12,7 +12,7 @@ class ChatController {
         });
       }
 
-      const userId = req.user?.id || 1;
+      const userId = req.user?.id ?? null;
       const result = await aiChatService.processChat(userId, message.trim(), history || [], clientContext, apiKey);
 
       return res.json({

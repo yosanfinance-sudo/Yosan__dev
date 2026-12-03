@@ -55,6 +55,6 @@ interface CategoryDao {
     @Query("SELECT * FROM categories ORDER BY name ASC")
     suspend fun getAllCategoriesList(): List<CategoryEntity>
 
-    @Query("DELETE FROM categories WHERE isSystem = 1")
+    @Query("DELETE FROM categories WHERE isSystem = 1 OR (parentCategoryId IS NOT NULL AND parentCategoryId NOT IN (SELECT id FROM categories WHERE isSystem = 0))")
     suspend fun deleteSystemCategories()
 }

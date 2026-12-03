@@ -10,6 +10,7 @@ import com.example.data.local.entity.PendingTransactionEntity
 import com.example.data.local.entity.TransactionType
 import com.example.features.rules.CategorizationEngine
 import com.example.utils.AppPreferences
+import com.example.utils.SecureTokenManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -22,6 +23,16 @@ object MessageIngestionManager {
 
     private const val TAG = "MessageIngestion"
     private val scope = CoroutineScope(Dispatchers.IO)
+
+    /** The signed-in user's DB key, "guest" in offline mode, or null when nobody is signed in. */
+    internal fun resolveUserKey(context: Context, appPrefs: AppPreferences = AppPreferences(context)): String? {
+        val email = SecureTokenManager(context).getUserEmail()?.trim()
+        return when {
+            !email.isNullOrBlank() && !appPrefs.isLoggedOutForUser(email) -> AppDatabase.sanitizeUserKey(email)
+            email.isNullOrBlank() && appPrefs.isOfflineMode && !appPrefs.isLoggedOut -> "guest"
+            else -> null
+        }
+    }
 
     /**
      * Ingests an incoming raw message (SMS or Push Notification),
@@ -53,13 +64,15 @@ object MessageIngestionManager {
         val parsed = UniversalFinancialMessageParser.parse(rawText, source, timestamp) ?: return@withContext false
 
         try {
-            val db = AppDatabase.getDatabase(context, scope)
+            // Receivers run in a cold process, where the active DB key is still the default one
+            val userKey = resolveUserKey(context, appPrefs) ?: return@withContext false
+            val db = AppDatabase.getDatabaseForUser(context, scope, userKey)
             val dedupeKey = parsed.deduplicationKey()
 
             // 1. Check if already staged in pending table
             val existing = db.pendingTransactionDao().getByDeduplicationKey(dedupeKey)
             if (existing != null) {
-                Log.d(TAG, "Duplicate transaction detected in pending for dedupeKey: $dedupeKey, skipping")
+                Log.d(TAG, "Duplicate pending transaction, skipping")
                 return@withContext false
             }
 
@@ -76,7 +89,7 @@ object MessageIngestionManager {
             }
 
             if (existingInStatement != null) {
-                Log.d(TAG, "Cross-source deduplication: Transaction already recorded in statement (#${existingInStatement.id}, date=${existingInStatement.transactionDate}, amount=${existingInStatement.amount}, ref=${existingInStatement.referenceNumber}). Skipping staging.")
+                Log.d(TAG, "Transaction already recorded, skipping staging")
                 return@withContext false
             }
 
@@ -103,8 +116,8 @@ object MessageIngestionManager {
                 merchant = parsed.merchant,
                 categoryId = catResult.categoryId,
                 categoryName = catResult.categoryName,
-                subcategoryId = null,
-                subcategoryName = null,
+                subcategoryId = catResult.subcategoryId,
+                subcategoryName = catResult.subcategoryName,
                 accountId = accountId,
                 accountOrCardMask = parsed.accountOrCardMask,
                 referenceNumber = parsed.referenceNumber,
@@ -119,7 +132,7 @@ object MessageIngestionManager {
             )
 
             val insertedId = db.pendingTransactionDao().insert(pendingEntity)
-            Log.d(TAG, "Successfully staged pending transaction #$insertedId from ${parsed.source}")
+            Log.d(TAG, "Staged pending transaction")
             return@withContext insertedId > 0L
         } catch (e: Exception) {
             Log.e(TAG, "Failed to stage incoming financial message", e)

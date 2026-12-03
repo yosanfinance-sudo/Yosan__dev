@@ -101,10 +101,10 @@ object ExportService {
             sb.append("${tx.creditAmount},")
             sb.append("${tx.amount},")
             sb.append("\"${tx.transactionType}\",")
-            sb.append("\"${tx.categoryName}\",")
-            sb.append("\"${tx.subcategoryName.orEmpty()}\",")
+            sb.append("\"${tx.categoryName.replace("\"", "\"\"")}\",")
+            sb.append("\"${tx.subcategoryName.orEmpty().replace("\"", "\"\"")}\",")
             sb.append("${tx.balanceAfterTransaction ?: ""},")
-            sb.append("\"${tx.referenceNumber}\"\n")
+            sb.append("\"${tx.referenceNumber.replace("\"", "\"\"")}\"\n")
         }
         return sb.toString()
     }

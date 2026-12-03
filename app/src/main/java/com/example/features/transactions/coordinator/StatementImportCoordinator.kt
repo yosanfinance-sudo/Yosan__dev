@@ -139,11 +139,8 @@ class StatementImportCoordinator(
                                     }
                                     val txType = if (aiTx.transactionType.equals("INCOME", ignoreCase = true)) TransactionType.INCOME else TransactionType.EXPENSE
                                     val catResult = CategorizationEngine.categorize(aiTx.description, currentRules, txType == TransactionType.INCOME)
-                                    val finalCategory = if (!catResult.categoryName.equals("Uncategorized", ignoreCase = true)) {
-                                        catResult.categoryName
-                                    } else {
-                                        aiTx.suggestedCategory.ifBlank { "General" }
-                                    }
+                                    // Only the user's own rules categorize; the AI's guess is ignored
+                                    val finalCategory = catResult.categoryName
 
                                     ParsedImportRow(
                                         rawLine = "${aiTx.transactionDate} ${aiTx.description} ${aiTx.amount}",
@@ -156,8 +153,10 @@ class StatementImportCoordinator(
                                         referenceNumber = aiTx.referenceNumber,
                                         suggestedCategory = finalCategory,
                                         suggestedCategoryId = catResult.categoryId,
+                                        suggestedSubcategoryId = catResult.subcategoryId,
+                                        suggestedSubcategoryName = catResult.subcategoryName,
                                         suggestedType = txType,
-                                        confidence = 0.95f,
+                                        confidence = catResult.confidence,
                                         isDuplicate = isDuplicate
                                     )
                                 }
@@ -165,7 +164,7 @@ class StatementImportCoordinator(
                                     totalRows = parsedRows.size,
                                     validRows = parsedRows,
                                     duplicateCount = parsedRows.count { it.isDuplicate },
-                                    detectedColumns = listOf("Date", "Description", "Debit", "Credit", "Balance", "AI Category"),
+                                    detectedColumns = listOf("Date", "Description", "Debit", "Credit", "Balance"),
                                     fileName = "$resolvedFileName (AI Enhanced)"
                                 )
                             }
@@ -247,11 +246,8 @@ class StatementImportCoordinator(
                                     }
                                     val txType = if (aiTx.transactionType.equals("INCOME", ignoreCase = true)) TransactionType.INCOME else TransactionType.EXPENSE
                                     val catResult = CategorizationEngine.categorize(aiTx.description, currentRules, txType == TransactionType.INCOME)
-                                    val finalCategory = if (!catResult.categoryName.equals("Uncategorized", ignoreCase = true)) {
-                                        catResult.categoryName
-                                    } else {
-                                        aiTx.suggestedCategory.ifBlank { "General" }
-                                    }
+                                    // Only the user's own rules categorize; the AI's guess is ignored
+                                    val finalCategory = catResult.categoryName
 
                                     ParsedImportRow(
                                         rawLine = "${aiTx.transactionDate} ${aiTx.description} ${aiTx.amount}",
@@ -264,8 +260,10 @@ class StatementImportCoordinator(
                                         referenceNumber = aiTx.referenceNumber,
                                         suggestedCategory = finalCategory,
                                         suggestedCategoryId = catResult.categoryId,
+                                        suggestedSubcategoryId = catResult.subcategoryId,
+                                        suggestedSubcategoryName = catResult.subcategoryName,
                                         suggestedType = txType,
-                                        confidence = 0.95f,
+                                        confidence = catResult.confidence,
                                         isDuplicate = isDuplicate
                                     )
                                 }
@@ -273,7 +271,7 @@ class StatementImportCoordinator(
                                     totalRows = parsedRows.size,
                                     validRows = parsedRows,
                                     duplicateCount = parsedRows.count { it.isDuplicate },
-                                    detectedColumns = listOf("Date", "Description", "Debit", "Credit", "Balance", "AI Category"),
+                                    detectedColumns = listOf("Date", "Description", "Debit", "Credit", "Balance"),
                                     fileName = "$resolvedFileName (AI Enhanced)"
                                 )
                             }
@@ -338,30 +336,6 @@ class StatementImportCoordinator(
 
                 val isPdf = preview.fileName.endsWith(".pdf", ignoreCase = true)
                 val txEntities = rowsToImport.map { row ->
-                    val containsCompany = row.description.contains("company", ignoreCase = true)
-                    var finalCatId = row.suggestedCategoryId
-                    var finalCatName = row.suggestedCategory
-                    var finalType = row.suggestedType
-
-                    if (containsCompany) {
-                        val catName = "Official Expense"
-                        val existingCat = database.categoryDao().getCategoryByName(catName)
-                        val categoryId = if (existingCat != null) {
-                            existingCat.id
-                        } else {
-                            database.categoryDao().insertCategory(
-                                CategoryEntity(
-                                    name = catName,
-                                    type = CategoryType.EXPENSE,
-                                    colorHex = "#06B6D4"
-                                )
-                            )
-                        }
-                        finalCatId = categoryId
-                        finalCatName = catName
-                        finalType = TransactionType.EXPENSE
-                    }
-
                     TransactionEntity(
                         accountId = targetAccountId,
                         transactionDate = row.date,
@@ -369,21 +343,22 @@ class StatementImportCoordinator(
                         debitAmount = row.debitAmount,
                         creditAmount = row.creditAmount,
                         amount = row.amount,
-                        transactionType = finalType,
+                        transactionType = row.suggestedType,
                         balanceAfterTransaction = row.balance,
-                        categoryId = finalCatId,
-                        categoryName = finalCatName,
+                        categoryId = row.suggestedCategoryId,
+                        categoryName = row.suggestedCategory,
+                        subcategoryId = row.suggestedSubcategoryId,
+                        subcategoryName = row.suggestedSubcategoryName,
                         source = if (isPdf) "IMPORT_PDF" else "IMPORT_EXCEL",
                         referenceNumber = row.referenceNumber,
                         importId = generatedImportId,
                         isManual = false,
-                        isCategorized = if (containsCompany) true else (row.confidence > 0f),
-                        categorizationConfidence = if (containsCompany) 1.0f else row.confidence
+                        isCategorized = row.suggestedCategoryId != null && !row.suggestedCategory.equals("Uncategorized", ignoreCase = true),
+                        categorizationConfidence = row.confidence
                     )
                 }
 
-                repository.insertTransactions(txEntities)
-                transactionRepository.recalculateAccountBalance(targetAccountId)
+                repository.insertTransactions(txEntities) // also recalculates the account balance
                 database.userProfileDao().updateOnboardingCompleted(true)
                 _importPreview.value = null
                 showMessage("${txEntities.size} transactions imported successfully from ${preview.detectedBank.displayName}!")

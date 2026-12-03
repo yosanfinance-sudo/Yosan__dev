@@ -33,7 +33,7 @@ class CompanyExpenseCoordinator(
     val pendingCompanyExpenses: StateFlow<List<CompanyExpensePrompt>> = _pendingCompanyExpenses.asStateFlow()
 
     fun scanForCompanyExpenses() {
-        scope.launch {
+        scope.launch(kotlinx.coroutines.Dispatchers.Default) {
             try {
                 val transactions = database.transactionDao().getAllTransactionsList()
                 val expenses = database.companyExpenseDao().getAllCompanyExpensesList()

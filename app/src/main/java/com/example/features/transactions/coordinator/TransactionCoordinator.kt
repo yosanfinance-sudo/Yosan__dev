@@ -53,29 +53,10 @@ class TransactionCoordinator(
         subcategoryName: String? = null
     ) {
         scope.launch {
-            val containsCompany = description.contains("company", ignoreCase = true)
-            var finalCatId = categoryId
-            var finalCatName = categoryName
-            var finalType = type
-
-            if (containsCompany) {
-                val catName = "Official Expense"
-                val existingCat = database.categoryDao().getCategoryByName(catName)
-                val catId = if (existingCat != null) {
-                    existingCat.id
-                } else {
-                    database.categoryDao().insertCategory(
-                        CategoryEntity(
-                            name = catName,
-                            type = CategoryType.EXPENSE,
-                            colorHex = "#06B6D4"
-                        )
-                    )
-                }
-                finalCatId = catId
-                finalCatName = catName
-                finalType = TransactionType.EXPENSE
-            }
+            val isCatAssigned = categoryId != null && !categoryName.equals("Uncategorized", ignoreCase = true)
+            val finalCatId = if (isCatAssigned) categoryId else null
+            val finalCatName = if (isCatAssigned) categoryName else "Uncategorized"
+            val finalType = type
 
             val debit = if (finalType == TransactionType.EXPENSE || finalType == TransactionType.LENDING || finalType == TransactionType.INVESTMENT) amount else 0.0
             val credit = if (finalType == TransactionType.INCOME || finalType == TransactionType.REFUND) amount else 0.0
@@ -102,14 +83,14 @@ class TransactionCoordinator(
                 transactionType = finalType,
                 categoryId = finalCatId,
                 categoryName = finalCatName,
-                subcategoryId = subcategoryId,
-                subcategoryName = subcategoryName,
+                subcategoryId = if (isCatAssigned) subcategoryId else null,
+                subcategoryName = if (isCatAssigned) subcategoryName else null,
                 source = source,
                 notes = notes,
                 advanceId = cleanAdvanceId,
                 isManual = true,
-                isCategorized = true,
-                categorizationConfidence = 1.0f
+                isCategorized = isCatAssigned,
+                categorizationConfidence = if (isCatAssigned) 1.0f else 0.0f
             )
             repository.insertTransaction(tx)
             showMessage("Transaction added successfully${if (cleanAdvanceId != null) " (ID: $cleanAdvanceId)" else ""}")
@@ -117,7 +98,7 @@ class TransactionCoordinator(
         }
     }
 
-    fun updateTransactionCategory(tx: TransactionEntity, newCategory: CategoryEntity) {
+    fun updateTransactionCategory(tx: TransactionEntity, newCategory: CategoryEntity, explicitSubcategory: CategoryEntity? = null) {
         scope.launch {
             val isCredit = tx.creditAmount > 0 || (tx.debitAmount == 0.0 && (tx.transactionType == TransactionType.INCOME || tx.transactionType == TransactionType.REFUND || tx.transactionType == TransactionType.BORROWING))
             val resolvedType = if (isCredit) {
@@ -143,8 +124,8 @@ class TransactionCoordinator(
             val finalCatId = if (isParent) newCategory.id else (newCategory.parentCategoryId ?: newCategory.id)
             val parentCat = if (!isParent && newCategory.parentCategoryId != null) database.categoryDao().getCategoryById(newCategory.parentCategoryId) else null
             val finalCatName = if (isParent) newCategory.name else (parentCat?.name ?: newCategory.name)
-            val finalSubcatId = if (!isParent) newCategory.id else null
-            val finalSubcatName = if (!isParent) newCategory.name else null
+            val finalSubcatId = explicitSubcategory?.id ?: if (!isParent) newCategory.id else null
+            val finalSubcatName = explicitSubcategory?.name ?: if (!isParent) newCategory.name else null
 
             val updatedTx = tx.copy(
                 categoryId = finalCatId,
@@ -212,34 +193,25 @@ class TransactionCoordinator(
             val amount = if (tx.amount > 0) tx.amount else maxOf(tx.debitAmount, tx.creditAmount)
 
             val allCats = database.categoryDao().getAllCategoriesList()
-            val validCategory = when (newType) {
-                TransactionType.INVESTMENT -> {
-                    if (allCats.any { it.type == CategoryType.INVESTMENT && it.name.equals(tx.categoryName, true) }) tx.categoryName
-                    else allCats.firstOrNull { it.type == CategoryType.INVESTMENT }?.name ?: "Investments"
-                }
-                TransactionType.EXPENSE -> {
-                    if (allCats.any { it.type == CategoryType.EXPENSE && it.name.equals(tx.categoryName, true) }) tx.categoryName
-                    else allCats.firstOrNull { it.type == CategoryType.EXPENSE }?.name ?: "Personal Expense"
-                }
-                TransactionType.INCOME, TransactionType.REFUND -> {
-                    if (allCats.any { it.type == CategoryType.INCOME && it.name.equals(tx.categoryName, true) }) tx.categoryName
-                    else allCats.firstOrNull { it.type == CategoryType.INCOME }?.name ?: "Salary & Income"
-                }
-                TransactionType.TRANSFER -> {
-                    if (allCats.any { it.type == CategoryType.OTHER && it.name.equals(tx.categoryName, true) }) tx.categoryName
-                    else "Transfer"
-                }
-                TransactionType.LENDING -> {
-                    if (allCats.any { it.type == CategoryType.LENDING && it.name.equals(tx.categoryName, true) }) tx.categoryName
-                    else "Lending"
-                }
-                TransactionType.BORROWING -> {
-                    if (allCats.any { it.type == CategoryType.BORROWING && it.name.equals(tx.categoryName, true) }) tx.categoryName
-                    else "Borrowing"
-                }
-                else -> tx.categoryName
+            val expectedCatType = when (newType) {
+                TransactionType.INVESTMENT -> CategoryType.INVESTMENT
+                TransactionType.EXPENSE -> CategoryType.EXPENSE
+                TransactionType.INCOME, TransactionType.REFUND -> CategoryType.INCOME
+                TransactionType.TRANSFER -> CategoryType.OTHER
+                TransactionType.LENDING -> CategoryType.LENDING
+                TransactionType.BORROWING -> CategoryType.BORROWING
+                else -> null
             }
-            val validCatId = allCats.firstOrNull { it.name.equals(validCategory, true) }?.id ?: tx.categoryId
+            val matchingCat = if (expectedCatType != null) {
+                allCats.firstOrNull { it.type == expectedCatType && it.name.equals(tx.categoryName, ignoreCase = true) }
+            } else null
+
+            val validCategory = matchingCat?.name ?: "Uncategorized"
+            val validCatId = matchingCat?.id
+            val keepSubcat = matchingCat != null
+            val validSubcatId = if (keepSubcat) tx.subcategoryId else null
+            val validSubcatName = if (keepSubcat) tx.subcategoryName else null
+            val isCatAssigned = matchingCat != null
 
             val isNewCredit = when (newType) {
                 TransactionType.INCOME, TransactionType.REFUND, TransactionType.BORROWING -> true
@@ -252,6 +224,10 @@ class TransactionCoordinator(
                     transactionType = newType,
                     categoryName = validCategory,
                     categoryId = validCatId,
+                    subcategoryId = validSubcatId,
+                    subcategoryName = validSubcatName,
+                    isCategorized = isCatAssigned,
+                    categorizationConfidence = if (isCatAssigned) tx.categorizationConfidence else 0.0f,
                     creditAmount = amount,
                     debitAmount = 0.0,
                     amount = amount,
@@ -262,6 +238,10 @@ class TransactionCoordinator(
                     transactionType = newType,
                     categoryName = validCategory,
                     categoryId = validCatId,
+                    subcategoryId = validSubcatId,
+                    subcategoryName = validSubcatName,
+                    isCategorized = isCatAssigned,
+                    categorizationConfidence = if (isCatAssigned) tx.categorizationConfidence else 0.0f,
                     debitAmount = amount,
                     creditAmount = 0.0,
                     amount = amount,
@@ -344,6 +324,8 @@ class TransactionCoordinator(
                         creditAmount = newCredit,
                         debitAmount = newDebit,
                         amount = amount,
+                        isCategorized = true,
+                        categorizationConfidence = 1.0f,
                         updatedAt = System.currentTimeMillis()
                     )
                     repository.updateTransaction(updatedTx)

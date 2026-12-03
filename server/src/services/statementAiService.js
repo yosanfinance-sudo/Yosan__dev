@@ -46,7 +46,7 @@ function cleanAndFilterRawStatementText(rawText) {
     const trimmed = line.trim();
     if (!trimmed) return false;
     // Keep lines that have dates or numbers even if some keyword matches
-    const hasDate = /\b\d{1,2}[\/\-\.](?:\d{1,2}|[a-zA-Z]{3})[\/\-\.]\d{2,4}\b/.test(trimmed);
+    const hasDate = /\b(\d{1,2}\s+[a-zA-Z]{3,9}\s+\d{2,4}|\d{1,2}[\/\-\.](?:\d{1,2}|[a-zA-Z]{3})[\/\-\.]\d{2,4})\b/i.test(trimmed);
     if (hasDate) return true;
     return !junkPatterns.some(pattern => pattern.test(trimmed));
   });
@@ -64,7 +64,7 @@ function localHeuristicStatementParser(text, fileName = '') {
   const lines = text.split(/\r?\n/);
   const transactions = [];
 
-  const dateRegex = /\b(\d{1,2}[\/\-\.](?:\d{1,2}|[a-zA-Z]{3})[\/\-\.]\d{2,4}|\d{4}[\-\/]\d{2}[\-\/]\d{2})\b/;
+  const dateRegex = /\b(\d{1,2}\s+[a-zA-Z]{3,9}\s+\d{2,4}|\d{1,2}[\/\-\.](?:\d{1,2}|[a-zA-Z]{3})[\/\-\.]\d{2,4}|\d{4}[\-\/]\d{2}[\-\/]\d{2})\b/i;
   const amountRegex = /(?:INR|Rs\.?|₹)?\s*([0-9]{1,3}(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?)/g;
 
   for (let i = 0; i < lines.length; i++) {
@@ -192,7 +192,7 @@ function localHeuristicStatementParser(text, fileName = '') {
 
 function normalizeDateString(dateStr) {
   if (!dateStr) return null;
-  const parts = dateStr.replace(/[\.\-]/g, '/').split('/');
+  const parts = dateStr.trim().replace(/[\.\-\s]+/g, '/').split('/');
   if (parts.length !== 3) return null;
 
   const now = new Date();
