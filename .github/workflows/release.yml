@@ -9,7 +9,10 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v1.1.0)'
+        description: 'Release Tag (e.g. v1.1.57)'
+        required: false
+      version_code:
+        description: 'Optional Android versionCode override'
         required: false
       release_title:
         description: 'Release Title'
@@ -104,48 +107,75 @@ jobs:
           YOSAN_KEY_ALIAS: ${{ secrets.YOSAN_KEY_ALIAS }}
           YOSAN_KEY_PASSWORD: ${{ secrets.YOSAN_KEY_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$YOSAN_KEYSTORE_PASSWORD" ] || [ -z "$YOSAN_KEY_ALIAS" ]; then
-            echo "configured=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release signing secrets (KEYSTORE_BASE64, YOSAN_KEYSTORE_PASSWORD, YOSAN_KEY_ALIAS) are not configured. Skipping signed GitHub Release; debug APK artifact is available in the Run Tests job."
-            exit 0
+          MISSING=""
+          [ -z "$KEYSTORE_BASE64" ] && MISSING="${MISSING} KEYSTORE_BASE64"
+          [ -z "$YOSAN_KEYSTORE_PASSWORD" ] && MISSING="${MISSING} YOSAN_KEYSTORE_PASSWORD"
+          [ -z "$YOSAN_KEY_ALIAS" ] && MISSING="${MISSING} YOSAN_KEY_ALIAS"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing required release signing secret(s):${MISSING}. Configure them in GitHub Repository Settings -> Secrets and variables -> Actions."
+            exit 1
           fi
-          echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "Decoding release keystore from secrets..."
           printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/release-key.jks
+          if [ ! -s app/release-key.jks ]; then
+            echo "::error::Decoded app/release-key.jks is empty. Check KEYSTORE_BASE64 secret."
+            exit 1
+          fi
+          if ! keytool -list -keystore app/release-key.jks -alias "$YOSAN_KEY_ALIAS" -storepass "$YOSAN_KEYSTORE_PASSWORD" >/dev/null 2>&1; then
+            echo "::error::Keystore validation failed for alias '$YOSAN_KEY_ALIAS'. Verify KEYSTORE_BASE64, YOSAN_KEYSTORE_PASSWORD, and YOSAN_KEY_ALIAS."
+            exit 1
+          fi
           echo "YOSAN_KEYSTORE_PASSWORD=$YOSAN_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
           echo "YOSAN_KEY_ALIAS=$YOSAN_KEY_ALIAS" >> "$GITHUB_ENV"
           echo "YOSAN_KEY_PASSWORD=${YOSAN_KEY_PASSWORD:-$YOSAN_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
 
       - name: Determine Version, Tag and Release Notes
         id: release_info
-        if: steps.signing.outputs.configured == 'true'
+        env:
+          INPUT_TAG_NAME: ${{ github.event.inputs.tag_name }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          INPUT_TITLE: ${{ github.event.inputs.release_title }}
+          INPUT_NOTES: ${{ github.event.inputs.release_notes }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.tag_name }}" ]; then
-            TAG="${{ github.event.inputs.tag_name }}"
+          resolve_vcode_from_vname() {
+            local v="$1"
+            if [[ "$v" =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ ]]; then
+              echo "${BASH_REMATCH[1]}"
+            else
+              echo "${{ github.run_number }}"
+            fi
+          }
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "$INPUT_TAG_NAME" ]; then
+            TAG="$INPUT_TAG_NAME"
             VNAME=$(echo "$TAG" | sed -e 's/^[vV]//')
-            VCODE=${{ github.run_number }}
-            TITLE="${{ github.event.inputs.release_title }}"
-            [ -z "$TITLE" ] && TITLE="Release $TAG"
-            NOTES="${{ github.event.inputs.release_notes }}"
-            [ -z "$NOTES" ] && NOTES="Manual release $TAG."
-            echo "$NOTES" > release_notes.md
+            VCODE="${INPUT_VERSION_CODE:-$(resolve_vcode_from_vname "$VNAME")}"
+            TITLE="${INPUT_TITLE:-Release $TAG}"
+            NOTES="${INPUT_NOTES:-Manual release $TAG.}"
+            printf '%s\n' "$NOTES" > release_notes.md
           elif [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG=${GITHUB_REF#refs/tags/}
             VNAME=$(echo "$TAG" | sed -e 's/^[vV]//')
-            VCODE=${{ github.run_number }}
+            VCODE=$(resolve_vcode_from_vname "$VNAME")
             TAG_MSG=$(git tag -l --format='%(contents)' "$TAG")
             [ -z "$TAG_MSG" ] && TAG_MSG=$(git log -1 --pretty=%B)
             TITLE="Release $TAG"
-            echo "${TAG_MSG:-Automated release for $TAG}" > release_notes.md
+            printf '%s\n' "${TAG_MSG:-Automated release for $TAG}" > release_notes.md
           else
-            TAG="v1.1.${{ github.run_number }}"
-            VNAME="1.1.${{ github.run_number }}"
-            VCODE=${{ github.run_number }}
+            LATEST_PATCH=$(git tag -l 'v1.1.*' | grep -E '^v1\.1\.[0-9]+$' | sed 's/^v1\.1\.//' | sort -n | tail -n 1 || true)
+            if [ -n "$LATEST_PATCH" ]; then
+              NEXT_NUM=$((LATEST_PATCH + 1))
+            else
+              NEXT_NUM=${{ github.run_number }}
+            fi
+            TAG="v1.1.${NEXT_NUM}"
+            VNAME="1.1.${NEXT_NUM}"
+            VCODE="${INPUT_VERSION_CODE:-$NEXT_NUM}"
             COMMIT_TITLE=$(git log -1 --pretty=%s | sed -e 's/^[#[:space:]]*//')
             COMMIT_BODY=$(git log -1 --pretty=%B)
-            TITLE="Update v1.1.${{ github.run_number }}: $COMMIT_TITLE"
+            TITLE="Update ${TAG}: ${COMMIT_TITLE}"
             {
-              echo "### 🚀 What's New in v1.1.${{ github.run_number }}"
+              echo "### 🚀 What's New in ${TAG}"
               echo ""
               echo "$COMMIT_BODY"
               echo ""
@@ -154,29 +184,25 @@ jobs:
             } > release_notes.md
           fi
 
+          echo "Resolved release: tag=$TAG versionName=$VNAME versionCode=$VCODE"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version_name=$VNAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
           echo "title=$TITLE" >> "$GITHUB_OUTPUT"
 
       - name: Build Release APK
-        if: steps.signing.outputs.configured == 'true'
         env:
           APP_VERSION_NAME: ${{ steps.release_info.outputs.version_name }}
           APP_VERSION_CODE: ${{ steps.release_info.outputs.version_code }}
           BACKEND_URL: ${{ secrets.BACKEND_URL || 'https://yosan-xgsd.onrender.com/' }}
-          YOSAN_KEYSTORE_PASSWORD: ${{ env.YOSAN_KEYSTORE_PASSWORD || secrets.YOSAN_KEYSTORE_PASSWORD }}
-          YOSAN_KEY_ALIAS: ${{ env.YOSAN_KEY_ALIAS || secrets.YOSAN_KEY_ALIAS }}
-          YOSAN_KEY_PASSWORD: ${{ env.YOSAN_KEY_PASSWORD || secrets.YOSAN_KEY_PASSWORD }}
         run: ./gradlew assembleGithubRelease --stacktrace
 
       - name: Locate Generated APK
         id: find_apk
-        if: steps.signing.outputs.configured == 'true'
         run: |
-          APK_PATH=$(find app/build/outputs/apk -name "*release*.apk" | head -n 1)
+          APK_PATH=$(find app/build/outputs/apk/github/release -maxdepth 1 -name "*.apk" ! -name "*unsigned*.apk" | head -n 1)
           if [ -z "$APK_PATH" ]; then
-            echo "Error: No APK found!"
+            echo "::error::No signed release APK found under app/build/outputs/apk/github/release!"
             exit 1
           fi
           echo "Found APK at $APK_PATH"
@@ -186,7 +212,6 @@ jobs:
           echo "apk_path=$RELEASE_APK_NAME" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release and Upload APK
-        if: steps.signing.outputs.configured == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release_info.outputs.tag }}
