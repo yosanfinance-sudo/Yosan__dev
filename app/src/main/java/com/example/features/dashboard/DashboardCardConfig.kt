@@ -18,8 +18,9 @@ enum class DashboardCardType(
     INVESTMENT("INVESTMENT", "Investments", "Track stocks, mutual funds, gold, and wealth assets", Icons.Default.TrendingUp),
     ROTATIONAL("ROTATIONAL", "Rotational / Transfers", "Inter-account self transfers and rotational cash flow", Icons.Default.SyncAlt),
     MONTHLY_BREAKDOWN("MONTHLY", "Monthly Breakdown", "Month-by-month income and expense trends", Icons.Default.TableChart),
-    CATEGORY_WISE("CATEGORY", "Spending by Category", "Donut chart with category spending and percentages", Icons.Default.PieChart),
-    INCOME_CATEGORY("INCOME_CAT", "Income by Category", "Donut chart with income sources and breakdown", Icons.Default.TrendingUp),
+    CATEGORY_WISE("CATEGORY", "Categories", "Spending or income by category, ranked", Icons.Default.PieChart),
+    // Merged into CATEGORY_WISE (Spending/Income switch). Kept so old saved configs still parse; never listed or rendered.
+    INCOME_CATEGORY("INCOME_CAT", "Income by Category", "Merged into Categories", Icons.Default.TrendingUp),
     HAND_CASH("HAND_CASH", "Cash in Hand", "Physical hand cash ledger and wallet spends", Icons.Default.Payments)
 }
 
@@ -30,7 +31,6 @@ data class DashboardCardItem(
 
 object DashboardCardConfigManager {
     val DEFAULT_CONFIG = listOf(
-        DashboardCardItem(DashboardCardType.INCOME_CATEGORY, true),
         DashboardCardItem(DashboardCardType.HAND_CASH, true),
         DashboardCardItem(DashboardCardType.CATEGORY_WISE, true),
         DashboardCardItem(DashboardCardType.PERSONAL_EXPENSE, true),
@@ -67,7 +67,7 @@ object DashboardCardConfigManager {
                 "ROTATIONAL" -> DashboardCardType.ROTATIONAL
                 "MONTHLY" -> DashboardCardType.MONTHLY_BREAKDOWN
                 "CATEGORY", "SPENDING" -> DashboardCardType.CATEGORY_WISE
-                "INCOME_CAT", "INCOME_CATEGORY" -> DashboardCardType.INCOME_CATEGORY
+                "INCOME_CAT", "INCOME_CATEGORY" -> null // merged into CATEGORY_WISE
                 else -> DashboardCardType.entries.firstOrNull { it.id == id }
             }
             if (type != null && !seenTypes.contains(type)) {

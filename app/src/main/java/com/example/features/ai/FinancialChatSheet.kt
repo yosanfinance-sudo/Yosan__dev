@@ -65,12 +65,10 @@ fun FinancialChatSheet(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     val appPrefs = remember { com.example.utils.AppPreferences(context) }
-    val tokenManager = remember { com.example.utils.SecureTokenManager(context) }
     val userEmail = viewModel?.userProfile?.value?.email ?: appPrefs.lastUserEmail
-    val userGeminiKey = appPrefs.getGeminiApiKeyForUser(userEmail).ifBlank { appPrefs.geminiApiKey }
-    val googleSub = tokenManager.getGoogleSub() ?: ""
-    val isGoogleAccount = googleSub.isNotBlank() && !googleSub.startsWith("local_") && !googleSub.startsWith("email_") && !googleSub.startsWith("otp_") && !googleSub.startsWith("user_")
-    val isGoogleOptedIn = isGoogleAccount || userGeminiKey.isNotBlank()
+    val userGeminiKey = appPrefs.getGeminiApiKeyForUser(userEmail)
+    // AI runs only on the user's own key; the server's key is never used from the app
+    val isGoogleOptedIn = userGeminiKey.isNotBlank()
 
     val initialGreeting = remember(isGoogleOptedIn) {
         if (isGoogleOptedIn) {
@@ -88,11 +86,11 @@ fun FinancialChatSheet(
             UiChatMessage(
                 role = "model",
                 text = """
-                    🔒 **Google Opt-In Required**
+                    🔒 **Gemini API key needed**
 
-                    AI Financial Assistant features are powered by Google Gemini and require you to opt into Google services.
+                    The AI assistant uses Google Gemini with your own API key.
 
-                    Please sign in with Google or configure your Google Gemini API key in Settings to activate AI assistance.
+                    Add it in Settings > Finance > AI assistant.
                 """.trimIndent(),
                 isError = true
             )
@@ -118,7 +116,7 @@ fun FinancialChatSheet(
         if (!isGoogleOptedIn) {
             messages = messages + UiChatMessage(
                 role = "model",
-                text = "🔒 **AI Features Disabled**: Please opt into Google services (by signing in with Google or configuring your Google Gemini API Key in Settings) to use the AI Financial Advisor.",
+                text = "🔒 **AI is off**: add your Gemini API key in Settings > Finance > AI assistant to use the assistant.",
                 isError = true
             )
             return
@@ -146,7 +144,11 @@ fun FinancialChatSheet(
 
                 val appPrefs = com.example.utils.AppPreferences(context)
                 val userEmail = viewModel?.userProfile?.value?.email ?: appPrefs.lastUserEmail
-                val userGeminiKey = appPrefs.getGeminiApiKeyForUser(userEmail).ifBlank { appPrefs.geminiApiKey }
+                val userGeminiKey = appPrefs.getGeminiApiKeyForUser(userEmail)
+                if (userGeminiKey.isBlank()) {
+                    messages = messages + UiChatMessage(role = "model", text = LocalFinancialAiAnalyzer.generateResponse(trimmed, viewModel))
+                    return@launch
+                }
 
                 val api = ApiClient.getAuthApi(context)
                 val historyDto = messages.takeLast(6).map {
@@ -215,7 +217,7 @@ fun FinancialChatSheet(
                 )
 
                 val response = api.sendChatMessage(
-                    ChatRequest(message = trimmed, history = historyDto, clientContext = clientCtx, apiKey = userGeminiKey.ifBlank { null })
+                    ChatRequest(message = trimmed, history = historyDto, clientContext = clientCtx, apiKey = userGeminiKey)
                 )
 
                 if (response.isSuccessful && response.body()?.success == true && !response.body()?.reply.isNullOrBlank()) {

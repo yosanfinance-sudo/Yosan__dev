@@ -324,8 +324,16 @@ class UpdateManager(
     suspend fun downloadAndPrepareApk(updateInfo: UpdateInfo): Result<File> = withContext(Dispatchers.IO) {
         _uiState.value = UpdateUiState.Downloading(0f, 0L, updateInfo.fileSize)
         try {
+            // Only this app's own GitHub releases, over HTTPS
+            if (!isTrustedDownloadUrl(updateInfo.downloadUrl)) {
+                val msg = "Update blocked: the download link is not a Yosan GitHub release."
+                _uiState.value = UpdateUiState.Error(msg)
+                return@withContext Result.failure(SecurityException(msg))
+            }
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val apkFile = File(updatesDir, updateInfo.fileName.ifBlank { "yosan-update.apk" })
+            // Never let a release asset name pick a path outside updates/
+            val safeName = updateInfo.fileName.replace(UNSAFE_FILE_CHARS, "_").takeIf { it.endsWith(".apk", ignoreCase = true) } ?: "yosan-update.apk"
+            val apkFile = File(updatesDir, safeName)
             if (apkFile.exists()) {
                 apkFile.delete()
             }
@@ -383,6 +391,14 @@ class UpdateManager(
                 }
             }
 
+            // The APK must be Yosan itself, signed with the same key as the installed app
+            val verifyError = verifyDownloadedApk(apkFile)
+            if (verifyError != null) {
+                apkFile.delete()
+                _uiState.value = UpdateUiState.Error(verifyError)
+                return@withContext Result.failure(SecurityException(verifyError))
+            }
+
             _uiState.value = UpdateUiState.ReadyToInstall(apkFile)
             Result.success(apkFile)
         } catch (e: Exception) {
@@ -390,6 +406,52 @@ class UpdateManager(
             _uiState.value = UpdateUiState.Error(errMsg)
             Result.failure(e)
         }
+    }
+
+    private fun isTrustedDownloadUrl(url: String): Boolean {
+        val uri = try { Uri.parse(url) } catch (_: Exception) { return false }
+        return uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals("github.com", ignoreCase = true) &&
+            (uri.path ?: "").startsWith("/$repoOwner/$repoName/releases/download/", ignoreCase = true)
+    }
+
+    /** Null when [apkFile] is this app with a matching signing certificate, else a reason. */
+    private fun verifyDownloadedApk(apkFile: File): String? {
+        return try {
+            val pm = context.packageManager
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                @Suppress("DEPRECATION")
+                android.content.pm.PackageManager.GET_SIGNATURES
+            }
+            val archive = pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+                ?: return "The downloaded update is not a valid app file."
+            if (archive.packageName != context.packageName) {
+                return "The downloaded update is for a different app, so it was not installed."
+            }
+            val installed = pm.getPackageInfo(context.packageName, flags)
+            val downloadedCerts = signingCertDigests(archive)
+            val installedCerts = signingCertDigests(installed)
+            if (downloadedCerts.isEmpty() || installedCerts.isEmpty() || downloadedCerts.intersect(installedCerts).isEmpty()) {
+                "The update is not signed by Yosan, so it was not installed."
+            } else null
+        } catch (e: Exception) {
+            Log.w("UpdateManager", "APK verification failed: ${e.message}")
+            "Could not verify the downloaded update."
+        }
+    }
+
+    private fun signingCertDigests(info: android.content.pm.PackageInfo): Set<String> {
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = info.signingInfo ?: return emptySet()
+            if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig -> md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
     }
 
     fun installApk(apkFile: File) {
@@ -483,64 +545,29 @@ class UpdateManager(
 
     fun showSystemUpdateNotification(info: UpdateInfo) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val permission = androidx.core.content.ContextCompat.checkSelfPermission(
-                    context,
-                    android.Manifest.permission.POST_NOTIFICATIONS
-                )
-                if (permission != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    return
-                }
-            }
-
+            // Play Store builds are updated by the store, not by this notification
+            if (BuildConfig.FLAVOR != "github") return
             val prefs = com.example.utils.AppPreferences(context)
-            if (prefs.lastNotifiedUpdateVersion == info.versionName) {
-                return
-            }
-
-            val channelId = "yosan_updates_channel"
-            val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager ?: return
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = android.app.NotificationChannel(
-                    channelId,
-                    "Yosan App Updates",
-                    android.app.NotificationManager.IMPORTANCE_HIGH
-                ).apply {
-                    description = "Notifications when a newer app update is available."
-                    enableVibration(true)
-                }
-                notificationManager.createNotificationChannel(channel)
-            }
-
-            val intent = Intent(context, com.example.MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra("EXTRA_OPEN_UPDATE_DIALOG", true)
-            }
-            val pendingIntent = android.app.PendingIntent.getActivity(
+            // Once per version
+            if (prefs.lastNotifiedUpdateVersion == info.versionName) return
+            val shown = com.example.features.notifications.YosanNotifier.post(
                 context,
+                com.example.features.notifications.NotificationType.UPDATES,
                 1001,
-                intent,
-                android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) android.app.PendingIntent.FLAG_IMMUTABLE else 0)
+                "Yosan ${info.versionName.removePrefix("v").removePrefix("V")} is available",
+                "Tap to see what's new and update.",
+                com.example.features.notifications.NotificationTarget.UPDATE
             )
-
-            val notification = androidx.core.app.NotificationCompat.Builder(context, channelId)
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                .setContentTitle("You got an update")
-                .setContentText("Tap to view details and update")
-                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-                .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
-                .build()
-
-            notificationManager.notify(1001, notification)
-            prefs.lastNotifiedUpdateVersion = info.versionName
+            // Remember only when shown, so it appears once notifications are allowed
+            if (shown) prefs.lastNotifiedUpdateVersion = info.versionName
         } catch (e: Exception) {
             Log.e("UpdateManager", "showSystemUpdateNotification failed: ${e.message}", e)
         }
     }
 
     companion object {
+        private val UNSAFE_FILE_CHARS = Regex("[^A-Za-z0-9._-]")
+
         fun parseVersionParts(version: String): List<Int> {
             return version.removePrefix("v").removePrefix("V").trim()
                 .split(".")

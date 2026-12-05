@@ -116,15 +116,17 @@ class StatementImportCoordinator(
                     }
                 }
 
-                // 3. Fallback to AI-assisted parsing if local and fallback parser both found no rows
-                if (preview == null && rawText.isNotBlank()) {
+                // 3. Fallback to AI-assisted parsing (only with the user's own Gemini key) if local and fallback parser both found no rows
+                val userGeminiKey = com.example.utils.AppPreferences(context).let { it.getGeminiApiKeyForUser(it.lastUserEmail) }
+                if (preview == null && rawText.isNotBlank() && userGeminiKey.isNotBlank()) {
                     try {
                         withTimeoutOrNull(5000L) {
                             val api = com.example.data.remote.ApiClient.getAuthApi(context)
                             val aiResponse = api.parseStatementAi(
                                 com.example.data.remote.StatementAiParseRequest(
                                     textContent = rawText.take(50000),
-                                    fileName = resolvedFileName
+                                    fileName = resolvedFileName,
+                                    apiKey = userGeminiKey
                                 )
                             )
                             if (aiResponse.isSuccessful && aiResponse.body()?.success == true && !aiResponse.body()?.transactions.isNullOrEmpty()) {
@@ -223,15 +225,17 @@ class StatementImportCoordinator(
                     }
                 }
 
-                // 3. Fallback to AI-assisted parsing if local parser found no rows
-                if (preview == null && rawText.isNotBlank()) {
+                // 3. Fallback to AI-assisted parsing (only with the user's own Gemini key) if local parser found no rows
+                val userGeminiKey = com.example.utils.AppPreferences(context).let { it.getGeminiApiKeyForUser(it.lastUserEmail) }
+                if (preview == null && rawText.isNotBlank() && userGeminiKey.isNotBlank()) {
                     try {
                         withTimeoutOrNull(5000L) {
                             val api = com.example.data.remote.ApiClient.getAuthApi(context)
                             val aiResponse = api.parseStatementAi(
                                 com.example.data.remote.StatementAiParseRequest(
                                     textContent = rawText.take(50000),
-                                    fileName = resolvedFileName
+                                    fileName = resolvedFileName,
+                                    apiKey = userGeminiKey
                                 )
                             )
                             if (aiResponse.isSuccessful && aiResponse.body()?.success == true && !aiResponse.body()?.transactions.isNullOrEmpty()) {

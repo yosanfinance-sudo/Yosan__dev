@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.*
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
@@ -111,7 +112,7 @@ fun LaunchAnimationScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B1517))
+            .background(DarkBackground)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -125,8 +126,8 @@ fun LaunchAnimationScreen(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF16343A).copy(alpha = glowAlpha),
-                            Color(0xFF16343A).copy(alpha = glowAlpha * 0.5f),
+                            CobaltContainerDark.copy(alpha = glowAlpha),
+                            CobaltContainerDark.copy(alpha = glowAlpha * 0.5f),
                             Color.Transparent
                         ),
                         center = glowCenter,
@@ -159,7 +160,7 @@ fun LaunchAnimationScreen(
                                 scaleY = pulseScale
                                 alpha = pulseAlpha
                             }
-                            .border(2.dp, Color(0xFF34D1A0), CircleShape)
+                            .border(2.dp, CobaltBlue, CircleShape)
                     )
                 }
 
@@ -184,8 +185,8 @@ fun LaunchAnimationScreen(
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    Color(0x5924C896),
-                                    Color(0x2E24C896),
+                                    CobaltBlue.copy(alpha = 0.35f),
+                                    CobaltBlue.copy(alpha = 0.18f),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.5f, size.height * 0.5f + 14f * scale),
@@ -198,7 +199,7 @@ fun LaunchAnimationScreen(
                         // Main Coin Surface (Radial Gradient at 32% x, 28% y)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                colors = listOf(Color(0xFF34D1A0), Color(0xFF17956D)),
+                                colors = listOf(CobaltBlue, CobaltBlueDark),
                                 center = Offset(size.width * 0.32f, size.height * 0.28f),
                                 radius = size.width * 0.75f
                             ),
@@ -233,7 +234,7 @@ fun LaunchAnimationScreen(
 
                         // Indian Rupee Symbol (SVG paths animated)
                         val strokeWidth = 7f * scale
-                        val markColor = Color(0xFFF4FFFB)
+                        val markColor = Color.White
 
                         // Path 1: M30 31 H71
                         if (path1Progress > 0f) {
@@ -333,8 +334,8 @@ fun LaunchAnimationScreen(
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0xB3FF9F1C),
-                                        Color(0x4DFF9F1C),
+                                        Color.White.copy(alpha = 0.7f),
+                                        Color.White.copy(alpha = 0.3f),
                                         Color.Transparent
                                     ),
                                     radius = size.width * 1.5f
@@ -345,8 +346,8 @@ fun LaunchAnimationScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(Color(0xFFFF9F1C), CircleShape)
-                                .border(3.dp, Color(0xFF0B1517), CircleShape)
+                                .background(DarkTextPrimary, CircleShape)
+                                .border(3.dp, DarkBackground, CircleShape)
                         )
                     }
                 }
@@ -369,7 +370,7 @@ fun LaunchAnimationScreen(
                     val translateY = 64.dp * (1f - progress)
                     Text(
                         text = char,
-                        color = Color(0xFFEAF7F3),
+                        color = DarkTextPrimary,
                         fontSize = 44.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.8.sp,
@@ -383,7 +384,7 @@ fun LaunchAnimationScreen(
             // Tagline: "Every rupee, planned."
             Text(
                 text = "Every rupee, planned.",
-                color = Color(0xFF7FA39A).copy(alpha = tagAlpha),
+                color = DarkTextSecondary.copy(alpha = tagAlpha),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Normal,
                 letterSpacing = 0.3.sp
@@ -394,7 +395,7 @@ fun LaunchAnimationScreen(
         if (hintAlpha > 0f) {
             Text(
                 text = "Tap to skip",
-                color = Color(0xFF7FA39A).copy(alpha = hintAlpha),
+                color = DarkTextSecondary.copy(alpha = hintAlpha),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Normal,
                 letterSpacing = 0.5.sp,

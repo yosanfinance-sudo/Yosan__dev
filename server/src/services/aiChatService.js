@@ -2,6 +2,9 @@ const financeRepository = require('../repositories/financeRepository');
 const userRepository = require('../repositories/userRepository');
 const config = require('../config');
 
+// gemini-1.5-flash was shut down in Sep 2025; override with GEMINI_MODEL if Google retires this one.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+
 /**
  * Masks Personally Identifiable Information (PII) like full bank account numbers,
  * phone numbers, emails, and UPI IDs.
@@ -416,7 +419,7 @@ Based on your current monthly income of **${sym}${ctx.monthlyIncome.toLocaleStri
 }
 
 class AiChatService {
-  async processChat(userId, userMessage, conversationHistory = [], clientContext = null, clientApiKey = null) {
+  async processChat(userId, userMessage, conversationHistory = [], clientContext = null, clientApiKey = null, allowServerKey = true) {
     if (isPromptInjection(userMessage) || !isApplicationRelated(userMessage)) {
       return {
         reply: OUT_OF_SCOPE_RESPONSE,
@@ -462,7 +465,8 @@ class AiChatService {
       }
     }
 
-    const apiKey = (clientApiKey && clientApiKey.trim().length > 0) ? clientApiKey.trim() : process.env.GEMINI_API_KEY;
+    // The server's own key is only spent on signed-in users; guests must bring their own key
+    const apiKey = (typeof clientApiKey === 'string' && clientApiKey.trim().length > 0) ? clientApiKey.trim() : (allowServerKey ? process.env.GEMINI_API_KEY : null);
 
     // Section 3: Privacy preservation - if external AI is disabled or key not provided, use intelligent local analyzer
     if (!config.ENABLE_EXTERNAL_AI || !apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
@@ -554,7 +558,7 @@ Real Financial Context:
       const timeoutId = setTimeout(() => controller.abort(), 45000);
 
       // Section 2: Gemini API Key securely transmitted via header, never in URL query parameter
-      const apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
       const res = await fetch(apiUrl, {
         method: 'POST',
@@ -568,8 +572,8 @@ Real Financial Context:
           },
           contents,
           generationConfig: {
-            temperature: 0.3,
-            maxOutputTokens: 2500
+            // Gemini 3 'thinking' tokens can use part of this budget
+            maxOutputTokens: 8192
           }
         }),
         signal: controller.signal

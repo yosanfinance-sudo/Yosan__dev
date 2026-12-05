@@ -39,7 +39,12 @@ import com.example.features.transactions.FinanceViewModel
 import com.example.utils.CurrencyFormatter
 import com.example.utils.DateUtils
 import com.example.utils.HapticHelper
-import com.example.widget.QuickCashParser
+import com.example.widget.QuickEntryField
+import com.example.widget.VoiceEntry
+import com.example.widget.VoiceEntryConfirmDialog
+import com.example.widget.VoiceEntryItem
+import com.example.widget.VoiceEntryKind
+import com.example.widget.rememberVoiceEntryLauncher
 import androidx.compose.ui.platform.LocalContext
 
 enum class AddTab {
@@ -58,6 +63,7 @@ fun AddTransactionSheet(
     val context = LocalContext.current
     val accounts by viewModel.accounts.collectAsState()
     val categories by viewModel.categories.collectAsState()
+    val rules by viewModel.rules.collectAsState()
     val loans by viewModel.loans.collectAsState()
     val advanceSummaries by viewModel.advanceSummaries.collectAsState()
     val activeLoans = remember(loans) { loans.filter { it.remainingAmount > 0 } }
@@ -70,13 +76,6 @@ fun AddTransactionSheet(
     val handCashAccount = remember(accounts) {
         accounts.firstOrNull { it.accountType == com.example.data.local.entity.AccountType.CASH }
             ?: accounts.firstOrNull()
-    }
-
-    val userProfile by viewModel.userProfile.collectAsState()
-    val appPrefs = remember { com.example.utils.AppPreferences(context) }
-    val isGeminiConfigured = remember(userProfile) {
-        val email = userProfile?.email
-        appPrefs.getGeminiApiKeyForUser(email).isNotBlank() || appPrefs.geminiApiKey.isNotBlank()
     }
 
     val draft = viewModel.addTransactionDraft
@@ -113,38 +112,13 @@ fun AddTransactionSheet(
 
     var rawVoiceInput by remember { mutableStateOf("") }
 
-    val speechLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK && result.data != null) {
-            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val spokenText = matches?.firstOrNull()?.trim().orEmpty()
-            if (spokenText.isNotBlank()) {
-                rawVoiceInput = spokenText
-                val parsed = QuickCashParser.parse(spokenText)
-                if (parsed.amount > 0.0) {
-                    amountText = if (parsed.amount % 1.0 == 0.0) {
-                        parsed.amount.toLong().toString()
-                    } else {
-                        String.format(java.util.Locale.getDefault(), "%.2f", parsed.amount)
-                    }
-                }
-                if (parsed.note.isNotBlank()) {
-                    description = parsed.note
-                }
-            }
-        }
-    }
-
-    val launchVoiceRecognition: () -> Unit = {
-        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say expense, e.g. 50 rupees for coffee")
-        }
-        try {
-            speechLauncher.launch(speechIntent)
-        } catch (_: Exception) {
-            Toast.makeText(context, "Voice recognition unavailable", Toast.LENGTH_SHORT).show()
+    // Same voice + typed parsing as the home-screen widget (VoiceEntry)
+    val applyQuickEntry: (String) -> Unit = { text ->
+        val fill = VoiceEntry.fill(text, categories, rules)
+        fill.amountText?.let { amountText = it }
+        fill.description?.let { description = it }
+        if ((selectedTab == AddTab.EXPENSE || selectedTab == AddTab.INCOME) && selectedCategory == null) {
+            fill.category?.let { selectedCategory = it }
         }
     }
     var selectedAccountId by remember { mutableStateOf(draft.selectedAccountId ?: defaultAccount?.id ?: handCashAccount?.id ?: 1L) }
@@ -162,6 +136,120 @@ fun AddTransactionSheet(
     // Repayment fields
     var selectedLoanId by remember { mutableStateOf(preselectedLoan?.id ?: activeLoans.firstOrNull()?.id ?: 0L) }
     var paymentMethod by remember { mutableStateOf(draft.paymentMethod.ifBlank { "UPI" }) }
+
+    // Voice: show what was understood, save in one tap or edit (same parser as the widget)
+    var voiceHeard by remember { mutableStateOf("") }
+    var voiceItems by remember { mutableStateOf<List<VoiceEntryItem>>(emptyList()) }
+
+    fun voiceAccountFor(item: VoiceEntryItem): Long {
+        val nonCash = accounts.firstOrNull { it.isDefault && it.accountType != com.example.data.local.entity.AccountType.CASH }
+            ?: accounts.firstOrNull { it.accountType != com.example.data.local.entity.AccountType.CASH }
+        return when (item.paymentMethod) {
+            null -> selectedAccountId
+            "Cash" -> handCashAccount?.id ?: selectedAccountId
+            else -> nonCash?.id ?: selectedAccountId
+        }
+    }
+
+    fun voiceTab(kind: VoiceEntryKind): AddTab = when (kind) {
+        VoiceEntryKind.EXPENSE -> AddTab.EXPENSE
+        VoiceEntryKind.INCOME -> AddTab.INCOME
+        VoiceEntryKind.LEND -> AddTab.LEND_MONEY
+        VoiceEntryKind.BORROW -> AddTab.BORROW_MONEY
+    }
+
+    fun editVoiceItem(item: VoiceEntryItem) {
+        selectedTab = voiceTab(item.kind)
+        amountText = VoiceEntry.formatAmount(item.amount)
+        description = item.description
+        dateText = item.date
+        item.person?.let { personName = it }
+        selectedSubcategory = null
+        selectedCategory = if (item.kind == VoiceEntryKind.EXPENSE || item.kind == VoiceEntryKind.INCOME) {
+            VoiceEntry.resolveCategory(item, categories, rules)
+        } else null
+        selectedAccountId = voiceAccountFor(item)
+    }
+
+    val launchVoiceRecognition = rememberVoiceEntryLauncher(
+        onEntries = { heard, items ->
+            rawVoiceInput = heard
+            voiceHeard = heard
+            voiceItems = items
+        },
+        onNotUnderstood = { heard ->
+            rawVoiceInput = heard
+            applyQuickEntry(heard)
+            viewModel.showMessage("Couldn't catch an amount. Check it and type it in.")
+        }
+    )
+
+    if (voiceItems.isNotEmpty()) {
+        VoiceEntryConfirmDialog(
+            heard = voiceHeard,
+            items = voiceItems,
+            categoryFor = { VoiceEntry.resolveCategory(it, categories, rules) },
+            canSave = { it.kind == VoiceEntryKind.EXPENSE || it.kind == VoiceEntryKind.INCOME || !it.person.isNullOrBlank() },
+            onSaveAll = {
+                voiceItems.forEach { item ->
+                    val accId = voiceAccountFor(item)
+                    val note = listOfNotNull("Logged by voice", item.paymentMethod?.let { "Paid by $it" }).joinToString(" \u2022 ")
+                    when (item.kind) {
+                        VoiceEntryKind.EXPENSE, VoiceEntryKind.INCOME -> {
+                            val cat = VoiceEntry.resolveCategory(item, categories, rules)
+                            viewModel.addManualTransaction(
+                                date = item.date,
+                                description = item.description,
+                                amount = item.amount,
+                                type = if (item.kind == VoiceEntryKind.INCOME) TransactionType.INCOME else TransactionType.EXPENSE,
+                                categoryId = cat?.id,
+                                categoryName = cat?.name ?: "Uncategorized",
+                                accountId = accId,
+                                notes = note
+                            )
+                        }
+                        VoiceEntryKind.LEND -> viewModel.addLoan(
+                            personName = item.person.orEmpty(),
+                            phone = "",
+                            amount = item.amount,
+                            lentDate = item.date,
+                            expectedDate = null,
+                            notes = note,
+                            lendId = null,
+                            accountId = accId
+                        )
+                        VoiceEntryKind.BORROW -> viewModel.addBorrowRecord(
+                            personName = item.person.orEmpty(),
+                            phone = "",
+                            amount = item.amount,
+                            borrowDate = item.date,
+                            expectedDate = null,
+                            accountId = accId,
+                            borrowId = null,
+                            notes = note
+                        )
+                    }
+                }
+                val count = voiceItems.size
+                voiceItems = emptyList()
+                if (count > 1) viewModel.showMessage("$count entries saved")
+                isSaved = true
+                viewModel.clearAddTransactionDraft()
+                HapticHelper.vibrateSuccess(context)
+                onDismiss()
+            },
+            onEdit = { item ->
+                voiceItems = emptyList()
+                editVoiceItem(item)
+            },
+            onRetry = {
+                voiceItems = emptyList()
+                launchVoiceRecognition()
+            },
+            onDismiss = { voiceItems = emptyList() },
+            cannotSaveHint = "Say who, like “lent 500 to Arun”, or tap Edit."
+        )
+    }
 
     // Company Expense fields
     var companyName by remember { mutableStateOf(draft.companyName) }
@@ -309,73 +397,20 @@ fun AddTransactionSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Quick Voice / Natural Language Typing Field (Enabled only when Gemini API key is configured)
-            if (isGeminiConfigured) {
-                OutlinedTextField(
-                    value = rawVoiceInput,
-                    onValueChange = { newText ->
-                        rawVoiceInput = newText
-                        val parsed = QuickCashParser.parse(newText)
-                        if (parsed.amount > 0.0) {
-                            amountText = if (parsed.amount % 1.0 == 0.0) {
-                                parsed.amount.toLong().toString()
-                            } else {
-                                String.format(java.util.Locale.getDefault(), "%.2f", parsed.amount)
-                            }
-                        }
-                        if (parsed.note.isNotBlank()) {
-                            description = parsed.note
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    placeholder = {
-                        Text(
-                            text = "Say or type: e.g. 50 tea or 200 on petrol",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            fontSize = 13.sp
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                HapticHelper.vibrateClick(context)
-                                launchVoiceRecognition()
-                            }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "Speak",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
-                    ),
-                    singleLine = true
-                )
+            // Quick Voice / Natural Language Typing Field (local parser, same as the widget; no AI key needed)
+            QuickEntryField(
+                value = rawVoiceInput,
+                onValueChange = { newText ->
+                    rawVoiceInput = newText
+                    applyQuickEntry(newText)
+                },
+                onMicClick = {
+                    HapticHelper.vibrateClick(context)
+                    launchVoiceRecognition()
+                }
+            )
 
-                Spacer(modifier = Modifier.height(14.dp))
-            }
+            Spacer(modifier = Modifier.height(14.dp))
 
             // Amount Input
             OutlinedTextField(
@@ -481,13 +516,18 @@ fun AddTransactionSheet(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    val filteredCats = categories.filter {
-                        it.parentCategoryId == null && when (selectedTab) {
-                            AddTab.INCOME -> it.type == CategoryType.INCOME
-                            AddTab.INVESTMENT -> it.type == CategoryType.INVESTMENT
-                            else -> it.type == CategoryType.EXPENSE
-                        }
+                    // Each tab lists its own category type first; lend/borrow/transfer tabs also keep expense categories
+                    val tabTypes = when (selectedTab) {
+                        AddTab.INCOME -> listOf(CategoryType.INCOME)
+                        AddTab.INVESTMENT -> listOf(CategoryType.INVESTMENT)
+                        AddTab.LEND_MONEY -> listOf(CategoryType.LENDING, CategoryType.EXPENSE)
+                        AddTab.BORROW_MONEY -> listOf(CategoryType.BORROWING, CategoryType.EXPENSE)
+                        AddTab.TRANSFER -> listOf(CategoryType.OTHER, CategoryType.EXPENSE)
+                        else -> listOf(CategoryType.EXPENSE)
                     }
+                    val filteredCats = categories
+                        .filter { it.parentCategoryId == null && it.type in tabTypes }
+                        .sortedBy { tabTypes.indexOf(it.type) }
 
                     LazyRow(
                         modifier = Modifier.fillMaxWidth(),

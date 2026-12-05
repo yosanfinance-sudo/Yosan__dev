@@ -109,6 +109,52 @@ fun MainContainerScreen(
 
     val userProfile by viewModel.userProfile.collectAsState()
 
+    // A tapped notification opens the screen it is about
+    val notificationTarget by com.example.features.notifications.NotificationRouter.pendingTarget.collectAsState()
+    LaunchedEffect(notificationTarget) {
+        val target = notificationTarget ?: return@LaunchedEffect
+        com.example.features.notifications.NotificationRouter.pendingTarget.value = null
+        showAddSheet = false
+        when (target) {
+            com.example.features.notifications.NotificationTarget.UPDATE -> {
+                currentSubScreen = SubScreen.NONE
+                currentTab = MainTab.DASHBOARD
+                com.example.features.notifications.NotificationRouter.openUpdateDialog.value = true
+            }
+            com.example.features.notifications.NotificationTarget.BUDGET -> currentSubScreen = SubScreen.BUDGET_PLANNER
+            com.example.features.notifications.NotificationTarget.LENDING -> currentSubScreen = SubScreen.LENDING
+            com.example.features.notifications.NotificationTarget.REPORTS -> { currentSubScreen = SubScreen.NONE; currentTab = MainTab.REPORTS }
+            com.example.features.notifications.NotificationTarget.SETTINGS -> { currentSubScreen = SubScreen.NONE; currentTab = MainTab.SETTINGS }
+            else -> { currentSubScreen = SubScreen.NONE; currentTab = MainTab.TRANSACTIONS }
+        }
+    }
+
+    // Ask for notification permission once, after sign-in and onboarding (Android 13+)
+    val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) { }
+    LaunchedEffect(Unit) {
+        val notifPrefs = com.example.features.notifications.NotificationPrefs(context)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU &&
+            !notifPrefs.permissionAsked &&
+            !com.example.features.notifications.YosanNotifier.hasPermission(context)
+        ) {
+            notifPrefs.permissionAsked = true
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    // Real-time spending alerts (big spend, budget 80%/100%) whenever transactions change
+    val allTransactionsForAlerts by viewModel.allTransactions.collectAsState()
+    LaunchedEffect(allTransactionsForAlerts) {
+        kotlinx.coroutines.delay(1500) // let a batch of inserts settle
+        val userKey = com.example.data.local.AppDatabase.getActiveUserKey()
+        com.example.features.notifications.NotificationCoordinator.checkNewSpending(
+            context, com.example.data.local.AppDatabase.getDatabaseForUser(context, userKey), userKey,
+            preloaded = allTransactionsForAlerts
+        )
+    }
+
     // 1. App Startup: For first-time users, show the Statement section first
     LaunchedEffect(userProfile?.email) {
         val currentEmail = userProfile?.email
@@ -248,7 +294,7 @@ fun MainContainerScreen(
                         Column {
                             Text(
                                 text = when (currentSubScreen) {
-                                    SubScreen.RULES -> "Categorization"
+                                    SubScreen.RULES -> "Categories & rules"
                                     SubScreen.COMPANY_EXPENSES -> "Official Expenses"
                                     SubScreen.REPORTS -> "Reports"
                                     SubScreen.IMPORT_STATEMENT -> "Import Statement"
@@ -265,7 +311,7 @@ fun MainContainerScreen(
                                 style = MaterialTheme.typography.titleMedium
                             )
                             val subtitle = when (currentSubScreen) {
-                                SubScreen.RULES -> "Automatically categorize transactions using your rules."
+                                SubScreen.RULES -> "Organise categories and the keywords that auto-fill them."
                                 SubScreen.COMPANY_EXPENSES -> "Track official expenses, pending & applied claims, reimbursements, and advance sets."
                                 SubScreen.REPORTS -> "Monthly trends & category spending breakdowns"
                                 SubScreen.IMPORT_STATEMENT -> "Upload bank statements in Excel (.xlsx, .xls) or PDF (.pdf) formats"
@@ -530,24 +576,10 @@ fun MainContainerScreen(
                                 onNavigateToTransfers = { currentSubScreen = SubScreen.TRANSFERS },
                                 onNavigateToBudget = { currentSubScreen = SubScreen.BUDGET_PLANNER },
                                 onOpenAiChat = {
+                                    // AI is used only with the user's own Gemini key (the button is hidden without one)
                                     val currentEmail = authViewModel?.user?.value?.email ?: appPreferences.lastUserEmail
-                                    val currentUser = authViewModel?.user?.value
-                                    val isGoogleAccount = currentUser != null && currentUser.googleSub.isNotBlank() &&
-                                        !currentUser.googleSub.startsWith("local_") &&
-                                        !currentUser.googleSub.startsWith("email_") &&
-                                        !currentUser.googleSub.startsWith("otp_") &&
-                                        !currentUser.googleSub.startsWith("user_")
-                                    val isGoogleDriveConnected = authViewModel?.driveStatus?.value?.isConnected == true
-                                    val geminiKey = appPreferences.getGeminiApiKeyForUser(currentEmail).ifBlank { appPreferences.geminiApiKey }
-                                    val isGoogleOptedIn = isGoogleAccount || isGoogleDriveConnected || geminiKey.isNotBlank()
-
-                                    if (isGoogleOptedIn) {
-                                        if (geminiKey.isNotBlank()) {
-                                            showAiChatSheet = true
-                                        } else {
-                                            currentTab = MainTab.SETTINGS
-                                            autoOpenGeminiConfig = true
-                                        }
+                                    if (appPreferences.hasGeminiKeyForUser(currentEmail)) {
+                                        showAiChatSheet = true
                                     } else {
                                         showGoogleAiOptInDialog = true
                                     }
@@ -577,7 +609,6 @@ fun MainContainerScreen(
                                 onNavigateToImport = { currentSubScreen = SubScreen.IMPORT_STATEMENT },
                                 onNavigateToLending = { currentSubScreen = SubScreen.LENDING },
                                 onNavigateToExcelSync = { currentSubScreen = SubScreen.EXCEL_SYNC },
-                                onNavigateToBudget = { currentSubScreen = SubScreen.BUDGET_PLANNER },
                                 onOpenProductTour = {
                                     currentSubScreen = SubScreen.IMPORT_STATEMENT
                                     SpotlightTourManager.startTour()
@@ -609,11 +640,11 @@ fun MainContainerScreen(
                         )
                     },
                     title = {
-                        Text("Google AI Opt-In Required", fontWeight = FontWeight.Bold)
+                        Text("Add a Gemini API key", fontWeight = FontWeight.Bold)
                     },
                     text = {
                         Text(
-                            "AI Financial Assistant features are powered by Google Gemini and require opting into Google services (such as signing in with Google or providing your Google Gemini API key). Offline and unlinked accounts cannot use AI features without opting in.",
+                            "The AI assistant uses Google Gemini with your own Gemini API key. Add a key in Settings > Finance > AI assistant to turn it on. Everything else works without it.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },

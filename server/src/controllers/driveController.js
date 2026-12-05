@@ -27,7 +27,7 @@ class DriveController {
       const status = driveBackupService.getDriveStatus(userId);
       res.json(status);
     } catch (err) {
-      res.status(500).json({ error: 'DRIVE_STATUS_FAILED', message: err.message });
+      res.status(500).json({ error: 'DRIVE_STATUS_FAILED', message: 'Something went wrong. Please try again.' });
     }
   }
 
@@ -37,7 +37,7 @@ class DriveController {
       const result = await driveBackupService.disconnectDrive(userId);
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: 'DRIVE_DISCONNECT_FAILED', message: err.message });
+      res.status(500).json({ error: 'DRIVE_DISCONNECT_FAILED', message: 'Something went wrong. Please try again.' });
     }
   }
 
@@ -48,7 +48,7 @@ class DriveController {
       const result = await driveBackupService.uploadBackup(userId, clientPayload);
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: 'BACKUP_FAILED', message: err.message });
+      res.status(500).json({ error: 'BACKUP_FAILED', message: 'Something went wrong. Please try again.' });
     }
   }
 
@@ -58,7 +58,7 @@ class DriveController {
       const backups = await driveBackupService.listBackups(userId);
       res.json({ backups });
     } catch (err) {
-      res.status(500).json({ error: 'LIST_BACKUPS_FAILED', message: err.message });
+      res.status(500).json({ error: 'LIST_BACKUPS_FAILED', message: 'Something went wrong. Please try again.' });
     }
   }
 
@@ -123,7 +123,7 @@ class DriveController {
       const result = await driveBackupService.getLatestBackup(userId);
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: 'GET_LATEST_BACKUP_FAILED', message: err.message });
+      res.status(500).json({ error: 'GET_LATEST_BACKUP_FAILED', message: 'Something went wrong. Please try again.' });
     }
   }
 }

@@ -1,5 +1,6 @@
 package com.example.features.transactions
 
+import com.example.ui.components.FilterSheet
 import com.example.utils.adaptiveScrollRate
 
 import com.example.features.walkthrough.SpotlightTourManager
@@ -120,7 +121,7 @@ fun TransactionsScreen(
                         showDeleteAllDialog = false
                         viewModel.deleteAllTransactions()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = androidx.compose.ui.graphics.Color.Red)
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
                     Text("Delete All", color = androidx.compose.ui.graphics.Color.White)
                 }
@@ -1078,61 +1079,27 @@ fun TransactionsScreen(
             (if (draftMonth != null) 1 else 0)
         }
 
-        ModalBottomSheet(
-            onDismissRequest = { showTxFlipkartFilterSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            containerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxHeight(0.70f)
+        FilterSheet(
+            title = "Filters",
+            subtitle = "${transactions.size} transactions",
+            activeCount = draftCount,
+            onClear = {
+                HapticHelper.vibrateTick(context)
+                draftType = null
+                draftAccount = null
+                draftCategoryName = null
+                draftMonth = null
+            },
+            onApply = {
+                HapticHelper.vibrateSuccess(context)
+                viewModel.setTypeFilter(draftType)
+                viewModel.setAccountFilter(draftAccount)
+                viewModel.setCategoryFilter(draftCategoryName)
+                viewModel.setMonthFilter(draftMonth)
+                showTxFlipkartFilterSheet = false
+            },
+            onDismiss = { showTxFlipkartFilterSheet = false }
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Header (Crisp Title + Count + Clear + Close)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Filter Transactions",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${transactions.size} transactions matching",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (draftCount > 0) {
-                            TextButton(
-                                onClick = {
-                                    HapticHelper.vibrateTick(context)
-                                    draftType = null
-                                    draftAccount = null
-                                    draftCategoryName = null
-                                    draftMonth = null
-                                }
-                            ) {
-                                Text(
-                                    text = "Clear Filters",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        IconButton(onClick = { showTxFlipkartFilterSheet = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
                 // 2-Column Body
                 Row(
                     modifier = Modifier
@@ -1416,17 +1383,8 @@ fun TransactionsScreen(
                                     }
                                 }
 
-                                val sortedCategories = remember(categories) {
-                                    val roots = categories.filter { it.parentCategoryId == null }
-                                    val result = mutableListOf<CategoryEntity>()
-                                    roots.forEach { root ->
-                                        result.add(root)
-                                        val subs = categories.filter { it.parentCategoryId == root.id }
-                                        result.addAll(subs)
-                                    }
-                                    val includedIds = result.map { it.id }.toSet()
-                                    result.addAll(categories.filter { !includedIds.contains(it.id) })
-                                    result
+                                val sortedCategories = remember(categories, allTransactions) {
+                                    com.example.features.reports.FinancialCalculationService.categoryFilterOptions(categories, allTransactions)
                                 }
 
                                 sortedCategories.forEach { cat ->
@@ -1552,50 +1510,6 @@ fun TransactionsScreen(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                // Bottom Sticky Action Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            HapticHelper.vibrateTick(context)
-                            draftType = null
-                            draftAccount = null
-                            draftCategoryName = null
-                            draftMonth = null
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Clear All")
-                    }
-
-                    Button(
-                        onClick = {
-                            HapticHelper.vibrateSuccess(context)
-                            viewModel.setTypeFilter(draftType)
-                            viewModel.setAccountFilter(draftAccount)
-                            viewModel.setCategoryFilter(draftCategoryName)
-                            viewModel.setMonthFilter(draftMonth)
-                            showTxFlipkartFilterSheet = false
-                        },
-                        modifier = Modifier.weight(1.4f),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = if (draftCount > 0) "Apply ($draftCount)" else "Apply Filters",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-            }
         }
     }
 

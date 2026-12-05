@@ -5,6 +5,9 @@
  * taxes, and page header/footer junk.
  */
 
+// gemini-1.5-flash was shut down in Sep 2025; override with GEMINI_MODEL if Google retires this one.
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+
 function maskPii(text) {
   if (!text || typeof text !== 'string') return text;
   return text
@@ -247,14 +250,16 @@ class StatementAiService {
   /**
    * Intelligently parses statement text into clean transactions using Gemini AI with local fallback.
    */
-  async parseStatement(rawText, fileName = '') {
+  async parseStatement(rawText, fileName = '', clientApiKey = null, allowServerKey = true) {
     if (!rawText || typeof rawText !== 'string' || rawText.trim().length === 0) {
       throw new Error('INVALID_INPUT: Statement text content is empty or invalid.');
     }
 
     const filteredText = cleanAndFilterRawStatementText(rawText);
     const maskedText = maskPii(filteredText);
-    const apiKey = process.env.GEMINI_API_KEY;
+    // Prefer the key the app user supplied; fall back to the server's own key for other clients
+    // The server's own key is only spent on signed-in users; guests must bring their own key
+    const apiKey = (typeof clientApiKey === 'string' && clientApiKey.trim()) ? clientApiKey.trim() : (allowServerKey ? process.env.GEMINI_API_KEY : null);
 
     // If Gemini API Key is not set, use high-speed intelligent local parser
     if (!apiKey || apiKey.trim() === '' || apiKey === 'YOUR_GEMINI_API_KEY') {
@@ -305,7 +310,7 @@ JSON:`;
       const timeoutId = setTimeout(() => controller.abort(), 45000);
 
       // Gemini API Key securely transmitted via header, never in URL query parameter
-      const apiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
       const res = await fetch(apiUrl, {
         method: 'POST',
@@ -324,7 +329,6 @@ JSON:`;
             }
           ],
           generationConfig: {
-            temperature: 0.1,
             responseMimeType: 'application/json'
           }
         }),

@@ -111,7 +111,7 @@ class FeedbackController {
       const list = feedbackRepository.getFeedbacksByUser(req.user.id);
       return res.json({ success: true, feedbacks: list });
     } catch (err) {
-      return res.status(500).json({ error: 'FAILED_TO_GET_FEEDBACKS', message: err.message });
+      return res.status(500).json({ error: 'FAILED_TO_GET_FEEDBACKS', message: 'Something went wrong. Please try again.' });
     }
   }
 }

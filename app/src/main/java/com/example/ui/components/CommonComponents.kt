@@ -43,7 +43,6 @@ import com.example.data.local.entity.LoanEntity
 import com.example.data.local.entity.LoanStatus
 import com.example.data.local.entity.TransactionEntity
 import com.example.data.local.entity.TransactionType
-import com.example.features.reports.CategoryExpenseItem
 import com.example.features.reports.FinancialInsight
 import com.example.features.reports.MonthlyTrendItem
 import com.example.ui.theme.*
@@ -53,6 +52,7 @@ import com.example.utils.DateUtils
 import com.example.utils.HapticHelper
 import androidx.compose.ui.platform.LocalContext
 import java.util.Locale
+import kotlin.math.roundToInt
 
 val LocalFloatingEffectEnabled = compositionLocalOf { true }
 
@@ -418,212 +418,6 @@ fun CategoryChip(
         overflow = TextOverflow.Ellipsis
     )
 }
-
-@Composable
-fun DonutCategoryChart(
-    items: List<CategoryExpenseItem>,
-    title: String = "Spending by Category",
-    icon: ImageVector = Icons.Default.PieChart,
-    iconTint: Color = MaterialTheme.colorScheme.primary,
-    showEmptyState: Boolean = false,
-    emptyMessage: String = "No categorized transactions recorded.",
-    onCategoryClick: ((String) -> Unit)? = null,
-    isRevealed: Boolean = false,
-    isPrivacyEnabled: Boolean = true,
-    onToggleReveal: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    if (items.isEmpty() && !showEmptyState) return
-
-    var isExpanded by remember { mutableStateOf(false) }
-    val displayItems = if (isExpanded || items.size <= 5) items else items.take(5)
-
-    // One hue: every category uses the accent, fading by rank, so order reads from bar length.
-    val accent = MaterialTheme.colorScheme.primary
-    val parsedItemColors = remember(items, accent) {
-        items.indices.map { index -> accent.copy(alpha = (1f - index * 0.15f).coerceAtLeast(0.35f)) }
-    }
-
-    val isFloating = LocalFloatingEffectEnabled.current
-    val context = LocalContext.current
-
-    Card(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isFloating) 3.dp else 0.dp)
-    ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                if (onCategoryClick != null && items.isNotEmpty()) {
-                    Text(
-                        text = "${items.size} Categories",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = iconTint,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-
-            if (items.isEmpty()) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = emptyMessage,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            } else {
-                Spacer(modifier = Modifier.height(14.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Ranked bars (replaces the multi-color donut)
-                Column(modifier = Modifier.weight(1f)) {
-                    displayItems.forEachIndexed { index, catItem ->
-                        val color = parsedItemColors.getOrElse(index) { accent }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = onCategoryClick != null) {
-                                    onCategoryClick?.invoke(catItem.categoryName)
-                                }
-                                .padding(vertical = 4.dp, horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    Text(
-                                        text = catItem.categoryName,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "${String.format(java.util.Locale.ENGLISH, "%.1f", catItem.percentage)}% • ${catItem.count} txn${if (catItem.count > 1) "s" else ""}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontSize = 12.sp
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
-                                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth((catItem.percentage / 100f).coerceIn(0.02f, 1f))
-                                                .height(4.dp)
-                                                .clip(RoundedCornerShape(2.dp))
-                                                .background(color)
-                                        )
-                                    }
-                                    if (catItem.subcategories.isNotEmpty()) {
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Row(
-                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            catItem.subcategories.take(3).forEach { sub ->
-                                                Surface(
-                                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                                    shape = RoundedCornerShape(4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "${sub.subcategoryName}: ${String.format(java.util.Locale.US, "%.0f", sub.percentage)}%",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        fontSize = 11.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                    )
-                                                }
-                                            }
-                                            if (catItem.subcategories.size > 3) {
-                                                Text(
-                                                    text = "+${catItem.subcategories.size - 3}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = 11.sp,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(vertical = 1.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                PrivacyAmountText(
-                                    amount = catItem.amount,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    isRevealed = isRevealed,
-                                    isPrivacyEnabled = isPrivacyEnabled,
-                                    onTap = { onToggleReveal?.invoke() }
-                                )
-                            }
-                        }
-                    }
-
-                    if (items.size > 5) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        TextButton(
-                            onClick = { isExpanded = !isExpanded },
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = if (isExpanded) "Show Less" else "View All (${items.size})",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-}
-
-
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
@@ -1115,7 +909,7 @@ fun CategoryTransactionsDialog(
                             .fillMaxWidth()
                             .heightIn(max = 380.dp)
                     ) {
-                        items(filteredTxs.size) { index ->
+                        items(filteredTxs.size, key = { filteredTxs[it].id }) { index ->
                             val tx = filteredTxs[index]
                             val isIncome = tx.transactionType == com.example.data.local.entity.TransactionType.INCOME || tx.transactionType == com.example.data.local.entity.TransactionType.REFUND
                             val amountColor = if (isIncome) IncomeGreen else ExpenseRed
@@ -1207,8 +1001,8 @@ fun Modifier.shimmerLoading(
     )
 
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val baseColor = if (isDark) Color(0xFF282C34) else Color(0xFFE2E8F0)
-    val highlightColor = if (isDark) Color(0xFF3E4451) else Color(0xFFF1F5F9)
+    val baseColor = if (isDark) DarkSurfaceVariant else LightSurfaceVariant
+    val highlightColor = if (isDark) DarkSurfaceContainerHigh else LightBackground
 
     val shimmerColors = listOf(
         baseColor,
@@ -1235,4 +1029,212 @@ fun SkeletonBox(
             .clip(shape)
             .shimmerLoading()
     )
+}
+
+/** One row of a [RankedBarCard]: [key] identifies the row for clicks, [label] is shown. */
+data class RankedBarItem(
+    val key: String,
+    val label: String,
+    val amount: Double
+)
+
+/** Thin rounded progress track used by ranked bars, budget rows and repaid bars. */
+@Composable
+fun ThinBar(
+    fraction: Float,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.primary,
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    height: androidx.compose.ui.unit.Dp = 5.dp
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(shape)
+            .background(trackColor)
+    ) {
+        val f = fraction.coerceIn(0f, 1f)
+        if (f > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(f.coerceAtLeast(0.02f))
+                    .fillMaxHeight()
+                    .clip(shape)
+                    .background(color)
+            )
+        }
+    }
+}
+
+/**
+ * Card listing amounts ranked by size, each with a thin share bar.
+ * Shows the top [collapsedCount] rows and a "See all N [itemNoun]" link.
+ * [segments] (two labels) adds a switch at the top; the caller owns the selected index.
+ */
+@Composable
+fun RankedBarCard(
+    items: List<RankedBarItem>,
+    modifier: Modifier = Modifier,
+    title: String? = null,
+    subtitle: String? = null,
+    segments: List<String> = emptyList(),
+    selectedSegment: Int = 0,
+    onSegmentSelected: (Int) -> Unit = {},
+    itemNoun: String = "categories",
+    collapsedCount: Int = 4,
+    emptyMessage: String = "Nothing to show yet.",
+    isRevealed: Boolean = false,
+    isPrivacyEnabled: Boolean = true,
+    onToggleReveal: () -> Unit = {},
+    onItemClick: ((RankedBarItem) -> Unit)? = null
+) {
+    var isExpanded by remember(selectedSegment) { mutableStateOf(false) }
+    val total = remember(items) { items.sumOf { it.amount.coerceAtLeast(0.0) } }
+    val shown = if (isExpanded || items.size <= collapsedCount) items else items.take(collapsedCount)
+    val isFloating = LocalFloatingEffectEnabled.current
+    val context = LocalContext.current
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isFloating) 3.dp else 0.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            if (segments.size >= 2) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                        segments.forEachIndexed { index, label ->
+                            val isSelected = index == selectedSegment
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (!isSelected) Color.Transparent
+                                        else if (isDark) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+                                        else MaterialTheme.colorScheme.surface
+                                    )
+                                    .clickable {
+                                        if (!isSelected) {
+                                            HapticHelper.vibrateTick(context)
+                                            onSegmentSelected(index)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
+            if (title != null) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (title != null || subtitle != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+            }
+
+            if (items.isEmpty()) {
+                Text(
+                    text = emptyMessage,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 12.dp)
+                )
+            } else {
+                shown.forEach { item ->
+                    val share = if (total > 0.0) (item.amount.coerceAtLeast(0.0) / total).toFloat() else 0f
+                    val pct = share * 100f
+                    val pctText = when {
+                        pct > 0f && pct < 1f -> "<1%"
+                        else -> "${pct.roundToInt()}%"
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = onItemClick != null) { onItemClick?.invoke(item) }
+                            .padding(vertical = 7.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = item.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            PrivacyAmountText(
+                                amount = item.amount,
+                                style = MaterialTheme.typography.bodyMedium,
+                                isRevealed = isRevealed,
+                                isPrivacyEnabled = isPrivacyEnabled,
+                                onTap = onToggleReveal
+                            )
+                            Text(
+                                text = pctText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.widthIn(min = 40.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ThinBar(fraction = share)
+                    }
+                }
+
+                if (items.size > collapsedCount) {
+                    Text(
+                        text = if (isExpanded) "Show less" else "See all ${items.size} $itemNoun",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .padding(top = 6.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { isExpanded = !isExpanded }
+                            .padding(vertical = 4.dp, horizontal = 2.dp)
+                    )
+                }
+            }
+        }
+    }
 }

@@ -1,10 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!-- Quick expense widget -->
+    <color name="widget_pill_bg">#FFFFFF</color>
+    <color name="widget_pill_border">#1F000000</color>
+    <color name="widget_title">#000000</color>
+    <color name="widget_hint">#6E6E73</color>
+    <color name="widget_badge_bg">#E8F0FE</color>
+    <color name="widget_add_icon">#2F6FE0</color>
+    <color name="widget_mic_bg">#E5E5EA</color>
+    <color name="widget_mic_icon">#000000</color>
 </resources>

@@ -4,7 +4,7 @@ function handleError(res, err, defaultCode) {
   const status = err.status || 500;
   return res.status(status).json({
     error: err.code || defaultCode,
-    message: err.message
+    message: status >= 500 ? 'Something went wrong. Please try again.' : err.message
   });
 }
 

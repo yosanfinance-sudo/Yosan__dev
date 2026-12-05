@@ -18,6 +18,7 @@ import com.example.features.rules.CategorizationEngine
 import com.example.features.transactions.SmartRulePrompt
 import com.example.features.transactions.data.TransactionRepository
 import com.example.repository.FinanceRepository
+import com.example.utils.BackupPinStore
 import com.example.utils.BackupService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -861,10 +862,21 @@ class TransactionCoordinator(
         }
     }
 
+    /** The PIN that locks a new file backup; asks the user to set one the first time. */
+    private suspend fun backupPinOrCancel(context: Context): String? {
+        val pin = BackupPinStore.pinForNewBackup(context, BackupPinStore.activeUserKey(context), interactive = true)
+        if (pin == null) withContext(Dispatchers.Main) { showMessage("Backup cancelled. Set a backup PIN to lock your backup.") }
+        return pin
+    }
+
     fun createBackup(context: Context, onDone: (File?) -> Unit) {
         scope.launch(Dispatchers.IO) {
             try {
-                val file = BackupService.createBackupJson(context, database)
+                val pin = backupPinOrCancel(context) ?: run {
+                    withContext(Dispatchers.Main) { onDone(null) }
+                    return@launch
+                }
+                val file = BackupService.createBackupJson(context, database, pin)
                 withContext(Dispatchers.Main) {
                     showMessage("Backup created successfully")
                     Toast.makeText(context, "Backup file prepared", Toast.LENGTH_SHORT).show()
@@ -883,7 +895,12 @@ class TransactionCoordinator(
 
     fun saveBackupToStorageUri(context: Context, uri: Uri, onDone: (Boolean) -> Unit) {
         scope.launch(Dispatchers.IO) {
-            val success = BackupService.saveBackupToStorageUri(context, uri, database)
+            val pin = backupPinOrCancel(context) ?: run {
+                runCatching { android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri) }
+                withContext(Dispatchers.Main) { onDone(false) }
+                return@launch
+            }
+            val success = BackupService.saveBackupToStorageUri(context, uri, database, pin)
             withContext(Dispatchers.Main) {
                 if (success) {
                     val msg = "Backup saved to storage successfully!"
@@ -901,7 +918,11 @@ class TransactionCoordinator(
 
     fun saveBackupToDownloads(context: Context, onDone: (Boolean) -> Unit) {
         scope.launch(Dispatchers.IO) {
-            val path = BackupService.saveBackupToDownloads(context, database)
+            val pin = backupPinOrCancel(context) ?: run {
+                withContext(Dispatchers.Main) { onDone(false) }
+                return@launch
+            }
+            val path = BackupService.saveBackupToDownloads(context, database, pin)
             withContext(Dispatchers.Main) {
                 if (path != null) {
                     val msg = "Backup saved to: $path"
@@ -931,7 +952,7 @@ class TransactionCoordinator(
                     }
                     return@launch
                 }
-                val result = BackupService.restoreBackupJson(jsonString, database)
+                val result = BackupService.restoreBackupJson(jsonString, database, context = context, interactive = true)
                 if (result.success) {
                     recalculateAllAccountBalances()
                     onTransactionMutated()
@@ -955,7 +976,7 @@ class TransactionCoordinator(
     fun restoreBackupFromJsonString(jsonString: String, onDone: (Boolean) -> Unit) {
         scope.launch(Dispatchers.IO) {
             try {
-                val result = BackupService.restoreBackupJson(jsonString, database)
+                val result = BackupService.restoreBackupJson(jsonString, database, interactive = true)
                 if (result.success) {
                     recalculateAllAccountBalances()
                     onTransactionMutated()

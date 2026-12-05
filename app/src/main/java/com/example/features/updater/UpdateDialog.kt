@@ -76,7 +76,8 @@ fun UpdateDialog(
                         } else {
                             coroutineScope.launch(Dispatchers.IO) {
                                 val database = com.example.data.local.AppDatabase.getActiveDatabase(context)
-                                val path = com.example.utils.BackupService.saveBackupToDownloads(context, database)
+                                val pin = com.example.utils.BackupPinStore.pinForNewBackup(context, com.example.utils.BackupPinStore.activeUserKey(context), interactive = true)
+                                val path = if (pin != null) com.example.utils.BackupService.saveBackupToDownloads(context, database, pin) else null
                                 withContext(Dispatchers.Main) {
                                     isBackingUp = false
                                     showBackupPrompt = false

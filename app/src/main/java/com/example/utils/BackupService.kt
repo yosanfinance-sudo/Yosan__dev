@@ -25,7 +25,8 @@ data class RestoreResult(
     val accountsCount: Int = 0,
     val transactionsCount: Int = 0,
     val loansCount: Int = 0,
-    val companyExpensesCount: Int = 0
+    val companyExpensesCount: Int = 0,
+    val pinProblem: Boolean = false
 )
 
 object BackupService {
@@ -375,7 +376,7 @@ object BackupService {
         val timeTag = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
         val backupFile = File(backupDir, "yosan_backup_$timeTag.json")
         val content = if (!passphrase.isNullOrBlank()) {
-            BackupEncryptionUtil.encrypt(root.toString(2), passphrase)
+            BackupEncryptionUtil.encryptWithPin(root.toString(2), passphrase)
         } else {
             root.toString(2)
         }
@@ -387,7 +388,7 @@ object BackupService {
         return try {
             val root = generateBackupJsonObject(database)
             val content = if (!passphrase.isNullOrBlank()) {
-                BackupEncryptionUtil.encrypt(root.toString(2), passphrase)
+                BackupEncryptionUtil.encryptWithPin(root.toString(2), passphrase)
             } else {
                 root.toString(2)
             }
@@ -408,7 +409,7 @@ object BackupService {
         val timeTag = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
         val fileName = "yosan_backup_$timeTag.json"
         val content = if (!passphrase.isNullOrBlank()) {
-            BackupEncryptionUtil.encrypt(root.toString(2), passphrase)
+            BackupEncryptionUtil.encryptWithPin(root.toString(2), passphrase)
         } else {
             root.toString(2)
         }
@@ -442,15 +443,50 @@ object BackupService {
         }
     }
 
+    /**
+     * Opens a PIN-locked backup: the PIN saved on this phone first, then (when [interactive])
+     * asks the user. Returns the plain JSON, or null and a message. Never touches the database.
+     */
+    private suspend fun unlockPinBackup(context: Context?, json: String, interactive: Boolean): Pair<String?, String> {
+        val userKey = context?.let { BackupPinStore.activeUserKey(it) }
+        val saved = if (context != null && userKey != null) BackupPinStore.get(context, userKey) else null
+        if (saved != null) {
+            try {
+                return BackupEncryptionUtil.decryptWithPin(json, saved) to ""
+            } catch (_: BackupEncryptionUtil.WrongBackupPinException) {
+            }
+        }
+        if (!interactive) {
+            return null to "This backup is locked with a backup PIN. Restore it from Settings to enter the PIN."
+        }
+        var error: String? = null
+        repeat(5) {
+            val pin = BackupPinPrompter.askPin(error) ?: return null to "Restore cancelled. Nothing was changed."
+            try {
+                val plain = BackupEncryptionUtil.decryptWithPin(json, pin)
+                if (context != null && userKey != null && saved == null) BackupPinStore.set(context, userKey, pin)
+                return plain to ""
+            } catch (_: BackupEncryptionUtil.WrongBackupPinException) {
+                error = "That PIN didn't unlock this backup. Try again."
+            }
+        }
+        return null to "Wrong backup PIN. Nothing was changed."
+    }
+
     suspend fun restoreBackupJson(
         jsonString: String,
         database: AppDatabase,
         clearExisting: Boolean = true,
-        passphrase: String? = null
+        passphrase: String? = null,
+        context: Context? = null,
+        interactive: Boolean = false
     ): RestoreResult {
         return try {
             val decryptedJson = try {
-                if (BackupEncryptionUtil.isEncrypted(jsonString)) {
+                if (BackupEncryptionUtil.isPinProtected(jsonString)) {
+                    val (plain, failure) = unlockPinBackup(context, jsonString, interactive)
+                    plain ?: return RestoreResult(false, failure, pinProblem = true)
+                } else if (BackupEncryptionUtil.isEncrypted(jsonString)) {
                     val candidateKeys = mutableListOf<String>()
                     if (!passphrase.isNullOrBlank()) {
                         val splitKeys = passphrase.split(":::").map { it.trim() }.filter { it.isNotBlank() }
@@ -486,7 +522,12 @@ object BackupService {
                             lastErr = e
                         }
                     }
-                    decrypted ?: throw (lastErr ?: IllegalArgumentException("Failed to decrypt backup"))
+                    val legacyPlain = decrypted ?: throw (lastErr ?: IllegalArgumentException("Failed to decrypt backup"))
+                    // One-time step: after opening an old email-key backup, ask for a PIN so the next backups use it
+                    if (interactive && context != null) {
+                        BackupPinStore.pinForNewBackup(context, BackupPinStore.activeUserKey(context), interactive = true)
+                    }
+                    legacyPlain
                 } else {
                     jsonString
                 }

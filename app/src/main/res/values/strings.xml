@@ -1,8 +1,8 @@
 <resources>
     <string name="app_name">Yosan</string>
-    <string name="widget_quick_cash_title">Quick Expense</string>
+    <string name="widget_quick_cash_title">Quick expense</string>
     <string name="widget_quick_cash_desc">Quickly log expenses with instant confirmation</string>
-    <string name="widget_quick_cash_hint">Tap to log expense</string>
+    <string name="widget_quick_cash_hint">Tap to log, e.g. 50 tea</string>
     <string name="widget_quick_cash_type_desc">Log expense</string>
     <string name="widget_quick_cash_voice_desc">Log expense</string>
 </resources>

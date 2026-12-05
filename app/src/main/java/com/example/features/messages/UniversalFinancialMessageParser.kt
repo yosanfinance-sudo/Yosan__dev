@@ -20,7 +20,7 @@ data class ParsedFinancialMessage(
      * if both SMS and push notifications arrive for the same payment.
      */
     fun deduplicationKey(): String {
-        val cleanMerchant = merchant?.lowercase()?.replace(Regex("[^a-z0-9]"), "") ?: "unknown"
+        val cleanMerchant = merchant?.lowercase()?.replace(UniversalFinancialMessageParser.NON_ALNUM, "") ?: "unknown"
         val cleanAcc = accountOrCardMask ?: "none"
         val ref = referenceNumber ?: ""
         return if (ref.isNotBlank()) {
@@ -39,6 +39,13 @@ data class ParsedFinancialMessage(
  * on hardcoded bank templates.
  */
 object UniversalFinancialMessageParser {
+
+    internal val NON_ALNUM = Regex("[^a-z0-9]")
+    private val PHONE_NUMBER = Regex("^\\+?\\d{10,13}$")
+    private val VPA = Regex("(?i)([A-Za-z0-9.\\-_]+)@([a-zA-Z]+)")
+    private val MERCHANT_PREFIX = Regex("(?i)^(vpa|to|at|info\\*)\\s+")
+    private val TRAILING_PUNCT = Regex("[.,;:*\\-_]+$")
+    private val WHITESPACE = Regex("\\s+")
 
     // Layer 1: Strict Negative Constraint Filter (Reject OTPs, Spam, Marketing, Bill Reminders)
     private val OTP_PATTERNS = listOf(
@@ -99,7 +106,7 @@ object UniversalFinancialMessageParser {
         // Layer 0: Check if from a personal 10-digit number for SMS (ignore spam/phishing)
         if (source.startsWith("SMS", ignoreCase = true)) {
             val sender = source.substringAfter(":").trim()
-            if (sender.matches(Regex("^\\+?\\d{10,13}$"))) {
+            if (sender.matches(PHONE_NUMBER)) {
                 return null // Ignore direct personal SMS
             }
         }
@@ -169,7 +176,7 @@ object UniversalFinancialMessageParser {
 
         // If merchant still null, try extracting from VPA format
         if (merchant == null) {
-            val vpaMatch = Regex("(?i)([A-Za-z0-9.\\-_]+)@([a-zA-Z]+)").find(cleanText)
+            val vpaMatch = VPA.find(cleanText)
             if (vpaMatch != null) {
                 merchant = sanitizeMerchant(vpaMatch.groupValues[1])
             }
@@ -212,9 +219,9 @@ object UniversalFinancialMessageParser {
 
     private fun sanitizeMerchant(raw: String): String {
         return raw.trim()
-            .replace(Regex("(?i)^(vpa|to|at|info\\*)\\s+"), "")
-            .replace(Regex("[.,;:*\\-_]+$"), "")
-            .replace(Regex("\\s+"), " ")
+            .replace(MERCHANT_PREFIX, "")
+            .replace(TRAILING_PUNCT, "")
+            .replace(WHITESPACE, " ")
             .trim()
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Quick expense widget -->
+    <color name="widget_pill_bg">#141417</color>
+    <color name="widget_pill_border">#1FFFFFFF</color>
+    <color name="widget_title">#EDEDF0</color>
+    <color name="widget_hint">#9B9BA3</color>
+    <color name="widget_badge_bg">#1A2232</color>
+    <color name="widget_add_icon">#4C8DFF</color>
+    <color name="widget_mic_bg">#26262A</color>
+    <color name="widget_mic_icon">#EDEDF0</color>
+</resources>

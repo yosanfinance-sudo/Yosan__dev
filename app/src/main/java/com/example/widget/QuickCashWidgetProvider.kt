@@ -61,7 +61,7 @@ class QuickCashWidgetProvider : AppWidgetProvider() {
             )
 
             // Bind click handlers
-            views.setOnClickPendingIntent(R.id.widget_container, textPendingIntent)
+            views.setOnClickPendingIntent(android.R.id.background, textPendingIntent)
             views.setOnClickPendingIntent(R.id.btn_text_entry, textPendingIntent)
             views.setOnClickPendingIntent(R.id.btn_edit, textPendingIntent)
             views.setOnClickPendingIntent(R.id.btn_mic, voicePendingIntent)

@@ -265,7 +265,9 @@ data class FeedbackResponse(
 @JsonClass(generateAdapter = true)
 data class StatementAiParseRequest(
     @field:Json(name = "textContent") val textContent: String,
-    @field:Json(name = "fileName") val fileName: String? = null
+    @field:Json(name = "fileName") val fileName: String? = null,
+    // The user's own Gemini key; AI parsing is only requested when there is one
+    @field:Json(name = "apiKey") val apiKey: String? = null
 )
 
 @JsonClass(generateAdapter = true)

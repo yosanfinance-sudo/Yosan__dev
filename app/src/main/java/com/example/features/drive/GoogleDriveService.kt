@@ -5,6 +5,7 @@ import android.util.Log
 import com.example.data.local.AppDatabase
 import com.example.data.remote.*
 import com.example.utils.BackupEncryptionUtil
+import com.example.utils.BackupPinStore
 import com.example.utils.BackupService
 import com.example.utils.RestoreResult
 import com.example.utils.SecureTokenManager
@@ -32,6 +33,45 @@ class GoogleDriveService(
     private val TAG = "GoogleDriveService"
     private val driveApi: GoogleDriveApi = ApiClient.getGoogleDriveApi()
 
+    // Last Drive HTTP failure, used to explain what went wrong (expired access, full Drive)
+    @Volatile private var lastFailureCode: Int = 0
+    @Volatile private var lastFailureReason: String = ""
+    @Volatile private var consentNeeded: Boolean = false
+
+    private fun noteFailure(what: String, code: Int, body: String?) {
+        lastFailureCode = code
+        // Keep only Drive's machine-readable reason (e.g. storageQuotaExceeded), never the whole body
+        lastFailureReason = body?.let { DRIVE_REASON.find(it)?.groupValues?.get(1) } ?: ""
+        Log.e(TAG, "$what: HTTP $code $lastFailureReason")
+    }
+
+    private fun resetFailure() {
+        lastFailureCode = 0
+        lastFailureReason = ""
+    }
+
+    /** Access revoked/expired (401, or Play Services needs consent again). */
+    private fun isAuthFailure(): Boolean =
+        consentNeeded || lastFailureCode == 401 ||
+            (lastFailureCode == 403 && lastFailureReason in setOf("insufficientPermissions", "authError", "forbidden"))
+
+    /** Turns the last failure into a message the user can act on, or [fallback]. */
+    private fun failureResult(fallback: String): DriveOperationResult.Error = when {
+        isAuthFailure() -> DriveOperationResult.Error(
+            "Google Drive access has expired or was removed. Open Settings, disconnect Google Drive and connect it again.",
+            "DRIVE_CONSENT_NEEDED"
+        )
+        lastFailureReason == "storageQuotaExceeded" -> DriveOperationResult.Error(
+            "Your Google Drive is full. Free up space in Drive, then back up again.",
+            "DRIVE_QUOTA"
+        )
+        lastFailureCode == 429 || lastFailureReason.contains("rateLimit", ignoreCase = true) -> DriveOperationResult.Error(
+            "Google Drive is busy. Try again in a minute.",
+            "DRIVE_RATE_LIMIT"
+        )
+        else -> DriveOperationResult.Error(fallback)
+    }
+
     fun isConnected(): Boolean {
         return tokenManager.isDriveConnected()
     }
@@ -55,9 +95,12 @@ class GoogleDriveService(
                 val authManager = GoogleDriveAuthManager(context)
                 val tokenRes = authManager.fetchAccessTokenForEmail(driveEmail)
                 if (tokenRes is DriveAuthTokenResult.Success) {
+                    consentNeeded = false
                     tokenManager.saveDriveTokens(accessToken = tokenRes.token, driveEmail = driveEmail)
                     return@withContext tokenRes.token
                 }
+                // Access was revoked in the Google account: the cached token will be rejected
+                if (tokenRes is DriveAuthTokenResult.NeedsUserConsent) consentNeeded = true
             } catch (e: Exception) {
                 Log.w(TAG, "Silent Drive token refresh: ${e.message}")
             }
@@ -79,7 +122,7 @@ class GoogleDriveService(
                     return@withContext existing.id
                 }
             } else if (!response.isSuccessful) {
-                Log.e(TAG, "Failed to list folders: ${response.code()} ${response.errorBody()?.string()}")
+                noteFailure("Failed to list folders", response.code(), response.errorBody()?.string())
                 return@withContext null
             }
 
@@ -93,7 +136,7 @@ class GoogleDriveService(
                 Log.i(TAG, "Root 'Yosan-Backup' folder created successfully: $createdId")
                 return@withContext createdId
             } else {
-                Log.e(TAG, "Failed to create root folder: ${createRes.code()} ${createRes.errorBody()?.string()}")
+                noteFailure("Failed to create root folder", createRes.code(), createRes.errorBody()?.string())
             }
             null
         } catch (e: Exception) {
@@ -115,7 +158,7 @@ class GoogleDriveService(
                     return@withContext existing.id
                 }
             } else if (!response.isSuccessful) {
-                Log.e(TAG, "Failed to list versions subfolder: ${response.code()} ${response.errorBody()?.string()}")
+                noteFailure("Failed to list versions subfolder", response.code(), response.errorBody()?.string())
                 return@withContext null
             }
 
@@ -130,7 +173,7 @@ class GoogleDriveService(
                 Log.i(TAG, "Versions subfolder created successfully: $createdId")
                 return@withContext createdId
             } else {
-                Log.e(TAG, "Failed to create versions folder: ${createRes.code()} ${createRes.errorBody()?.string()}")
+                noteFailure("Failed to create versions folder", createRes.code(), createRes.errorBody()?.string())
             }
             null
         } catch (e: Exception) {
@@ -174,7 +217,7 @@ class GoogleDriveService(
             val query = "name = '$fileName' and '$folderId' in parents and trashed = false"
             val listRes = driveApi.listFiles(bearerToken = "Bearer $bearerToken", query = query)
             if (!listRes.isSuccessful) {
-                Log.e(TAG, "Failed to query file '$fileName': ${listRes.code()} ${listRes.errorBody()?.string()}")
+                noteFailure("Failed to query file '$fileName'", listRes.code(), listRes.errorBody()?.string())
                 return@withContext null
             }
             val existingFile = listRes.body()?.files?.firstOrNull()
@@ -192,7 +235,7 @@ class GoogleDriveService(
                 if (updateRes.isSuccessful && updateRes.body() != null) {
                     return@withContext updateRes.body()!!.id
                 } else {
-                    Log.e(TAG, "Failed to update media: ${updateRes.code()} ${updateRes.errorBody()?.string()}")
+                    noteFailure("Failed to update media", updateRes.code(), updateRes.errorBody()?.string())
                     return@withContext null
                 }
             } else {
@@ -218,7 +261,7 @@ class GoogleDriveService(
                 if (uploadRes.isSuccessful && uploadRes.body() != null) {
                     return@withContext uploadRes.body()!!.id
                 } else {
-                    Log.e(TAG, "Failed to create file: ${uploadRes.code()} ${uploadRes.errorBody()?.string()}")
+                    noteFailure("Failed to create file", uploadRes.code(), uploadRes.errorBody()?.string())
                     return@withContext null
                 }
             }
@@ -238,6 +281,7 @@ class GoogleDriveService(
             if (response.isSuccessful && response.body() != null) {
                 return@withContext response.body()!!.string()
             }
+            noteFailure("Failed to download file", response.code(), response.errorBody()?.string())
             null
         } catch (e: Exception) {
             Log.e(TAG, "Error downloading Drive file: ${e.message}", e)
@@ -378,8 +422,8 @@ class GoogleDriveService(
         database: AppDatabase,
         nextVersion: Int
     ): DriveOperationResult<DriveBackupVersionDto> = withContext(Dispatchers.IO) {
-        val driveToken = getValidDriveToken() ?: tokenManager.getDriveAccessToken()
-        if (driveToken.isNullOrBlank()) {
+        var driveToken: String = (getValidDriveToken() ?: tokenManager.getDriveAccessToken()).orEmpty()
+        if (driveToken.isBlank()) {
             return@withContext DriveOperationResult.Error(
                 "Google Drive access token missing. Please connect Google Drive in Settings.",
                 "DRIVE_NOT_CONNECTED"
@@ -387,18 +431,35 @@ class GoogleDriveService(
         }
 
         try {
-            val rootFolderId = getOrCreateRootFolder(driveToken)
-                ?: return@withContext DriveOperationResult.Error("Could not access 'Yosan-Backup' folder on Google Drive.")
+            resetFailure()
+            var rootFolderId = getOrCreateRootFolder(driveToken)
+            if (rootFolderId == null && lastFailureCode == 401) {
+                // Cached token expired: drop it and ask Play Services for a fresh one, once
+                GoogleDriveAuthManager(context).clearToken(driveToken)
+                getValidDriveToken()?.let { fresh ->
+                    driveToken = fresh
+                    resetFailure()
+                    rootFolderId = getOrCreateRootFolder(fresh)
+                }
+            }
+            if (rootFolderId == null) {
+                return@withContext failureResult("Could not access 'Yosan-Backup' folder on Google Drive.")
+            }
 
             val versionsFolderId = getOrCreateVersionsFolder(driveToken, rootFolderId)
-                ?: return@withContext DriveOperationResult.Error("Could not access 'versions' directory on Google Drive.")
+                ?: return@withContext failureResult("Could not access 'versions' directory on Google Drive.")
 
             val backupJson = BackupService.generateBackupJsonObject(database, nextVersion)
             val rawJsonStr = backupJson.toString(2)
 
             val email = (tokenManager.getUserEmail() ?: tokenManager.getDriveEmail() ?: "").trim().lowercase()
-            val encryptionKey = email.ifBlank { "yosan_secure_drive_backup" }
-            val jsonStr = BackupEncryptionUtil.encrypt(rawJsonStr, encryptionKey)
+            // New backups are locked with the user's backup PIN; until one is set, keep the old email key
+            val backupPin = BackupPinStore.get(context, BackupPinStore.userKeyFor(email))
+            val jsonStr = if (backupPin != null) {
+                BackupEncryptionUtil.encryptWithPin(rawJsonStr, backupPin)
+            } else {
+                BackupEncryptionUtil.encrypt(rawJsonStr, email.ifBlank { "yosan_secure_drive_backup" })
+            }
 
             val userKey = AppDatabase.sanitizeUserKey(email)
             val namedBackupId = formatDriveBackupFileName(email)
@@ -411,7 +472,7 @@ class GoogleDriveService(
             // 2. Update current backup file
             val manifestName = getBackupManifestFileName()
             val currentFileId = uploadJsonFile(driveToken, rootFolderId, manifestName, jsonStr)
-                ?: return@withContext DriveOperationResult.Error("Failed to update '$manifestName' on Google Drive.")
+                ?: return@withContext failureResult("Failed to update '$manifestName' on Google Drive.")
 
             val dto = DriveBackupVersionDto(
                 version = nextVersion,
@@ -550,8 +611,9 @@ class GoogleDriveService(
         }
 
         try {
+            resetFailure()
             val jsonContent = downloadJsonFile(driveToken, fileId)
-                ?: return@withContext DriveOperationResult.Error("Could not download backup file from Google Drive.")
+                ?: return@withContext failureResult("Could not download backup file from Google Drive.")
 
             val targetEmail = userEmail?.takeIf { it.isNotBlank() } ?: tokenManager.getUserEmail() ?: ""
             val candidateKeys = mutableListOf<String>()
@@ -588,7 +650,7 @@ class GoogleDriveService(
             candidateKeys.add("yosan_secure_backup")
 
             val combinedPassphrase = candidateKeys.distinct().joinToString(":::")
-            val restoreResult = BackupService.restoreBackupJson(jsonContent, database, passphrase = combinedPassphrase, clearExisting = true)
+            val restoreResult = BackupService.restoreBackupJson(jsonContent, database, passphrase = combinedPassphrase, clearExisting = true, context = context, interactive = true)
 
             if (restoreResult.success) {
                 com.example.features.sync.SyncManager.lastRestoredTimeMs = System.currentTimeMillis()
@@ -616,7 +678,7 @@ class GoogleDriveService(
                 }
                 DriveOperationResult.Success(restoreResult, "Google Drive backup restored successfully! ${restoreResult.message}")
             } else {
-                DriveOperationResult.Error(restoreResult.message)
+                DriveOperationResult.Error(restoreResult.message, if (restoreResult.pinProblem) "BACKUP_PIN" else "DRIVE_ERROR")
             }
         } catch (e: Exception) {
             Log.e(TAG, "Restore from Google Drive file $fileId failed: ${e.message}", e)
@@ -667,7 +729,7 @@ class GoogleDriveService(
             candidateKeys.add("yosan_secure_backup")
 
             val combinedPassphrase = candidateKeys.distinct().joinToString(":::")
-            val restoreResult = BackupService.restoreBackupJson(jsonContent, database, passphrase = combinedPassphrase, clearExisting = true)
+            val restoreResult = BackupService.restoreBackupJson(jsonContent, database, passphrase = combinedPassphrase, clearExisting = true, context = context, interactive = true)
             if (restoreResult.success) {
                 com.example.features.sync.SyncManager.lastRestoredTimeMs = System.currentTimeMillis()
                 try {
@@ -694,11 +756,16 @@ class GoogleDriveService(
                 }
                 DriveOperationResult.Success(restoreResult, "Google Drive backup restored successfully!")
             } else {
-                DriveOperationResult.Error(restoreResult.message)
+                DriveOperationResult.Error(restoreResult.message, if (restoreResult.pinProblem) "BACKUP_PIN" else "DRIVE_ERROR")
             }
         } catch (e: Exception) {
             Log.e(TAG, "Direct Drive restore failed: ${e.message}", e)
             DriveOperationResult.Error(e.localizedMessage ?: "Failed to restore backup from Google Drive")
         }
     }
+
+    private companion object {
+        val DRIVE_REASON = Regex("\"reason\"\\s*:\\s*\"([A-Za-z]+)\"")
+    }
+
 }

@@ -53,6 +53,12 @@ class MainActivity : FragmentActivity() {
         com.example.features.updater.UpdateCheckJobService.schedulePeriodicCheck(applicationContext)
         com.example.features.updater.UpdateCheckJobService.scheduleAlarmCheck(applicationContext)
 
+        // Notification channels, hourly reminder/summary checks, and routing of a tapped notification
+        com.example.features.notifications.YosanNotifier.ensureChannels(applicationContext)
+        com.example.features.notifications.YosanNotifier.clearSamples(applicationContext)
+        com.example.features.notifications.NotificationCheckJobService.schedule(applicationContext)
+        com.example.features.notifications.NotificationRouter.handle(intent)
+
         val appPreferences = AppPreferences(applicationContext)
         val tokenManager = SecureTokenManager(applicationContext)
         val biometricAuthManager = BiometricAuthManager(applicationContext)
@@ -131,21 +137,7 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            // Request Notification Permission on Android 13+ (API 33+) for Update & Sync Alerts
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                val notificationPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
-                    androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
-                ) {}
-                LaunchedEffect(Unit) {
-                    if (androidx.core.content.ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            android.Manifest.permission.POST_NOTIFICATIONS
-                        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                    ) {
-                        notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                    }
-                }
-            }
+            // Notification permission is asked once after onboarding (MainContainerScreen) or from Settings > Notifications
 
             val keyguardManager = remember { getSystemService(android.content.Context.KEYGUARD_SERVICE) as android.app.KeyguardManager }
 
@@ -322,6 +314,7 @@ class MainActivity : FragmentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+                    com.example.features.settings.BackupPinPromptHost()
                     val isUserOnboardingDone = !appPreferences.isLoggedOut && (
                         if (!currentEmail.isNullOrBlank()) {
                             appPreferences.isOnboardingCompletedForUser(currentEmail)
@@ -397,6 +390,16 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        // singleTask: a notification tapped while the app is open arrives here, not in onCreate
+        com.example.features.notifications.NotificationRouter.handle(intent)
+        if (intent.getBooleanExtra("EXTRA_OPEN_UPDATE_DIALOG", false)) {
+            intent.removeExtra("EXTRA_OPEN_UPDATE_DIALOG")
         }
     }
 

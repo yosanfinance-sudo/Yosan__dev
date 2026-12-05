@@ -3,7 +3,7 @@ const statementAiService = require('../services/statementAiService');
 class StatementController {
   async handleAiParse(req, res) {
     try {
-      const { textContent, fileName } = req.body;
+      const { textContent, fileName, apiKey } = req.body;
 
       if (!textContent || typeof textContent !== 'string' || textContent.trim().length === 0) {
         return res.status(400).json({
@@ -12,7 +12,7 @@ class StatementController {
         });
       }
 
-      const result = await statementAiService.parseStatement(textContent.trim(), fileName);
+      const result = await statementAiService.parseStatement(textContent.trim(), fileName, apiKey, Boolean(req.user));
 
       return res.json(result);
     } catch (err) {

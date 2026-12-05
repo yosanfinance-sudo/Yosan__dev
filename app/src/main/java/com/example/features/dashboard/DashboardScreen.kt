@@ -89,6 +89,13 @@ fun DashboardScreen(
             showUpdateDialog = true
         }
     }
+    val updateRequestedByNotification by com.example.features.notifications.NotificationRouter.openUpdateDialog.collectAsState()
+    LaunchedEffect(updateRequestedByNotification) {
+        if (updateRequestedByNotification) {
+            com.example.features.notifications.NotificationRouter.openUpdateDialog.value = false
+            showUpdateDialog = true
+        }
+    }
 
     val summary by viewModel.dashboardSummary.collectAsState()
     val accountsList by viewModel.accounts.collectAsState()
@@ -100,9 +107,9 @@ fun DashboardScreen(
     val monthlyTrends by viewModel.monthlyTrends.collectAsState()
     val insights by viewModel.financialInsights.collectAsState()
     val userProfile by viewModel.userProfile.collectAsState()
-    val isGeminiConfigured = remember(userProfile) {
-        val email = userProfile?.email
-        appPreferences.getGeminiApiKeyForUser(email).isNotBlank() || appPreferences.geminiApiKey.isNotBlank()
+    val geminiKeyVersion by com.example.utils.AppPreferences.geminiKeyVersion.collectAsState()
+    val isGeminiConfigured = remember(userProfile, geminiKeyVersion) {
+        appPreferences.hasGeminiKeyForUser(userProfile?.email)
     }
     val companyExpenses by viewModel.companyExpenses.collectAsState()
     val isRevealed by viewModel.isAmountTemporarilyRevealed.collectAsState()
@@ -112,6 +119,8 @@ fun DashboardScreen(
     var activeDialogTitle by remember { mutableStateOf<String?>(null) }
     var activeDialogTransactions by remember { mutableStateOf<List<TransactionEntity>>(emptyList()) }
     var showSpendingCalendar by remember { mutableStateOf(false) }
+    var categorySegment by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
+    var monthlySegment by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(0) }
 
     val recentTransactions = remember(allTransactions) { allTransactions.take(5) }
     val activeLoans = remember(loans) { loans.filter { it.remainingAmount > 0 }.take(4) }
@@ -1325,169 +1334,69 @@ fun DashboardScreen(
                         DashboardCardType.MONTHLY_BREAKDOWN -> {
                             if (monthlyTrends.isNotEmpty()) {
                                 item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
-                                    Card(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                                            .clip(RoundedCornerShape(16.dp)),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                    ) {
-                                        Column(modifier = Modifier.padding(16.dp)) {
-                                            Text(
-                                                text = "Monthly Breakdown",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                            Spacer(modifier = Modifier.height(12.dp))
-
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 4.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = "Month",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    modifier = Modifier.weight(1.2f)
-                                                )
-                                                Text(
-                                                    text = "Income",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = IncomeGreen,
-                                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                                    modifier = Modifier.weight(1.5f)
-                                                )
-                                                Text(
-                                                    text = "Expense",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = ExpenseRed,
-                                                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                                    modifier = Modifier.weight(1.5f)
-                                                )
-                                            }
-
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(vertical = 6.dp),
-                                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-                                            )
-
-                                            monthlyTrends.forEach { trend ->
-                                                val monthTxs = remember(allTransactions, trend.monthKey) {
-                                                    allTransactions.filter {
-                                                        (it.transactionDate.length >= 7 && it.transactionDate.substring(0, 7) == trend.monthKey) ||
-                                                                it.transactionDate.startsWith(trend.monthKey)
-                                                    }
-                                                }
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(RoundedCornerShape(8.dp))
-                                                        .clickable {
-                                                            activeDialogTitle = "${trend.monthLabel} Breakdown"
-                                                            activeDialogTransactions = monthTxs
-                                                        }
-                                                        .padding(vertical = 6.dp, horizontal = 4.dp),
-                                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                                    verticalAlignment = Alignment.CenterVertically
-                                                ) {
-                                                    Text(
-                                                        text = trend.monthLabel,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.Medium,
-                                                        modifier = Modifier.weight(1.2f)
-                                                    )
-                                                    Box(
-                                                        modifier = Modifier.weight(1.5f),
-                                                        contentAlignment = Alignment.CenterEnd
-                                                    ) {
-                                                        PrivacyAmountText(
-                                                            amount = trend.income,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = IncomeGreen,
-                                                            isRevealed = isRevealed,
-                                                            isPrivacyEnabled = privacyEnabled,
-                                                            onTap = { viewModel.revealAmountsTemporarily() }
-                                                        )
-                                                    }
-                                                    Box(
-                                                        modifier = Modifier.weight(1.5f),
-                                                        contentAlignment = Alignment.CenterEnd
-                                                    ) {
-                                                        PrivacyAmountText(
-                                                            amount = trend.expense,
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            color = ExpenseRed,
-                                                            isRevealed = isRevealed,
-                                                            isPrivacyEnabled = privacyEnabled,
-                                                            onTap = { viewModel.revealAmountsTemporarily() }
-                                                        )
-                                                    }
-                                                }
-                                            }
+                                    val monthItems = remember(monthlyTrends, monthlySegment) {
+                                        monthlyTrends.map {
+                                            RankedBarItem(it.monthKey, it.monthLabel, if (monthlySegment == 0) it.expense else it.income)
                                         }
                                     }
+                                    RankedBarCard(
+                                        items = monthItems,
+                                        title = "Monthly breakdown",
+                                        segments = listOf("Spending", "Income"),
+                                        selectedSegment = monthlySegment,
+                                        onSegmentSelected = { monthlySegment = it },
+                                        itemNoun = "months",
+                                        isRevealed = isRevealed,
+                                        isPrivacyEnabled = privacyEnabled,
+                                        onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                                        onItemClick = { row ->
+                                            activeDialogTitle = "${row.label} Breakdown"
+                                            activeDialogTransactions = allTransactions.filter { it.transactionDate.startsWith(row.key) }
+                                        },
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                         }
 
-                        // 7. Spending by Category Card
+                        // 7. Categories Card (Spending / Income)
                         DashboardCardType.CATEGORY_WISE -> {
                             item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
-                                DonutCategoryChart(
-                                    items = categoryBreakdown,
-                                    title = "Spending by Category",
-                                    icon = Icons.Default.TrendingDown,
-                                    iconTint = MaterialTheme.colorScheme.primary,
-                                    showEmptyState = true,
-                                    emptyMessage = "No expense transactions recorded yet.",
-                                    onCategoryClick = { catName ->
-                                        activeDialogTitle = catName
-                                        activeDialogTransactions = allTransactions.filter {
-                                            it.transactionType == TransactionType.EXPENSE &&
-                                                    it.categoryName.equals(catName, ignoreCase = true)
-                                        }
-                                    },
+                                val source = if (categorySegment == 0) categoryBreakdown else categoryIncomeBreakdown
+                                val catItems = remember(source) {
+                                    source.map { RankedBarItem(it.categoryName, it.categoryName, it.amount) }
+                                }
+                                RankedBarCard(
+                                    items = catItems,
+                                    title = "Categories",
+                                    segments = listOf("Spending", "Income"),
+                                    selectedSegment = categorySegment,
+                                    onSegmentSelected = { categorySegment = it },
+                                    itemNoun = "categories",
+                                    emptyMessage = if (categorySegment == 0) "No expense transactions recorded yet." else "No income transactions recorded yet.",
                                     isRevealed = isRevealed,
                                     isPrivacyEnabled = privacyEnabled,
                                     onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                                    onItemClick = { row ->
+                                        val catName = row.key
+                                        val isIncome = categorySegment == 1
+                                        activeDialogTitle = catName
+                                        activeDialogTransactions = allTransactions.filter {
+                                            val typeMatches = if (isIncome) {
+                                                it.transactionType == TransactionType.INCOME || it.transactionType == TransactionType.REFUND
+                                            } else {
+                                                it.transactionType == TransactionType.EXPENSE
+                                            }
+                                            typeMatches && it.categoryName.equals(catName, ignoreCase = true)
+                                        }
+                                    },
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                                 )
                             }
                         }
 
-                        // 8. Income by Category Card
-                        DashboardCardType.INCOME_CATEGORY -> {
-                            item(key = "dashboard_card_${cardItem.type.id}", contentType = "dashboard_card") {
-                                DonutCategoryChart(
-                                    items = categoryIncomeBreakdown,
-                                    title = "Income by Category",
-                                    icon = Icons.Default.TrendingUp,
-                                    iconTint = MaterialTheme.colorScheme.primary,
-                                    showEmptyState = true,
-                                    emptyMessage = "No income transactions recorded yet.",
-                                    onCategoryClick = { catName ->
-                                        activeDialogTitle = catName
-                                        activeDialogTransactions = allTransactions.filter {
-                                            (it.transactionType == TransactionType.INCOME || it.transactionType == TransactionType.REFUND) &&
-                                                    it.categoryName.equals(catName, ignoreCase = true)
-                                        }
-                                    },
-                                    isRevealed = isRevealed,
-                                    isPrivacyEnabled = privacyEnabled,
-                                    onToggleReveal = { viewModel.revealAmountsTemporarily() },
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
+                        // Merged into CATEGORY_WISE; old saved configs no longer list it.
+                        DashboardCardType.INCOME_CATEGORY -> Unit
                     }
                 }
             }
@@ -1651,9 +1560,9 @@ fun InsightCard(
     modifier: Modifier = Modifier
 ) {
     val (bgColor, iconColor, icon) = when (insight.type) {
-        InsightType.POSITIVE -> Triple(Color(0xFFECFDF5), IncomeGreen, Icons.Default.CheckCircle)
-        InsightType.WARNING -> Triple(Color(0xFFFEF3C7), OutstandingAmber, Icons.Default.Warning)
-        InsightType.INFO -> Triple(Color(0xFFEEF2FF), LendingIndigo, Icons.Default.Info)
+        InsightType.POSITIVE -> Triple(MaterialTheme.colorScheme.surfaceVariant, IncomeGreen, Icons.Default.CheckCircle)
+        InsightType.WARNING -> Triple(MaterialTheme.colorScheme.surfaceVariant, OutstandingAmber, Icons.Default.Warning)
+        InsightType.INFO -> Triple(MaterialTheme.colorScheme.surfaceVariant, LendingIndigo, Icons.Default.Info)
     }
 
     Surface(

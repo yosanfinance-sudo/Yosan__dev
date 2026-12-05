@@ -24,6 +24,9 @@ import com.example.data.local.entity.TransactionEntity
 import com.example.data.local.entity.TransactionType
 import com.example.ui.components.EmptyState
 import com.example.ui.components.MetricCard
+import com.example.ui.components.RankedBarCard
+import com.example.ui.components.RankedBarItem
+import com.example.ui.components.ThinBar
 import com.example.ui.theme.*
 import com.example.utils.CurrencyFormatter
 import com.example.utils.DateUtils
@@ -75,6 +78,13 @@ fun InvestmentsScreen(
         }.sortedByDescending { it.totalInvested }
     }
 
+    val userProfile by viewModel.userProfile.collectAsState()
+    val isRevealed by viewModel.isAmountTemporarilyRevealed.collectAsState()
+    val privacyEnabled = userProfile?.isPrivacyBlurEnabled ?: true
+    val portfolioItems = remember(investmentSummaries) {
+        investmentSummaries.map { RankedBarItem(it.categoryName, it.categoryName, it.totalInvested) }
+    }
+
     var selectedFilter by remember { mutableStateOf("All") }
 
     val filteredSummaries = remember(investmentSummaries, selectedFilter) {
@@ -116,7 +126,7 @@ fun InvestmentsScreen(
                         title = "Total Invested Assets",
                         amount = investTotal,
                         icon = Icons.Default.TrendingUp,
-                        iconColor = Color(0xFF10B981),
+                        iconColor = CobaltBlue,
                         modifier = Modifier.weight(1f)
                     )
                     MetricCard(
@@ -131,7 +141,23 @@ fun InvestmentsScreen(
             }
         }
 
-        // 2. Action Bar & Filter Chips
+        // 2. Portfolio by investment group
+        if (portfolioItems.isNotEmpty()) {
+            item(contentType = "breakdown") {
+                RankedBarCard(
+                    items = portfolioItems,
+                    title = "Portfolio",
+                    subtitle = "Share of invested amount by group",
+                    itemNoun = "groups",
+                    isRevealed = isRevealed,
+                    isPrivacyEnabled = privacyEnabled,
+                    onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // 3. Action Bar & Filter Chips
         item {
             Row(
                 modifier = Modifier
@@ -177,7 +203,7 @@ fun InvestmentsScreen(
             }
         }
 
-        // 3. Investment Sets List
+        // 4. Investment Sets List
         if (filteredSummaries.isEmpty()) {
             item(contentType = "empty_state") {
                 EmptyState(
@@ -339,15 +365,7 @@ fun InvestmentSetCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Progress Indicator
-            LinearProgressIndicator(
-                progress = { summary.shareOfPortfolio },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
-            )
+            ThinBar(fraction = summary.shareOfPortfolio)
 
             Spacer(modifier = Modifier.height(12.dp))
 

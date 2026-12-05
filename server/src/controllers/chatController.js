@@ -13,7 +13,7 @@ class ChatController {
       }
 
       const userId = req.user?.id ?? null;
-      const result = await aiChatService.processChat(userId, message.trim(), history || [], clientContext, apiKey);
+      const result = await aiChatService.processChat(userId, message.trim(), history || [], clientContext, apiKey, Boolean(req.user));
 
       return res.json({
         success: true,
@@ -21,10 +21,10 @@ class ChatController {
         source: result.source
       });
     } catch (err) {
-      console.error('[CHAT_ERROR]', err);
+      console.error('[CHAT_ERROR]', err.message);
       return res.status(500).json({
         error: 'CHAT_FAILED',
-        message: err.message || 'An error occurred while processing your request'
+        message: 'An error occurred while processing your request'
       });
     }
   }

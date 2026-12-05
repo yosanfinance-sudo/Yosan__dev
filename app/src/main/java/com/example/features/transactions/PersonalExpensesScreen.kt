@@ -23,6 +23,8 @@ import com.example.data.local.entity.TransactionEntity
 import com.example.data.local.entity.TransactionType
 import com.example.ui.components.EmptyState
 import com.example.ui.components.MetricCard
+import com.example.ui.components.RankedBarCard
+import com.example.ui.components.RankedBarItem
 import com.example.ui.components.TransactionItemCard
 import com.example.ui.theme.*
 import com.example.utils.CurrencyFormatter
@@ -60,6 +62,14 @@ fun PersonalExpensesScreen(
         val rootCats = personalTxs.map { it.categoryName }.filter { it.isNotBlank() }
         val subCats = personalTxs.mapNotNull { it.subcategoryName }.filter { it.isNotBlank() }
         (rootCats + subCats).distinct()
+    }
+
+    val categoryTotals = remember(personalTxs) {
+        personalTxs.groupBy { it.categoryName }
+            .map { (name, txs) ->
+                RankedBarItem(name, name.ifBlank { "Uncategorized" }, txs.sumOf { if (it.debitAmount > 0.0) it.debitAmount else it.amount })
+            }
+            .sortedByDescending { it.amount }
     }
 
     var selectedCategory by remember { mutableStateOf<String?>(null) }
@@ -127,7 +137,27 @@ fun PersonalExpensesScreen(
             }
         }
 
-        // 2. Search & Category Filters + Add Action
+        // 2. Where it went (by category)
+        if (categoryTotals.isNotEmpty()) {
+            item(contentType = "breakdown") {
+                RankedBarCard(
+                    items = categoryTotals,
+                    title = "Where it went",
+                    subtitle = "Personal spending by category",
+                    isRevealed = isRevealed,
+                    isPrivacyEnabled = privacyEnabled,
+                    onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                    onItemClick = { row ->
+                        if (row.key.isNotBlank()) {
+                            selectedCategory = if (selectedCategory == row.key) null else row.key
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // 3. Search & Category Filters + Add Action
         item {
             Column(
                 modifier = Modifier
@@ -195,7 +225,7 @@ fun PersonalExpensesScreen(
             }
         }
 
-        // 3. Transactions List
+        // 4. Transactions List
         if (filteredList.isEmpty()) {
             item(contentType = "empty_state") {
                 EmptyState(

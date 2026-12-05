@@ -102,6 +102,15 @@ object QuickCashParser {
         )
     }
 
+    /** First built-in category name whose keywords appear in [text] (e.g. "chai" -> "Food & Dining"), or "". */
+    fun suggestCategoryName(text: String): String {
+        val lower = text.lowercase(Locale.US)
+        for ((keywords, possibleNames) in KEYWORD_TO_CATEGORY) {
+            if (keywords.any { kw -> Regex("""\b${Regex.escape(kw)}\b""").containsMatchIn(lower) }) return possibleNames.first()
+        }
+        return ""
+    }
+
     fun matchCategory(suggestedName: String, categories: List<CategoryEntity>): CategoryEntity? {
         if (categories.isEmpty()) return null
         if (suggestedName.isBlank()) return null

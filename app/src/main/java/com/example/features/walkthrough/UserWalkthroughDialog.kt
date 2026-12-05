@@ -1,5 +1,6 @@
 package com.example.features.walkthrough
 
+import com.example.ui.theme.CobaltBlue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -49,7 +50,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "1. Introduction to Yosan",
         subtitle = "Offline-first personal & official record keeping",
         icon = Icons.Default.AccountBalanceWallet,
-        iconTint = Color(0xFF2563EB),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "What Yosan Finance Does",
@@ -86,7 +87,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "2. Dashboard & Summaries",
         subtitle = "High-level overview of financial flows",
         icon = Icons.Default.Dashboard,
-        iconTint = Color(0xFF0284C7),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "Real-Time Calculated Summaries",
@@ -120,7 +121,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "4. Official Expenses & Claims",
         subtitle = "Corporate claims, advances & reimbursements",
         icon = Icons.Default.BusinessCenter,
-        iconTint = Color(0xFF06B6D4),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "The Official Claims Lifecycle",
@@ -140,7 +141,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "5. Spending by Category",
         subtitle = "Categorized analysis and trends",
         icon = Icons.Default.PieChart,
-        iconTint = Color(0xFFF59E0B),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "Category Grouping",
@@ -157,7 +158,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "6. Borrow (Money Borrowed)",
         subtitle = "Tracking funds owed to others",
         icon = Icons.Default.CallReceived,
-        iconTint = Color(0xFFDC2626),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "Borrowing Records",
@@ -208,7 +209,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "9. Investments & Wealth Assets",
         subtitle = "Tracking capital allocations",
         icon = Icons.Default.ShowChart,
-        iconTint = Color(0xFF10B981),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "Capital Contributions",
@@ -225,7 +226,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "10. Rotational / Transfers",
         subtitle = "Inter-account self movements",
         icon = Icons.Default.SyncAlt,
-        iconTint = Color(0xFF64748B),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "Self-Transfer Balancing",
@@ -242,7 +243,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "11. Manual Addition & Validation",
         subtitle = "Recording cash or manual transactions",
         icon = Icons.Default.EditNote,
-        iconTint = Color(0xFF8B5CF6),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "Form Validation",
@@ -259,7 +260,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "12. AI Financial Assistant",
         subtitle = "Observations, queries & summaries",
         icon = Icons.Default.AutoAwesome,
-        iconTint = Color(0xFF7C3AED),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "Assisted Observations",
@@ -276,7 +277,7 @@ val WALKTHROUGH_MODULES = listOf(
         title = "Settings & Privacy Guide",
         subtitle = "Managing preferences, backups & security",
         icon = Icons.Default.Settings,
-        iconTint = Color(0xFF475569),
+        iconTint = CobaltBlue,
         sections = listOf(
             WalkthroughSection(
                 heading = "8 Settings Sections",
@@ -296,11 +297,18 @@ fun UserWalkthroughDialog(
     initialModuleId: Int = 1,
     onCompleted: (dontShowAgain: Boolean) -> Unit = {}
 ) {
-    var currentModuleIndex by remember { mutableIntStateOf((initialModuleId - 1).coerceIn(0, WALKTHROUGH_MODULES.size - 1)) }
+    // The AI module is shown only when the user has saved a Gemini key
+    val walkthroughContext = androidx.compose.ui.platform.LocalContext.current
+    val modules = remember {
+        val prefs = com.example.utils.AppPreferences(walkthroughContext)
+        if (prefs.hasGeminiKeyForUser(prefs.lastUserEmail)) WALKTHROUGH_MODULES
+        else WALKTHROUGH_MODULES.filterNot { it.title.contains("AI Financial Assistant") }
+    }
+    var currentModuleIndex by remember { mutableIntStateOf((initialModuleId - 1).coerceIn(0, modules.size - 1)) }
     var dontShowAgain by remember { mutableStateOf(false) }
 
-    val currentModule = WALKTHROUGH_MODULES[currentModuleIndex]
-    val isLastModule = currentModuleIndex == WALKTHROUGH_MODULES.size - 1
+    val currentModule = modules[currentModuleIndex]
+    val isLastModule = currentModuleIndex == modules.size - 1
 
     Dialog(
         onDismissRequest = onDismissRequest,
@@ -348,7 +356,7 @@ fun UserWalkthroughDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Step ${currentModuleIndex + 1} of ${WALKTHROUGH_MODULES.size}",
+                            text = "Step ${currentModuleIndex + 1} of ${modules.size}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -363,7 +371,7 @@ fun UserWalkthroughDialog(
 
                 // Progress Bar
                 LinearProgressIndicator(
-                    progress = { (currentModuleIndex + 1).toFloat() / WALKTHROUGH_MODULES.size.toFloat() },
+                    progress = { (currentModuleIndex + 1).toFloat() / modules.size.toFloat() },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 10.dp)

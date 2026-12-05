@@ -432,6 +432,39 @@ object FinancialCalculationService {
     }
 
 
+    /**
+     * Category choices for filter sheets: every category from the table (each parent followed by its
+     * subcategories), plus names that transactions still carry but the table no longer has (negative ids).
+     * "Uncategorized" is left out because the sheets show it as a fixed option.
+     */
+    fun categoryFilterOptions(
+        categoryEntities: List<CategoryEntity>,
+        transactions: List<TransactionEntity>
+    ): List<CategoryEntity> {
+        fun isUncategorized(name: String) = name.isBlank() || name.equals("Uncategorized", ignoreCase = true)
+        val table = categoryEntities.filter { !isUncategorized(it.name) }
+        val result = mutableListOf<CategoryEntity>()
+        table.filter { it.parentCategoryId == null }.forEach { root ->
+            result.add(root)
+            result.addAll(table.filter { it.parentCategoryId == root.id })
+        }
+        val includedIds = result.map { it.id }.toSet()
+        result.addAll(table.filter { it.id !in includedIds })
+
+        val known = table.map { it.name.lowercase() }.toMutableSet()
+        var syntheticId = -1L
+        transactions.asSequence()
+            .flatMap { tx -> tx.categoryName.split(",").asSequence() + sequenceOf(tx.subcategoryName.orEmpty()) }
+            .map { it.trim() }
+            .filter { !isUncategorized(it) }
+            .forEach { name ->
+                if (known.add(name.lowercase())) {
+                    result.add(CategoryEntity(id = syntheticId--, name = name))
+                }
+            }
+        return result
+    }
+
     fun calculateCategoryExpenseBreakdown(
         transactions: List<TransactionEntity>,
         categoryEntities: List<CategoryEntity>

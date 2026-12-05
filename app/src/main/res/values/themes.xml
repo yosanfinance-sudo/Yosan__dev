@@ -3,9 +3,9 @@
     <style name="Theme.MyApplication" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">@font/noto_sans</item>
         <item name="android:windowBackground">@drawable/splash_background</item>
-        <item name="android:statusBarColor">#0B1517</item>
-        <item name="android:navigationBarColor">#0B1517</item>
-        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#0B1517</item>
+        <item name="android:statusBarColor">#0B0B0D</item>
+        <item name="android:navigationBarColor">#0B0B0D</item>
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">#0B0B0D</item>
         <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@android:color/transparent</item>
     </style>
 

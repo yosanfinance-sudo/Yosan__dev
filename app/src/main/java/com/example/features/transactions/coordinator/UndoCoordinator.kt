@@ -1,5 +1,6 @@
 package com.example.features.transactions.coordinator
 
+import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.CategorizationRuleEntity
 import com.example.data.local.entity.TransactionEntity
@@ -37,7 +38,8 @@ class UndoCoordinator(
         newTxs: List<TransactionEntity> = emptyList(),
         affectedIds: List<Long> = emptyList(),
         relatedRuleId: Long? = null,
-        ruleSnapshot: CategorizationRuleEntity? = null
+        ruleSnapshot: CategorizationRuleEntity? = null,
+        categorySnapshot: UndoJsonHelper.CategorySnapshot? = null
     ): String {
         val ids = if (affectedIds.isNotEmpty()) affectedIds else (previousTxs.map { it.id } + newTxs.map { it.id }).distinct()
         val action = UndoHistoryEntity(
@@ -48,7 +50,8 @@ class UndoCoordinator(
             previousStateJson = UndoJsonHelper.serializeTransactions(previousTxs),
             newStateJson = UndoJsonHelper.serializeTransactions(newTxs),
             relatedRuleId = relatedRuleId,
-            ruleSnapshotJson = ruleSnapshot?.let { UndoJsonHelper.serializeRule(it) }
+            ruleSnapshotJson = categorySnapshot?.let { UndoJsonHelper.serializeCategorySnapshot(it) }
+                ?: ruleSnapshot?.let { UndoJsonHelper.serializeRule(it) }
         )
         repository.insertUndoAction(action)
         _undoSnackbarEvent.emit(UndoSnackbarData(description, action.actionId))
@@ -129,8 +132,23 @@ class UndoCoordinator(
                         }
                     }
                     "DELETE_RULE" -> {
-                        if (ruleSnapshot != null) {
-                            database.categorizationRuleDao().insertRule(ruleSnapshot)
+                        database.withTransaction {
+                            if (ruleSnapshot != null) {
+                                database.categorizationRuleDao().insertRule(ruleSnapshot)
+                            }
+                            // "Re-check them" path re-categorized past transactions; put back those not edited since
+                            restoreCategoryFields(prevTxs, newTxMap)
+                        }
+                    }
+                    "DELETE_CATEGORY", "MOVE_CATEGORY" -> {
+                        val snapshot = UndoJsonHelper.deserializeCategorySnapshot(action.ruleSnapshotJson)
+                        database.withTransaction {
+                            if (snapshot != null) {
+                                database.categoryDao().insertCategories(snapshot.categories)
+                                database.categorizationRuleDao().insertRules(snapshot.rules)
+                                database.budgetDao().insertBudgets(snapshot.budgets)
+                            }
+                            restoreCategoryFields(prevTxs, newTxMap)
                         }
                     }
                     "EDIT_RULE" -> {
@@ -153,6 +171,29 @@ class UndoCoordinator(
                 withContext(Dispatchers.Main) {
                     showMessage("Failed to undo: ${e.message}")
                 }
+            }
+        }
+    }
+
+    /** Restores category/subcategory fields of [prevTxs], skipping rows the user re-categorized after the action. */
+    private suspend fun restoreCategoryFields(prevTxs: List<TransactionEntity>, newTxMap: Map<Long, TransactionEntity>) {
+        for (prev in prevTxs) {
+            val current = database.transactionDao().getTransactionById(prev.id) ?: continue
+            val expectedNew = newTxMap[prev.id]
+            val wasUnmodifiedSince = expectedNew == null || current.categoryName.equals(expectedNew.categoryName, ignoreCase = true)
+            if (wasUnmodifiedSince) {
+                database.transactionDao().updateTransaction(
+                    current.copy(
+                        categoryId = prev.categoryId,
+                        categoryName = prev.categoryName,
+                        subcategoryId = prev.subcategoryId,
+                        subcategoryName = prev.subcategoryName,
+                        transactionType = prev.transactionType,
+                        isCategorized = prev.isCategorized,
+                        categorizationConfidence = prev.categorizationConfidence,
+                        updatedAt = System.currentTimeMillis()
+                    )
+                )
             }
         }
     }

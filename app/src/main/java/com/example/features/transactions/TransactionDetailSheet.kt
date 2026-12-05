@@ -123,7 +123,7 @@ fun TransactionDetailSheet(
                 TransactionType.INCOME, TransactionType.REFUND -> IncomeGreen
                 TransactionType.BORROWING -> OutstandingAmber
                 TransactionType.LENDING -> LendingIndigo
-                TransactionType.INVESTMENT -> Color(0xFF10B981)
+                TransactionType.INVESTMENT -> CobaltBlue
                 TransactionType.TRANSFER -> if (currentTx.creditAmount > 0) IncomeGreen else TransferSlate
                 else -> ExpenseRed
             }
@@ -205,7 +205,7 @@ fun TransactionDetailSheet(
                             TransactionType.EXPENSE -> ExpenseRed
                             TransactionType.LENDING -> LendingIndigo
                             TransactionType.BORROWING -> OutstandingAmber
-                            TransactionType.INVESTMENT -> Color(0xFF10B981)
+                            TransactionType.INVESTMENT -> CobaltBlue
                             TransactionType.TRANSFER -> TransferSlate
                             else -> MaterialTheme.colorScheme.primary
                         }
@@ -848,7 +848,7 @@ fun TransactionDetailSheet(
                 val idColor = when (currentTx.transactionType) {
                     TransactionType.LENDING -> LendingIndigo
                     TransactionType.BORROWING -> OutstandingAmber
-                    TransactionType.INVESTMENT -> Color(0xFF10B981)
+                    TransactionType.INVESTMENT -> CobaltBlue
                     else -> MaterialTheme.colorScheme.primary
                 }
 

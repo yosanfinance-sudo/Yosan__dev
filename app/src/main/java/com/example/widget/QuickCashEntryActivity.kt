@@ -71,6 +71,15 @@ class QuickCashEntryActivity : ComponentActivity() {
         const val MODE_TEXT = "TEXT"
     }
 
+    // singleTop: a mic tap while the sheet is already open arrives here; restart it in voice mode.
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getStringExtra(EXTRA_MODE) == MODE_VOICE) {
+            setIntent(intent)
+            recreate()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val initialMode = intent?.getStringExtra(EXTRA_MODE) ?: MODE_TEXT
@@ -82,6 +91,7 @@ class QuickCashEntryActivity : ComponentActivity() {
                 QuickCashBottomSheetContent(
                     initialMode = initialMode,
                     onDismiss = { finish() },
+                    onSaveVoiceEntries = { saveVoiceEntries(it) },
                     onSaveTransaction = { tab, amount, date, description, category, accountId, targetAccountId, notes ->
                         saveTransaction(tab, amount, date, description, category, accountId, targetAccountId, notes)
                     }
@@ -192,37 +202,10 @@ class QuickCashEntryActivity : ComponentActivity() {
                     return@launch
                 }
 
-                // 3. Determine TransactionType & compute new balance for Expense / Income
+                // 3. Expense / Income
                 val txType = if (tab == AddTab.INCOME) TransactionType.INCOME else TransactionType.EXPENSE
-                val newBalance = when (txType) {
-                    TransactionType.INCOME -> targetAccount.currentBalance + amount
-                    else -> targetAccount.currentBalance - amount
-                }
-
-                val debit = if (txType == TransactionType.INCOME) 0.0 else amount
-                val credit = if (txType == TransactionType.INCOME) amount else 0.0
-                val catName = category?.name ?: "Uncategorized"
-                val isCatAssigned = category != null
-
-                val transaction = TransactionEntity(
-                    accountId = targetAccount.id,
-                    transactionDate = date,
-                    description = description.ifBlank { if (isCatAssigned) catName else if (txType == TransactionType.INCOME) "Income" else "Cash Expense" },
-                    debitAmount = debit,
-                    creditAmount = credit,
-                    amount = amount,
-                    transactionType = txType,
-                    balanceAfterTransaction = newBalance,
-                    categoryId = category?.id,
-                    categoryName = catName,
-                    source = "WIDGET",
-                    notes = notes.ifBlank { "Logged via Yosan Quick Widget" },
-                    isManual = true,
-                    isCategorized = isCatAssigned,
-                    categorizationConfidence = if (isCatAssigned) 1.0f else 0.0f
-                )
-                db.transactionDao().insertTransaction(transaction)
-                db.accountDao().updateBalance(targetAccount.id, newBalance)
+                insertExpenseOrIncome(db, targetAccount, txType, amount, date, description, category, notes)
+                alertOnNewSpending(db, userEmail)
 
                 withContext(Dispatchers.Main) {
                     triggerSuccessHaptic()
@@ -252,6 +235,92 @@ class QuickCashEntryActivity : ComponentActivity() {
         }
     }
 
+    /** Inserts one expense or income and moves the account balance; returns the new balance. */
+    private suspend fun insertExpenseOrIncome(
+        db: AppDatabase,
+        targetAccount: AccountEntity,
+        txType: TransactionType,
+        amount: Double,
+        date: String,
+        description: String,
+        category: CategoryEntity?,
+        notes: String
+    ): Double {
+        val newBalance = when (txType) {
+            TransactionType.INCOME -> targetAccount.currentBalance + amount
+            else -> targetAccount.currentBalance - amount
+        }
+
+        val debit = if (txType == TransactionType.INCOME) 0.0 else amount
+        val credit = if (txType == TransactionType.INCOME) amount else 0.0
+        val catName = category?.name ?: "Uncategorized"
+        val isCatAssigned = category != null
+
+        val transaction = TransactionEntity(
+            accountId = targetAccount.id,
+            transactionDate = date,
+            description = description.ifBlank { if (isCatAssigned) catName else if (txType == TransactionType.INCOME) "Income" else "Cash Expense" },
+            debitAmount = debit,
+            creditAmount = credit,
+            amount = amount,
+            transactionType = txType,
+            balanceAfterTransaction = newBalance,
+            categoryId = category?.id,
+            categoryName = catName,
+            source = "WIDGET",
+            notes = notes.ifBlank { "Logged via Yosan Quick Widget" },
+            isManual = true,
+            isCategorized = isCatAssigned,
+            categorizationConfidence = if (isCatAssigned) 1.0f else 0.0f
+        )
+        db.transactionDao().insertTransaction(transaction)
+        db.accountDao().updateBalance(targetAccount.id, newBalance)
+        return newBalance
+    }
+
+    /** Saves several voice entries (expense / income) one after another, then closes the sheet. */
+    /** Budget / big-spend alerts for what the widget just saved (the app may not be running). */
+    private suspend fun alertOnNewSpending(db: AppDatabase, userEmail: String) {
+        try {
+            com.example.features.notifications.NotificationCoordinator.checkNewSpending(
+                applicationContext, db, AppDatabase.sanitizeUserKey(userEmail)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun saveVoiceEntries(entries: List<WidgetVoiceSave>) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val db = AppDatabase.getDatabaseForUser(applicationContext, AppPreferences(applicationContext).lastUserEmail)
+                var total = 0.0
+                entries.forEach { e ->
+                    val accounts = db.accountDao().getAllAccountsList()
+                    val account = accounts.firstOrNull { it.id == e.accountId }
+                        ?: accounts.firstOrNull { it.accountType == AccountType.CASH }
+                        ?: accounts.firstOrNull()
+                        ?: return@forEach
+                    insertExpenseOrIncome(db, account, e.type, e.amount, e.date, e.description, e.category, e.notes)
+                    total += e.amount
+                }
+                alertOnNewSpending(db, AppPreferences(applicationContext).lastUserEmail)
+                withContext(Dispatchers.Main) {
+                    triggerSuccessHaptic()
+                    Toast.makeText(
+                        applicationContext,
+                        "${entries.size} ${if (entries.size == 1) "entry" else "entries"} saved (₹${if (total % 1.0 == 0.0) total.toLong().toString() else String.format(Locale.US, "%.2f", total)})",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    finish()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(applicationContext, "Failed to save: ${e.localizedMessage ?: "Unknown error"}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     private fun triggerSuccessHaptic() {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -276,11 +345,23 @@ class QuickCashEntryActivity : ComponentActivity() {
 }
 
 
+/** One voice entry the widget saves directly (expense or income). */
+data class WidgetVoiceSave(
+    val type: TransactionType,
+    val amount: Double,
+    val date: String,
+    val description: String,
+    val category: CategoryEntity?,
+    val accountId: Long,
+    val notes: String
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuickCashBottomSheetContent(
     initialMode: String,
     onDismiss: () -> Unit,
+    onSaveVoiceEntries: (List<WidgetVoiceSave>) -> Unit = {},
     onSaveTransaction: (
         tab: AddTab,
         amount: Double,
@@ -306,6 +387,7 @@ fun QuickCashBottomSheetContent(
 
     var accounts by remember { mutableStateOf<List<AccountEntity>>(emptyList()) }
     var categories by remember { mutableStateOf<List<CategoryEntity>>(emptyList()) }
+    var rules by remember { mutableStateOf<List<com.example.data.local.entity.CategorizationRuleEntity>>(emptyList()) }
     var selectedCategory by remember { mutableStateOf<CategoryEntity?>(null) }
     var selectedAccountId by remember { mutableStateOf(0L) }
     var targetAccountId by remember { mutableStateOf(0L) }
@@ -348,6 +430,7 @@ fun QuickCashBottomSheetContent(
                 // 2. Load categories from DB (never seed defaults - user may have intentionally cleared them)
                 val catList = db.categoryDao().getAllCategoriesList()
                 categories = catList
+                rules = db.categorizationRuleDao().getActiveRulesList()
                 selectedCategory = null
             } catch (e: Exception) {
                 android.util.Log.e("QuickCashEntry", "Failed loading database metadata", e)
@@ -355,44 +438,81 @@ fun QuickCashBottomSheetContent(
         }
     }
 
-    fun applyParsedInput(parsed: ParsedCashEntry) {
-        if (parsed.amount > 0.0) {
-            amountText = if (parsed.amount % 1.0 == 0.0) {
-                parsed.amount.toLong().toString()
-            } else {
-                String.format(Locale.getDefault(), "%.2f", parsed.amount)
-            }
+    // Same parsing as the in-app add sheet (VoiceEntry)
+    fun applyQuickEntry(text: String) {
+        val fill = VoiceEntry.fill(text, categories, rules)
+        fill.amountText?.let { amountText = it }
+        fill.description?.let { description = it }
+        when (fill.item?.kind) {
+            VoiceEntryKind.INCOME -> selectedTab = AddTab.INCOME
+            VoiceEntryKind.EXPENSE -> if (selectedTab == AddTab.INCOME) selectedTab = AddTab.EXPENSE
+            else -> Unit
         }
-        if (parsed.note.isNotBlank()) {
-            description = parsed.note
+        if (selectedTab != AddTab.TRANSFER) fill.category?.let { selectedCategory = it }
+        fill.item?.date?.let { dateText = it }
+    }
+
+    // Voice: confirm what was understood before anything is saved
+    var voiceHeard by remember { mutableStateOf("") }
+    var voiceItems by remember { mutableStateOf<List<VoiceEntryItem>>(emptyList()) }
+
+    fun accountFor(item: VoiceEntryItem): Long {
+        val cash = accounts.firstOrNull { it.accountType == AccountType.CASH }
+        val nonCash = accounts.firstOrNull { it.isDefault && it.accountType != AccountType.CASH }
+            ?: accounts.firstOrNull { it.accountType != AccountType.CASH }
+        return when (item.paymentMethod) {
+            null -> selectedAccountId
+            "Cash" -> cash?.id ?: selectedAccountId
+            else -> nonCash?.id ?: selectedAccountId
         }
     }
 
-    // Voice recognition launcher
-    val speechLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK && result.data != null) {
-            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val spokenText = matches?.firstOrNull()?.trim().orEmpty()
-            if (spokenText.isNotBlank()) {
-                rawInputText = spokenText
-                val parsed = QuickCashParser.parse(spokenText)
-                applyParsedInput(parsed)
-            }
+    val launchVoiceRecognition = rememberVoiceEntryLauncher(
+        onEntries = { heard, items ->
+            rawInputText = heard
+            voiceHeard = heard
+            voiceItems = items
+        },
+        onNotUnderstood = { heard ->
+            rawInputText = heard
+            applyQuickEntry(heard)
+            Toast.makeText(context, "Couldn't catch an amount. Check it and type it in.", Toast.LENGTH_LONG).show()
         }
-    }
+    )
 
-    fun launchVoiceRecognition() {
-        val speechIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say expense, e.g. 50 rupees for tea")
-        }
-        try {
-            speechLauncher.launch(speechIntent)
-        } catch (_: Exception) {
-            Toast.makeText(context, "Voice recognition unavailable", Toast.LENGTH_SHORT).show()
-        }
+    if (voiceItems.isNotEmpty()) {
+        VoiceEntryConfirmDialog(
+            heard = voiceHeard,
+            items = voiceItems,
+            categoryFor = { VoiceEntry.resolveCategory(it, categories, rules) },
+            canSave = { it.kind == VoiceEntryKind.EXPENSE || it.kind == VoiceEntryKind.INCOME },
+            onSaveAll = {
+                val entries = voiceItems.map { item ->
+                    WidgetVoiceSave(
+                        type = if (item.kind == VoiceEntryKind.INCOME) TransactionType.INCOME else TransactionType.EXPENSE,
+                        amount = item.amount,
+                        date = item.date,
+                        description = item.description,
+                        category = VoiceEntry.resolveCategory(item, categories, rules),
+                        accountId = accountFor(item),
+                        notes = listOfNotNull("Logged by voice", item.paymentMethod?.let { "Paid by $it" }).joinToString(" • ")
+                    )
+                }
+                voiceItems = emptyList()
+                onSaveVoiceEntries(entries)
+            },
+            onEdit = { item ->
+                voiceItems = emptyList()
+                applyQuickEntry(voiceHeard)
+                amountText = VoiceEntry.formatAmount(item.amount)
+                accountFor(item).takeIf { it > 0L }?.let { selectedAccountId = it }
+            },
+            onRetry = {
+                voiceItems = emptyList()
+                launchVoiceRecognition()
+            },
+            onDismiss = { voiceItems = emptyList() }
+        )
     }
 
     // Auto-trigger voice on launch if launched via mic
@@ -539,59 +659,17 @@ fun QuickCashBottomSheetContent(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Quick Voice / Natural Language Typing Field
-                OutlinedTextField(
+                // Quick Voice / Natural Language Typing Field (shared with the in-app add sheet)
+                QuickEntryField(
                     value = rawInputText,
                     onValueChange = { newText ->
                         rawInputText = newText
-                        val parsed = QuickCashParser.parse(newText)
-                        applyParsedInput(parsed)
+                        applyQuickEntry(newText)
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    placeholder = {
-                        Text(
-                            text = "Say or type: e.g. 50 tea or 200 on petrol",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            fontSize = 13.sp
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    },
-                    trailingIcon = {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                launchVoiceRecognition()
-                            }
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = "Speak",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    },
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f)
-                    ),
-                    singleLine = true
+                    onMicClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        launchVoiceRecognition()
+                    }
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))

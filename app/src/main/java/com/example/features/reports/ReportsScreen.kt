@@ -1,5 +1,6 @@
 package com.example.features.reports
 
+import com.example.ui.components.FilterSheet
 import com.example.utils.adaptiveScrollRate
 
 import com.example.features.walkthrough.SpotlightTourManager
@@ -960,63 +961,31 @@ fun ReportsScreen(
             c
         }
 
-        ModalBottomSheet(
-            onDismissRequest = { showFlipkartFilterSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            dragHandle = { BottomSheetDefaults.DragHandle() },
-            containerColor = MaterialTheme.colorScheme.surface,
-            modifier = Modifier.fillMaxHeight(0.70f)
+        FilterSheet(
+            title = "Filters",
+            subtitle = "${filteredTransactions.size} transactions",
+            activeCount = draftActiveCount,
+            onClear = {
+                HapticHelper.vibrateTick(context)
+                draftReportType = ReportType.OVERALL_SUMMARY
+                draftDateRange = DateRangeFilter.ALL_TIME
+                draftCustomStart = ""
+                draftCustomEnd = ""
+                draftAccountId = null
+                draftCategoryName = null
+            },
+            onApply = {
+                HapticHelper.vibrateSuccess(context)
+                selectedReportType = draftReportType
+                selectedDateRange = draftDateRange
+                customStartDate = draftCustomStart
+                customEndDate = draftCustomEnd
+                selectedAccountId = draftAccountId
+                selectedCategoryName = draftCategoryName
+                showFlipkartFilterSheet = false
+            },
+            onDismiss = { showFlipkartFilterSheet = false }
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Header (Crisp Title + Count + Clear + Close)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Filters",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = "${filteredTransactions.size} transactions matching",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (draftActiveCount > 0) {
-                            TextButton(
-                                onClick = {
-                                    HapticHelper.vibrateTick(context)
-                                    draftReportType = ReportType.OVERALL_SUMMARY
-                                    draftDateRange = DateRangeFilter.ALL_TIME
-                                    draftCustomStart = ""
-                                    draftCustomEnd = ""
-                                    draftAccountId = null
-                                    draftCategoryName = null
-                                }
-                            ) {
-                                Text(
-                                    text = "Clear Filters",
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                        IconButton(onClick = { showFlipkartFilterSheet = false }) {
-                            Icon(Icons.Default.Close, contentDescription = "Close")
-                        }
-                    }
-                }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
                 // 2-Column Body
                 Row(
                     modifier = Modifier
@@ -1360,17 +1329,8 @@ fun ReportsScreen(
                                     }
                                 }
 
-                                val sortedCategories = remember(categories) {
-                                    val roots = categories.filter { it.parentCategoryId == null }
-                                    val result = mutableListOf<CategoryEntity>()
-                                    roots.forEach { root ->
-                                        result.add(root)
-                                        val subs = categories.filter { it.parentCategoryId == root.id }
-                                        result.addAll(subs)
-                                    }
-                                    val includedIds = result.map { it.id }.toSet()
-                                    result.addAll(categories.filter { !includedIds.contains(it.id) })
-                                    result
+                                val sortedCategories = remember(categories, allTransactions) {
+                                    com.example.features.reports.FinancialCalculationService.categoryFilterOptions(categories, allTransactions)
                                 }
 
                                 sortedCategories.forEach { cat ->
@@ -1418,54 +1378,6 @@ fun ReportsScreen(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-
-                // Bottom Sticky Action Bar
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            HapticHelper.vibrateTick(context)
-                            draftReportType = ReportType.OVERALL_SUMMARY
-                            draftDateRange = DateRangeFilter.ALL_TIME
-                            draftCustomStart = ""
-                            draftCustomEnd = ""
-                            draftAccountId = null
-                            draftCategoryName = null
-                        },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text("Clear All")
-                    }
-
-                    Button(
-                        onClick = {
-                            HapticHelper.vibrateSuccess(context)
-                            selectedReportType = draftReportType
-                            selectedDateRange = draftDateRange
-                            customStartDate = draftCustomStart
-                            customEndDate = draftCustomEnd
-                            selectedAccountId = draftAccountId
-                            selectedCategoryName = draftCategoryName
-                            showFlipkartFilterSheet = false
-                        },
-                        modifier = Modifier.weight(1.4f),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = if (draftActiveCount > 0) "Apply ($draftActiveCount)" else "Apply Filters",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-            }
         }
     }
 

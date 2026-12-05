@@ -118,6 +118,17 @@ class SyncManager(
         }
     }
 
+    /** A finished backup makes any "Time to back up" notification stale. */
+    private fun clearBackupReminder() {
+        try {
+            val userKey = AppDatabase.sanitizeUserKey(tokenManager.getUserEmail())
+            androidx.core.app.NotificationManagerCompat.from(context).cancel(
+                com.example.features.notifications.YosanNotifier.idFor(com.example.features.notifications.NotificationType.BACKUP, userKey)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
     fun isOnline(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val network = cm.activeNetwork ?: return false
@@ -164,6 +175,7 @@ class SyncManager(
                         database.syncDao().setMetadata(SyncMetadataEntity("last_backup_timestamp", nowMs.toString()))
                         database.syncDao().setMetadata(SyncMetadataEntity("current_backup_file_id", driveResult.data.fileId))
                         database.syncDao().setMetadata(SyncMetadataEntity("sync_status", "SYNCED"))
+                        clearBackupReminder()
 
                         _syncStatus.value = SyncStatusInfo(
                             state = SyncState.SYNCED,
@@ -203,6 +215,7 @@ class SyncManager(
                     database.syncDao().setMetadata(SyncMetadataEntity("current_backup_file_id", fileId))
                 }
                 database.syncDao().setMetadata(SyncMetadataEntity("sync_status", "SYNCED"))
+                clearBackupReminder()
 
                 _syncStatus.value = SyncStatusInfo(
                     state = SyncState.SYNCED,
@@ -262,7 +275,7 @@ class SyncManager(
                 val session = if (!targetEmail.isNullOrBlank()) tokenManager.getUserSession(targetEmail) else null
                 val encryptionKey = session?.googleSub?.takeIf { it.isNotBlank() } ?: targetEmail?.takeIf { it.isNotBlank() } ?: "yosan_secure_drive_backup"
                 val restoreResult = try {
-                    BackupService.restoreBackupJson(latestJson, database, passphrase = encryptionKey, clearExisting = false)
+                    BackupService.restoreBackupJson(latestJson, database, passphrase = encryptionKey, clearExisting = false, context = context)
                 } finally {
                     isRestoring = false
                 }

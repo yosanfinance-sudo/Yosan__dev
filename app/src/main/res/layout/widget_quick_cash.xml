@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/widget_container"
+    android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:minHeight="58dp"
@@ -41,7 +41,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/widget_quick_cash_title"
-            android:textColor="#F8FAFC"
+            android:textColor="@color/widget_title"
             android:textSize="13.5sp"
             android:textStyle="bold"
             android:maxLines="1"
@@ -52,13 +52,13 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/widget_quick_cash_hint"
-            android:textColor="#94A3B8"
+            android:textColor="@color/widget_hint"
             android:textSize="11sp"
             android:maxLines="1"
             android:ellipsize="end" />
     </LinearLayout>
 
-    <!-- Mic button (hidden; kept for voice entry trigger via widget provider) -->
+    <!-- Mic button: opens the entry sheet in voice mode -->
     <ImageButton
         android:id="@+id/btn_mic"
         android:layout_width="40dp"
@@ -69,7 +69,7 @@
         android:padding="8dp"
         android:scaleType="fitCenter"
         android:contentDescription="@string/widget_quick_cash_voice_desc"
-        android:visibility="gone" />
+        android:visibility="visible" />
 
 </LinearLayout>
 

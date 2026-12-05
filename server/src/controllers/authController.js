@@ -23,7 +23,7 @@ class AuthController {
       const status = isExpected ? 400 : 500;
       return res.status(status).json({
         error: isExpected ? err.message.split(':')[0] : 'SEND_OTP_FAILED',
-        message: err.message
+        message: isExpected ? err.message : 'Something went wrong. Please try again.'
       });
     }
   }
@@ -88,7 +88,7 @@ class AuthController {
       const status = isExpected ? 400 : 500;
       return res.status(status).json({
         error: isExpected ? err.message.split(':')[0] : 'VERIFY_OTP_FAILED',
-        message: err.message
+        message: isExpected ? err.message : 'Something went wrong. Please try again.'
       });
     }
   }
@@ -123,7 +123,7 @@ class AuthController {
       const status = isExpected ? 400 : 500;
       return res.status(status).json({
         error: isExpected ? err.message.split(':')[0] : 'REQUEST_EMAIL_CHANGE_FAILED',
-        message: err.message
+        message: isExpected ? err.message : 'Something went wrong. Please try again.'
       });
     }
   }
@@ -179,7 +179,7 @@ class AuthController {
       const status = isExpected ? 400 : 500;
       return res.status(status).json({
         error: isExpected ? err.message.split(':')[0] : 'VERIFY_EMAIL_CHANGE_FAILED',
-        message: err.message
+        message: isExpected ? err.message : 'Something went wrong. Please try again.'
       });
     }
   }
@@ -200,7 +200,7 @@ class AuthController {
       if (err.message === 'EMAIL_LINKED_TO_ANOTHER_ACCOUNT') {
         return res.status(409).json({ error: err.message, message: 'This email is already associated with another account' });
       }
-      return res.status(500).json({ error: 'AUTH_FAILED', message: err.message || 'Internal server error during authentication' });
+      return res.status(500).json({ error: 'AUTH_FAILED', message: 'Internal server error during authentication' });
     }
   }
 
@@ -216,7 +216,7 @@ class AuthController {
         return res.status(401).json({ error: 'INVALID_REFRESH_TOKEN', message: 'Refresh token is expired or revoked' });
       }
 
-      const decoded = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET);
+      const decoded = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
       const user = userRepository.getActiveUserById(decoded.userId);
       if (!user) {
         return res.status(401).json({ error: 'USER_NOT_FOUND', message: 'Associated user account not found or inactive' });
@@ -272,7 +272,7 @@ class AuthController {
         }
       });
     } catch (err) {
-      return res.status(500).json({ error: 'GET_ME_FAILED', message: err.message });
+      return res.status(500).json({ error: 'GET_ME_FAILED', message: 'Something went wrong. Please try again.' });
     }
   }
 
@@ -284,7 +284,7 @@ class AuthController {
       userRepository.deleteUser(userId);
       return res.status(200).json({ success: true, message: 'Account deleted successfully' });
     } catch (err) {
-      return res.status(500).json({ error: 'DELETE_ACCOUNT_FAILED', message: err.message });
+      return res.status(500).json({ error: 'DELETE_ACCOUNT_FAILED', message: 'Something went wrong. Please try again.' });
     }
   }
 }

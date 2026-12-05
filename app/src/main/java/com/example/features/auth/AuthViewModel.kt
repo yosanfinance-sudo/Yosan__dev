@@ -17,6 +17,7 @@ import com.example.features.drive.DriveAuthTokenResult
 import com.example.features.sync.StorageMode
 import com.example.features.sync.SyncManager
 import com.example.features.sync.SyncStatusInfo
+import com.example.utils.BackupPinStore
 import com.example.utils.BackupService
 import com.example.utils.SecureTokenManager
 import kotlinx.coroutines.Dispatchers
@@ -447,6 +448,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
+                // Ask once for the PIN that locks Drive backups (can be skipped; asked again on Back up now)
+                val pinApp: android.app.Application = getApplication()
+                BackupPinStore.pinForNewBackup(pinApp, BackupPinStore.activeUserKey(pinApp), interactive = true)
+
                 // Activate Google Drive storage mode in SyncManager
                 syncManager.setStorageMode(com.example.features.sync.StorageMode.GOOGLE_DRIVE)
 
@@ -518,6 +523,11 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
     fun backupNow(onResult: ((Boolean, String?) -> Unit)? = null) {
         viewModelScope.launch {
+            val app: android.app.Application = getApplication()
+            if (BackupPinStore.pinForNewBackup(app, BackupPinStore.activeUserKey(app), interactive = true) == null) {
+                onResult?.invoke(false, "Set a backup PIN to back up. It locks your backups.")
+                return@launch
+            }
             _isLoading.value = true
             syncManager.triggerSync { success, message ->
                 _isLoading.value = false
@@ -599,6 +609,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             return@launch
                         }
                         is DriveOperationResult.Error -> {
+                            if (driveRes.code == "BACKUP_PIN") {
+                                onResult(false, driveRes.message)
+                                return@launch
+                            }
                             Log.w(TAG, "Direct Drive restore error: ${driveRes.message}")
                         }
                     }
@@ -611,7 +625,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     if (response.isSuccessful && response.body() != null && response.body()!!.backupJson.isNotBlank()) {
                         val jsonStr = response.body()!!.backupJson
                         val restoreResult = withContext(Dispatchers.IO) {
-                            BackupService.restoreBackupJson(jsonStr, database, clearExisting = true)
+                            BackupService.restoreBackupJson(jsonStr, database, clearExisting = true, context = getApplication(), interactive = true)
                         }
                         if (restoreResult.success) {
                             database.syncDao().setMetadata(
@@ -655,6 +669,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                             return@launch
                         }
                         is DriveOperationResult.Error -> {
+                            if (driveRes.code == "BACKUP_PIN") {
+                                onResult?.invoke(false, driveRes.message)
+                                return@launch
+                            }
                             directError = driveRes.message
                             Log.w(TAG, "Direct restore note: ${driveRes.message}")
                         }
@@ -667,7 +685,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 if (response.isSuccessful && response.body()?.hasBackup == true && !response.body()?.backupJson.isNullOrBlank()) {
                     val jsonStr = response.body()!!.backupJson!!
                     val restoreResult = withContext(Dispatchers.IO) {
-                        BackupService.restoreBackupJson(jsonStr, database, clearExisting = true)
+                        BackupService.restoreBackupJson(jsonStr, database, clearExisting = true, context = getApplication(), interactive = true)
                     }
                     if (restoreResult.success) {
                         onResult?.invoke(true, "Latest Google Drive backup restored successfully! ${restoreResult.message}")
@@ -1186,7 +1204,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 // 2. Switch session tokens and active user identity in SecureTokenManager
                 val switched = tokenManager.switchUserSession(cleanEmail)
                 if (!switched) {
-                    Log.w(TAG, "No stored session found for $cleanEmail. Initializing session.")
+                    Log.w(TAG, "No stored session found for this account. Initializing session.")
                     val sessionToken = SecureTokenManager.generateSessionToken(cleanEmail)
                     // Opens this device's local data only; the server never accepts it as a sign-in
                     tokenManager.saveTokens(SecureTokenManager.LOCAL_ONLY_TOKEN, SecureTokenManager.LOCAL_ONLY_TOKEN, email = cleanEmail)

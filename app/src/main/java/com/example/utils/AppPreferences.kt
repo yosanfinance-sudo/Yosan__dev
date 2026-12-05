@@ -814,7 +814,11 @@ class AppPreferences(private val context: Context) {
         }
         writeSecret("${KEY_GEMINI_API_KEY}_$userKey", cleanKey)
         writeSecret(KEY_GEMINI_API_KEY, cleanKey)
+        geminiKeyVersion.value = geminiKeyVersion.value + 1
     }
+
+    /** AI features (chat, AI statement parsing) are shown and called only when this is true. */
+    fun hasGeminiKeyForUser(userEmail: String?): Boolean = getGeminiApiKeyForUser(userEmail).isNotBlank()
 
     var officialExpenseKeyword: String
         get() = prefs.getString(KEY_OFFICIAL_EXPENSE_KEYWORD, "Company")?.ifBlank { "Company" } ?: "Company"
@@ -883,6 +887,9 @@ class AppPreferences(private val context: Context) {
 
 
     companion object {
+        /** Bumped whenever a Gemini key is saved or removed, so screens can re-check AI visibility. */
+        val geminiKeyVersion = kotlinx.coroutines.flow.MutableStateFlow(0)
+
         private const val KEY_GEMINI_API_KEY = "gemini_api_key"
         private const val KEY_OFFICIAL_EXPENSE_KEYWORD = "official_expense_keyword"
         private const val KEY_OFFICIAL_EXPENSE_CATEGORIES = "official_expense_categories"

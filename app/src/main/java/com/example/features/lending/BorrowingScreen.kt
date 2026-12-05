@@ -27,6 +27,9 @@ import com.example.data.local.entity.TransactionType
 import com.example.features.transactions.FinanceViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.MetricCard
+import com.example.ui.components.RankedBarCard
+import com.example.ui.components.RankedBarItem
+import com.example.ui.components.ThinBar
 import com.example.ui.theme.*
 import com.example.utils.CurrencyFormatter
 import com.example.utils.DateUtils
@@ -149,6 +152,20 @@ fun BorrowingScreen(
         borrowSummaries.sumOf { it.remainingDebt }
     }
 
+    val userProfile by viewModel.userProfile.collectAsState()
+    val isRevealed by viewModel.isAmountTemporarilyRevealed.collectAsState()
+    val privacyEnabled = userProfile?.isPrivacyBlurEnabled ?: true
+
+    // Pending debt per lender, largest first
+    val owedToPerson = remember(borrowSummaries) {
+        borrowSummaries.filter { !it.isSettled && it.remainingDebt > 0.005 }
+            .groupBy { it.lenderName.trim().lowercase() }
+            .map { (key, group) ->
+                RankedBarItem(key, group.first().lenderName.trim(), group.sumOf { it.remainingDebt })
+            }
+            .sortedByDescending { it.amount }
+    }
+
     var selectedFilter by remember { mutableStateOf("All") }
 
     val filteredSummaries = remember(borrowSummaries, selectedFilter) {
@@ -214,7 +231,23 @@ fun BorrowingScreen(
             }
         }
 
-        // 2. Action Bar & Filter Chips
+        // 2. Who you owe
+        if (owedToPerson.isNotEmpty()) {
+            item {
+                RankedBarCard(
+                    items = owedToPerson,
+                    title = "Who you owe",
+                    subtitle = "Pending amount by person",
+                    itemNoun = "people",
+                    isRevealed = isRevealed,
+                    isPrivacyEnabled = privacyEnabled,
+                    onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // 3. Action Bar & Filter Chips
         item {
             Row(
                 modifier = Modifier
@@ -263,7 +296,7 @@ fun BorrowingScreen(
             }
         }
 
-        // 3. Borrow Set List
+        // 4. Borrow Set List
         if (filteredSummaries.isEmpty()) {
             item {
                 EmptyState(
@@ -526,14 +559,9 @@ fun BorrowSetCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Progress Indicator
-            LinearProgressIndicator(
-                progress = { summary.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = if (summary.isSettled) IncomeGreen else OutstandingAmber,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            ThinBar(
+                fraction = summary.progress,
+                color = if (summary.isSettled) IncomeGreen else OutstandingAmber
             )
 
             Spacer(modifier = Modifier.height(12.dp))

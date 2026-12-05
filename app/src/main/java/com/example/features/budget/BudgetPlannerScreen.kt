@@ -42,6 +42,7 @@ import com.example.features.reports.CategoryBudgetProgress
 import com.example.features.transactions.FinanceViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.MetricCard
+import com.example.ui.components.ThinBar
 import com.example.ui.theme.*
 import com.example.utils.CurrencyFormatter
 import com.example.utils.HapticHelper
@@ -816,14 +817,9 @@ fun CategoryBudgetCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Sleek Progress Bar
-            LinearProgressIndicator(
-                progress = { (progress.percentageUsed / 100f).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = statusColor,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            ThinBar(
+                fraction = (progress.percentageUsed / 100f).coerceIn(0f, 1f),
+                color = statusColor
             )
 
             Spacer(modifier = Modifier.height(8.dp))

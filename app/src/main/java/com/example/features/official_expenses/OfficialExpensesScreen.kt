@@ -118,6 +118,15 @@ fun OfficialExpensesScreen(
         companyExpenses.map { it.category }.filter { it.isNotBlank() }.distinct()
     }
 
+    val userProfileState by viewModel.userProfile.collectAsState()
+    val isRevealed by viewModel.isAmountTemporarilyRevealed.collectAsState()
+    val privacyEnabled = userProfileState?.isPrivacyBlurEnabled ?: true
+    val spentByCategory = remember(companyExpenses) {
+        companyExpenses.groupBy { it.category }
+            .map { (cat, exps) -> RankedBarItem(cat, cat.ifBlank { "Uncategorized" }, exps.sumOf { it.amount }) }
+            .sortedByDescending { it.amount }
+    }
+
     val filteredExpenses = remember(activeList, selectedCategoryFilter, searchQuery) {
         activeList.filter { exp ->
             val matchesCat = selectedCategoryFilter == null || exp.category.equals(selectedCategoryFilter, ignoreCase = true)
@@ -271,6 +280,26 @@ fun OfficialExpensesScreen(
                             }
                         }
                     }
+                )
+            }
+        }
+
+        // Spent by category (claims tab)
+        if (currentMainTab == OfficialExpenseMainTab.CLAIMS && spentByCategory.isNotEmpty()) {
+            item {
+                RankedBarCard(
+                    items = spentByCategory,
+                    title = "Spent by category",
+                    subtitle = "All official claims",
+                    isRevealed = isRevealed,
+                    isPrivacyEnabled = privacyEnabled,
+                    onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                    onItemClick = { row ->
+                        if (row.key.isNotBlank()) {
+                            selectedCategoryFilter = if (selectedCategoryFilter.equals(row.key, ignoreCase = true)) null else row.key
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
                 )
             }
         }
@@ -1241,14 +1270,9 @@ fun AdvanceSetCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Progress Indicator
-            LinearProgressIndicator(
-                progress = { summary.progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = if (summary.totalSpent > summary.totalReceived) ExpenseRed else MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            ThinBar(
+                fraction = summary.progress,
+                color = if (summary.totalSpent > summary.totalReceived) ExpenseRed else MaterialTheme.colorScheme.primary
             )
 
             Spacer(modifier = Modifier.height(12.dp))

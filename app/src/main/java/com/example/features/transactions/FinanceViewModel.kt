@@ -1198,12 +1198,13 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         subcategoryName: String? = null
     ) = categoryRuleCoordinator.addRule(keyword, category, priority, matchType, subcategoryId, subcategoryName)
     fun toggleRule(id: Long, isActive: Boolean) = categoryRuleCoordinator.toggleRule(id, isActive)
-    fun deleteRule(id: Long) = categoryRuleCoordinator.deleteRule(id)
+    fun deleteRule(id: Long, keepPastTransactions: Boolean = false) = categoryRuleCoordinator.deleteRule(id, keepPastTransactions)
     fun updateRule(rule: CategorizationRuleEntity) = categoryRuleCoordinator.updateRule(rule)
-    fun addCategory(name: String, type: CategoryType, colorHex: String, parentCategoryId: Long? = null) = categoryRuleCoordinator.addCategory(name, type, colorHex, parentCategoryId)
+    fun addCategory(name: String, type: CategoryType, colorHex: String, parentCategoryId: Long? = null, keywords: List<String> = emptyList()) = categoryRuleCoordinator.addCategory(name, type, colorHex, parentCategoryId, keywords)
     fun deleteCategory(id: Long) = categoryRuleCoordinator.deleteCategory(id)
     fun reassignAndDeleteCategory(id: Long, fallbackCategoryId: Long, fallbackCategoryName: String) = categoryRuleCoordinator.reassignAndDeleteCategory(id, fallbackCategoryId, fallbackCategoryName)
     fun updateCategory(category: CategoryEntity) = categoryRuleCoordinator.updateCategory(category)
+    fun moveSubcategoryAndDelete(id: Long, targetSubId: Long?) = categoryRuleCoordinator.moveSubcategoryAndDelete(id, targetSubId)
 
     // Delegated Undo Methods
     suspend fun recordUndoAction(

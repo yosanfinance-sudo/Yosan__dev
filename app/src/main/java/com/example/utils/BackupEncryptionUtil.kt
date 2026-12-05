@@ -107,6 +107,92 @@ object BackupEncryptionUtil {
         }
     }
 
+    /** Backups locked with the user's backup PIN say so in their header; older ones are keyed by email. */
+    const val KEY_TYPE_PIN = "pin"
+    const val PIN_FORMAT_VERSION = 3
+    const val MIN_PIN_LENGTH = 6
+    // PBKDF2-HMAC-SHA256 at the OWASP 2023 recommendation; slows guessing of short PINs
+    const val PIN_PBKDF2_ITERATIONS = 600_000
+
+    class WrongBackupPinException : Exception("Wrong backup PIN")
+
+    data class BackupHeader(
+        val encrypted: Boolean,
+        val version: Int,
+        val format: Int,
+        val keyType: String,
+        val iterations: Int
+    ) {
+        val isPinProtected: Boolean get() = encrypted && keyType == KEY_TYPE_PIN
+    }
+
+    fun readHeader(json: String): BackupHeader? {
+        val clean = json.trim().removePrefix("\uFEFF")
+        if (!clean.startsWith("{")) return null
+        return try {
+            val root = JSONObject(clean)
+            val version = root.optInt("version", 1)
+            BackupHeader(
+                encrypted = root.optBoolean("encrypted", false),
+                version = version,
+                format = root.optInt("format", version),
+                keyType = root.optString("keyType", "legacy"),
+                iterations = root.optInt("iterations", if (version >= 2) PBKDF2_ITERATIONS else LEGACY_PBKDF2_ITERATIONS)
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun isPinProtected(json: String): Boolean = readHeader(json)?.isPinProtected == true
+
+    fun isValidPin(pin: String): Boolean = pin.trim().length >= MIN_PIN_LENGTH
+
+    /** AES-256-GCM with a key from the backup PIN, a fresh random salt and IV per backup. */
+    fun encryptWithPin(plainText: String, pin: String): String {
+        require(isValidPin(pin)) { "Backup PIN must have at least $MIN_PIN_LENGTH characters" }
+        val salt = ByteArray(SALT_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
+        val iv = ByteArray(IV_LENGTH_BYTES).also { secureRandom.nextBytes(it) }
+        val key = deriveKey(pin.trim(), salt, PIN_PBKDF2_ITERATIONS)
+
+        val cipher = Cipher.getInstance(ALGORITHM)
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        val cipherBytes = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+
+        return JSONObject().apply {
+            put("application", "Yosan Finance")
+            put("encrypted", true)
+            put("version", 2)
+            put("format", PIN_FORMAT_VERSION)
+            put("keyType", KEY_TYPE_PIN)
+            put("algorithm", "AES-256-GCM")
+            put("kdf", "PBKDF2WithHmacSHA256")
+            put("iterations", PIN_PBKDF2_ITERATIONS)
+            put("salt", Base64.encodeToString(salt, Base64.NO_WRAP))
+            put("iv", Base64.encodeToString(iv, Base64.NO_WRAP))
+            put("ciphertext", Base64.encodeToString(cipherBytes, Base64.NO_WRAP))
+        }.toString()
+    }
+
+    /** Throws [WrongBackupPinException] when the PIN does not open the backup. */
+    fun decryptWithPin(inputJson: String, pin: String): String {
+        val header = readHeader(inputJson)
+        require(header?.isPinProtected == true) { "Not a PIN-protected backup" }
+        val root = JSONObject(inputJson.trim().removePrefix("\uFEFF"))
+        val salt = Base64.decode(root.getString("salt"), Base64.NO_WRAP)
+        val iv = Base64.decode(root.getString("iv"), Base64.NO_WRAP)
+        val cipherBytes = Base64.decode(root.getString("ciphertext"), Base64.NO_WRAP)
+        val key = deriveKey(pin.trim(), salt, header!!.iterations)
+        val cipher = Cipher.getInstance(ALGORITHM)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv))
+        val plainBytes = try {
+            cipher.doFinal(cipherBytes)
+        } catch (_: javax.crypto.BadPaddingException) {
+            throw WrongBackupPinException()
+        }
+        return String(plainBytes, Charsets.UTF_8)
+    }
+
     fun isEncrypted(jsonString: String): Boolean {
         val clean = jsonString.trim().removePrefix("\uFEFF")
         if (!clean.startsWith("{")) return false

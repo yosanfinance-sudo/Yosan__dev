@@ -13,6 +13,12 @@ const statementRoutes = require('./routes/statementRoutes');
 
 const app = express();
 
+// Render (and most hosts) sit behind one proxy: use the client IP for rate limits
+if (config.NODE_ENV === 'production' || process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
+app.disable('x-powered-by');
+
 // Security Headers (Section 8: Helmet.js)
 app.use(helmet({
   contentSecurityPolicy: {
@@ -93,9 +99,11 @@ app.use('/api', financeRoutes);
 // Error Handling (Section 34 - No stack traces exposed to client)
 app.use((err, req, res, next) => {
   console.error('[SERVER_ERROR]', err);
-  res.status(err.status || 500).json({
-    error: err.code || 'INTERNAL_SERVER_ERROR',
-    message: err.message || 'An unexpected error occurred'
+  const status = err.status || err.statusCode || 500;
+  // Client errors (bad JSON, too large, CORS) keep their message; server errors never leak internals
+  res.status(status).json({
+    error: status >= 500 ? 'INTERNAL_SERVER_ERROR' : (err.code || err.type || 'BAD_REQUEST'),
+    message: status >= 500 ? 'An unexpected error occurred' : (err.expose === false ? 'Bad request' : (err.message || 'Bad request'))
   });
 });
 

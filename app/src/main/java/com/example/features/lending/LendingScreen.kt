@@ -26,6 +26,9 @@ import com.example.data.local.entity.TransactionEntity
 import com.example.features.transactions.FinanceViewModel
 import com.example.ui.components.EmptyState
 import com.example.ui.components.MetricCard
+import com.example.ui.components.RankedBarCard
+import com.example.ui.components.RankedBarItem
+import com.example.ui.components.ThinBar
 import com.example.ui.theme.*
 import com.example.utils.CurrencyFormatter
 import com.example.utils.DateUtils
@@ -44,6 +47,20 @@ fun LendingScreen(
 
     var statusFilter by remember { mutableStateOf<LoanStatus?>(null) }
     var repayingLoan by remember { mutableStateOf<LoanEntity?>(null) }
+
+    val userProfile by viewModel.userProfile.collectAsState()
+    val isRevealed by viewModel.isAmountTemporarilyRevealed.collectAsState()
+    val privacyEnabled = userProfile?.isPrivacyBlurEnabled ?: true
+
+    // Pending amount per person, largest first
+    val owedByPerson = remember(loans) {
+        loans.filter { it.remainingAmount > 0.005 }
+            .groupBy { it.personName.trim().lowercase() }
+            .map { (key, personLoans) ->
+                RankedBarItem(key, personLoans.first().personName.trim().ifBlank { "Unknown" }, personLoans.sumOf { it.remainingAmount })
+            }
+            .sortedByDescending { it.amount }
+    }
 
     val filteredLoans = remember(loans, statusFilter) {
         if (statusFilter == null) loans else loans.filter { it.status == statusFilter }
@@ -104,7 +121,23 @@ fun LendingScreen(
             }
         }
 
-        // 2. Action Bar & Filter Chips
+        // 2. Who owes you
+        if (owedByPerson.isNotEmpty()) {
+            item {
+                RankedBarCard(
+                    items = owedByPerson,
+                    title = "Who owes you",
+                    subtitle = "Pending amount by person",
+                    itemNoun = "people",
+                    isRevealed = isRevealed,
+                    isPrivacyEnabled = privacyEnabled,
+                    onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // 3. Action Bar & Filter Chips
         item {
             Row(
                 modifier = Modifier
@@ -160,7 +193,7 @@ fun LendingScreen(
             }
         }
 
-        // 3. Loans Set List
+        // 4. Loans Set List
         if (filteredLoans.isEmpty()) {
             item {
                 EmptyState(
@@ -447,14 +480,9 @@ fun LendSetCard(
             Spacer(modifier = Modifier.height(8.dp))
 
             // Progress Indicator
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp)),
-                color = if (isSettled) IncomeGreen else LendingIndigo,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            ThinBar(
+                fraction = progress,
+                color = if (isSettled) IncomeGreen else LendingIndigo
             )
 
             Spacer(modifier = Modifier.height(12.dp))

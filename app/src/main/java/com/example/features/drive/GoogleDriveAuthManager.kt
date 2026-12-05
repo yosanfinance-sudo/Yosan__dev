@@ -67,7 +67,7 @@ class GoogleDriveAuthManager(private val context: Context) {
 
     private fun fetchAccessTokenForAccount(account: Account, email: String): DriveAuthTokenResult {
         return try {
-            Log.i(TAG, "Requesting Drive OAuth token for ${account.name}...")
+            Log.i(TAG, "Requesting Drive OAuth token...")
             val token = GoogleAuthUtil.getToken(context, account, OAUTH2_DRIVE_SCOPE)
             if (!token.isNullOrBlank()) {
                 Log.i(TAG, "Google Drive OAuth token acquired successfully")

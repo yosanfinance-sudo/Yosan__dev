@@ -469,6 +469,67 @@ object ExportService {
                 return c
             }
 
+
+            // Category table that continues on new pages instead of dropping rows or running off the page.
+            class PdfCategoryRow(val cells: List<String>, val amount: Double, val isSub: Boolean)
+
+            fun drawPagedCategoryTable(
+                pageTitle: String,
+                headers: List<Pair<String, Float>>,
+                rows: List<PdfCategoryRow>,
+                amountPaint: Paint,
+                boldNames: Boolean,
+                emptyText: String
+            ): Canvas {
+                val tableBottomLimit = 780f
+                val rowH = 19f
+                var canvas = currentCanvas!!
+                var remaining = rows
+                var first = true
+                do {
+                    if (!first || (rows.isNotEmpty() && currentY + 8f + 48f + rowH > tableBottomLimit)) {
+                        canvas = startNewPage("$pageTitle (cont.)")
+                    }
+                    val fit = ((tableBottomLimit - (currentY + 8f + 48f)) / rowH).toInt().coerceAtLeast(1)
+                    val chunk = remaining.take(fit)
+                    remaining = remaining.drop(chunk.size)
+                    val bottom = currentY + 8f + (chunk.size.coerceAtLeast(1) * rowH + 48f).coerceAtLeast(70f)
+                    canvas.drawRoundRect(30f, currentY + 8f, 565f, bottom, 10f, 10f, cardBgPaint)
+                    canvas.drawRoundRect(30f, currentY + 8f, 565f, bottom, 10f, 10f, cardBorderPaint)
+
+                    var y = currentY + 26f
+                    textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                    headers.forEach { (label, x) -> canvas.drawText(label, x, y, textPaint) }
+                    canvas.drawLine(40f, y + 4f, 555f, y + 4f, linePaint)
+                    y += 18f
+
+                    if (chunk.isEmpty()) {
+                        textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+                        canvas.drawText(emptyText, 45f, y, textPaint)
+                    }
+                    chunk.forEach { row ->
+                        textPaint.typeface = Typeface.create(
+                            "sans-serif",
+                            if (row.isSub) Typeface.ITALIC else if (boldNames) Typeface.BOLD else Typeface.NORMAL
+                        )
+                        row.cells.forEachIndexed { i, cell ->
+                            val x = headers.getOrNull(i)?.second ?: 45f
+                            if (i == 0 && row.isSub) canvas.drawText("  ↳ $cell", x + 10f, y, textPaint)
+                            else canvas.drawText(cell, x, y, textPaint)
+                        }
+                        val valStr = formatInr(row.amount)
+                        amountPaint.typeface = Typeface.create("sans-serif", if (row.isSub) Typeface.NORMAL else Typeface.BOLD)
+                        canvas.drawText(valStr, 550f - amountPaint.measureText(valStr), y, amountPaint)
+                        y += rowH
+                    }
+                    currentY = bottom + 20f
+                    first = false
+                } while (remaining.isNotEmpty())
+                return canvas
+            }
+
+            fun pctCount(pct: Float, count: Int) = "${String.format(java.util.Locale.ENGLISH, "%.1f", pct)}% ($count)"
+
             when (reportType) {
                 ReportType.OVERALL_SUMMARY -> {
                     // ================= PAGE 1: Overview Summary & Monthly Trends =================
@@ -567,83 +628,32 @@ object ExportService {
 
                     // 1. Income Categories
                     canvas.drawText("Income Category Breakdown (${categoryIncomeBreakdown.size})", 30f, currentY, sectionTitlePaint)
-                    val incomeCats = categoryIncomeBreakdown.take(12)
-                    val incomeH = (incomeCats.size.coerceAtLeast(1) * 20f + 48f).coerceAtLeast(70f)
-                    val incomeB = currentY + 8f + incomeH
-                    canvas.drawRoundRect(30f, currentY + 8f, 565f, incomeB, 10f, 10f, cardBgPaint)
-                    canvas.drawRoundRect(30f, currentY + 8f, 565f, incomeB, 10f, 10f, cardBorderPaint)
-
-                    y = currentY + 26f
-                    textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                    canvas.drawText("Category Name", 45f, y, textPaint)
-                    canvas.drawText("Distribution (%)", 280f, y, textPaint)
-                    canvas.drawText("Total Inflow", 475f, y, textPaint)
-                    canvas.drawLine(40f, y + 4f, 555f, y + 4f, linePaint)
-                    y += 18f
-
-                    if (incomeCats.isEmpty()) {
-                        textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                        canvas.drawText("No categorized income sources recorded.", 45f, y, textPaint)
-                    } else {
-                        incomeCats.forEach { item ->
-                            textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                            canvas.drawText(item.categoryName, 45f, y, textPaint)
-                            val pctStr = "${String.format(java.util.Locale.ENGLISH, "%.1f", item.percentage)}% (${item.count})"
-                            canvas.drawText(pctStr, 280f, y, textPaint)
-                            val valStr = formatInr(item.amount)
-                            positivePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                            val width = positivePaint.measureText(valStr)
-                            canvas.drawText(valStr, 550f - width, y, positivePaint)
-                            y += 19f
-                        }
-                    }
-
-                    currentY = incomeB + 20f
+                    canvas = drawPagedCategoryTable(
+                        pageTitle = "Income & Expense Category Breakdown",
+                        headers = listOf("Category Name" to 45f, "Distribution (%)" to 280f, "Total Inflow" to 475f),
+                        rows = categoryIncomeBreakdown.flatMap { item ->
+                            listOf(PdfCategoryRow(listOf(item.categoryName, pctCount(item.percentage, item.count)), item.amount, false)) +
+                                item.subcategories.map { sub -> PdfCategoryRow(listOf(sub.subcategoryName, pctCount(sub.percentage, sub.count)), sub.amount, true) }
+                        },
+                        amountPaint = positivePaint,
+                        boldNames = false,
+                        emptyText = "No categorized income sources recorded."
+                    )
 
                     // 2. Personal Expense Categories
+                    if (currentY + 80f > 780f) canvas = startNewPage("Income & Expense Category Breakdown (cont.)")
                     canvas.drawText("Personal Expense Category Breakdown (${categoryExpenseBreakdown.size})", 30f, currentY, sectionTitlePaint)
-                    val expenseCats = categoryExpenseBreakdown.take(18)
-                    val totalLines = expenseCats.sumOf { 1 + it.subcategories.take(2).size }
-                    val expenseH = (totalLines.coerceAtLeast(1) * 20f + 48f).coerceAtLeast(70f)
-                    val expenseB = currentY + 8f + expenseH
-                    canvas.drawRoundRect(30f, currentY + 8f, 565f, expenseB, 10f, 10f, cardBgPaint)
-                    canvas.drawRoundRect(30f, currentY + 8f, 565f, expenseB, 10f, 10f, cardBorderPaint)
-
-                    y = currentY + 26f
-                    textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                    canvas.drawText("Category Name", 45f, y, textPaint)
-                    canvas.drawText("Distribution (%)", 280f, y, textPaint)
-                    canvas.drawText("Total Outflow", 475f, y, textPaint)
-                    canvas.drawLine(40f, y + 4f, 555f, y + 4f, linePaint)
-                    y += 18f
-
-                    if (expenseCats.isEmpty()) {
-                        textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                        canvas.drawText("No categorized expenses recorded.", 45f, y, textPaint)
-                    } else {
-                        expenseCats.forEach { item ->
-                            textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                            canvas.drawText(item.categoryName, 45f, y, textPaint)
-                            val pctStr = "${String.format(java.util.Locale.ENGLISH, "%.1f", item.percentage)}% (${item.count})"
-                            canvas.drawText(pctStr, 280f, y, textPaint)
-                            val valStr = formatInr(item.amount)
-                            negativePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                            val width = negativePaint.measureText(valStr)
-                            canvas.drawText(valStr, 550f - width, y, negativePaint)
-                            y += 19f
-
-                            item.subcategories.take(2).forEach { sub ->
-                                textPaint.typeface = Typeface.create("sans-serif", Typeface.ITALIC)
-                                canvas.drawText("  ↳ ${sub.subcategoryName}", 55f, y, textPaint)
-                                val subPctStr = "${String.format(java.util.Locale.ENGLISH, "%.1f", sub.percentage)}% (${sub.count})"
-                                canvas.drawText(subPctStr, 280f, y, textPaint)
-                                val subValStr = formatInr(sub.amount)
-                                negativePaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                                canvas.drawText(subValStr, 550f - negativePaint.measureText(subValStr), y, negativePaint)
-                                y += 19f
-                            }
-                        }
-                    }
+                    canvas = drawPagedCategoryTable(
+                        pageTitle = "Income & Expense Category Breakdown",
+                        headers = listOf("Category Name" to 45f, "Distribution (%)" to 280f, "Total Outflow" to 475f),
+                        rows = categoryExpenseBreakdown.flatMap { item ->
+                            listOf(PdfCategoryRow(listOf(item.categoryName, pctCount(item.percentage, item.count)), item.amount, false)) +
+                                item.subcategories.map { sub -> PdfCategoryRow(listOf(sub.subcategoryName, pctCount(sub.percentage, sub.count)), sub.amount, true) }
+                        },
+                        amountPaint = negativePaint,
+                        boldNames = true,
+                        emptyText = "No categorized expenses recorded."
+                    )
 
                     // ================= PAGE 3+: Lending & Borrowing =================
                     if (loans.isNotEmpty() || borrows.isNotEmpty()) {
@@ -1049,42 +1059,19 @@ object ExportService {
                         textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
                         canvas.drawText("No categorized expenses recorded for this period.", 45f, currentY + 20f, textPaint)
                     } else {
-                        val totalRows = categoryExpenseBreakdown.sumOf { 1 + it.subcategories.size }
-                        val tableH = (totalRows * 20f + 36f).coerceAtLeast(60f)
-                        val tableB = currentY + 8f + tableH
-                        canvas.drawRoundRect(30f, currentY + 8f, 565f, tableB, 10f, 10f, cardBgPaint)
-                        canvas.drawRoundRect(30f, currentY + 8f, 565f, tableB, 10f, 10f, cardBorderPaint)
-
-                        val hdrY = currentY + 26f
-                        textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                        canvas.drawText("Category / Subcategory", 45f, hdrY, textPaint)
-                        canvas.drawText("Share (%)", 280f, hdrY, textPaint)
-                        canvas.drawText("Txn Count", 390f, hdrY, textPaint)
-                        canvas.drawText("Total Outflow", 475f, hdrY, textPaint)
-                        canvas.drawLine(40f, hdrY + 5f, 555f, hdrY + 5f, linePaint)
-
-                        var rowY = hdrY + 18f
-                        categoryExpenseBreakdown.forEach { item ->
-                            textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                            canvas.drawText(item.categoryName, 45f, rowY, textPaint)
-                            canvas.drawText("${String.format(java.util.Locale.ENGLISH, "%.1f", item.percentage)}%", 280f, rowY, textPaint)
-                            canvas.drawText("${item.count}", 390f, rowY, textPaint)
-                            val valStr = formatInr(item.amount)
-                            negativePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                            canvas.drawText(valStr, 550f - negativePaint.measureText(valStr), rowY, negativePaint)
-                            rowY += 20f
-
-                            item.subcategories.forEach { sub ->
-                                textPaint.typeface = Typeface.create("sans-serif", Typeface.ITALIC)
-                                canvas.drawText("  ↳ ${sub.subcategoryName}", 55f, rowY, textPaint)
-                                canvas.drawText("${String.format(java.util.Locale.ENGLISH, "%.1f", sub.percentage)}%", 280f, rowY, textPaint)
-                                canvas.drawText("${sub.count}", 390f, rowY, textPaint)
-                                val subValStr = formatInr(sub.amount)
-                                negativePaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                                canvas.drawText(subValStr, 550f - negativePaint.measureText(subValStr), rowY, negativePaint)
-                                rowY += 20f
-                            }
-                        }
+                        canvas = drawPagedCategoryTable(
+                            pageTitle = "Personal Expense Categories",
+                            headers = listOf("Category / Subcategory" to 45f, "Share (%)" to 280f, "Txn Count" to 390f, "Total Outflow" to 475f),
+                            rows = categoryExpenseBreakdown.flatMap { item ->
+                                listOf(PdfCategoryRow(listOf(item.categoryName, "${String.format(java.util.Locale.ENGLISH, "%.1f", item.percentage)}%", "${item.count}"), item.amount, false)) +
+                                    item.subcategories.map { sub ->
+                                        PdfCategoryRow(listOf(sub.subcategoryName, "${String.format(java.util.Locale.ENGLISH, "%.1f", sub.percentage)}%", "${sub.count}"), sub.amount, true)
+                                    }
+                            },
+                            amountPaint = negativePaint,
+                            boldNames = true,
+                            emptyText = "No categorized expenses recorded for this period."
+                        )
                     }
                 }
 

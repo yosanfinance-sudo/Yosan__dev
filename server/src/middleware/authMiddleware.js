@@ -11,7 +11,7 @@ function authMiddleware(req, res, next) {
   const token = authHeader.substring(7);
 
   try {
-    const decoded = jwt.verify(token, config.JWT_SECRET);
+    const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
     if (!decoded || !decoded.userId) {
       return res.status(401).json({ error: 'INVALID_TOKEN', message: 'Token content is invalid' });
     }

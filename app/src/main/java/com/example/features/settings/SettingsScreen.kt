@@ -106,7 +106,6 @@ fun SettingsScreen(
     onNavigateToImport: () -> Unit,
     onNavigateToLending: () -> Unit = {},
     onNavigateToExcelSync: () -> Unit = {},
-    onNavigateToBudget: () -> Unit = {},
     onOpenProductTour: () -> Unit = {},
     onOpenWalkthrough: () -> Unit = {},
     onOpenIntroNote: () -> Unit = {},
@@ -151,6 +150,8 @@ fun SettingsScreen(
     }
 
     var showBackupOptionsDialog by remember { mutableStateOf(false) }
+    var showBackupPinDialog by remember { mutableStateOf(false) }
+    var backupPinTick by remember { mutableIntStateOf(0) }
     var showAccountsDialog by remember { mutableStateOf(false) }
     var showGeminiConfigDialog by remember { mutableStateOf(openGeminiConfig) }
     var showOfficialKeywordDialog by remember { mutableStateOf(false) }
@@ -169,7 +170,6 @@ fun SettingsScreen(
     var resetConfirmText by remember { mutableStateOf("") }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showSwitchAccountDialog by remember { mutableStateOf(false) }
-    var showCategoryDialog by remember { mutableStateOf(false) }
     var showDeveloperDetailsDialog by remember { mutableStateOf(false) }
     var accountToDeleteWithReassign by remember { mutableStateOf<com.example.data.local.entity.AccountEntity?>(null) }
 
@@ -203,24 +203,59 @@ fun SettingsScreen(
     var showTrackingModeDialog by remember { mutableStateOf(false) }
     var showTrackingTimeRangeDialog by remember { mutableStateOf(false) }
     var showNotifPermissionDialog by remember { mutableStateOf(false) }
+    // Auto tracking details are collapsed behind the status row (not saved across visits)
+    var autoTrackingExpanded by remember { mutableStateOf(false) }
     var isScanningSms by remember { mutableStateOf(false) }
+    var showSmsPermissionDialog by remember { mutableStateOf(false) }
+    // true when the request came from "Scan SMS inbox" (scan right after grant); false when from the enable switch
+    var scanAfterSmsGrant by remember { mutableStateOf(false) }
 
     val smsPermissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
     ) { perms ->
         val granted = perms[android.Manifest.permission.READ_SMS] == true
         if (granted) {
-            isScanningSms = true
             isMessageTrackingEnabled = true
             settingsPrefs.isMessageTrackingEnabled = true
-            coroutineScope.launch {
-                val count = MessageIngestionManager.scanSmsInbox(context, trackingDaysBack)
-                isScanningSms = false
-                statusNotificationMsg = "SMS scan complete: Found $count transactions awaiting your approval!"
+            if (scanAfterSmsGrant) {
+                isScanningSms = true
+                coroutineScope.launch {
+                    val count = MessageIngestionManager.scanSmsInbox(context, trackingDaysBack)
+                    isScanningSms = false
+                    statusNotificationMsg = "SMS scan complete: Found $count transactions awaiting your approval!"
+                }
+            } else {
+                statusNotificationMsg = "SMS permission granted. New bank SMS will be tracked."
             }
         } else {
-            statusNotificationMsg = "SMS permission was not granted. Please allow SMS permission in Android App Info."
+            // Denied, "don't ask again", or blocked as a restricted setting (sideloaded APK on Android 13+):
+            // the system may not show any prompt, so explain how to allow it from App info.
+            showSmsPermissionDialog = true
         }
+        scanAfterSmsGrant = false
+    }
+
+    fun hasSmsPermission(): Boolean = AutoTracking.hasSmsPermission(context)
+
+    // Re-check SMS / notification access when coming back from system settings
+    var permissionCheckTick by remember { mutableIntStateOf(0) }
+    val settingsLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(settingsLifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) permissionCheckTick++
+        }
+        settingsLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { settingsLifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    fun requestSmsPermission(scanAfterGrant: Boolean) {
+        scanAfterSmsGrant = scanAfterGrant
+        smsPermissionLauncher.launch(
+            arrayOf(
+                android.Manifest.permission.READ_SMS,
+                android.Manifest.permission.RECEIVE_SMS
+            )
+        )
     }
 
     val driveAuthManager = remember { GoogleDriveAuthManager(context) }
@@ -614,12 +649,15 @@ fun SettingsScreen(
             }
         }
 
-        // TAB 2: FINANCE (Bank Accounts, Rules, AI Configuration & Official Keyword)
+        // TAB 2: FINANCE (Money setup, Auto tracking, AI assistant)
         if (selectedTab == SettingsTab.FINANCE) {
             item {
-                AppleSettingsGroup(title = "Finance Options") {
+                val appPrefs = remember { com.example.utils.AppPreferences(context) }
+                val currentEmail = userProfile?.email ?: authUser?.email ?: appPrefs.lastUserEmail
+                val currentKeyword = appPrefs.getOfficialExpenseKeywordForUser(currentEmail).ifBlank { appPrefs.officialExpenseKeyword.ifBlank { "Company" } }
+                AppleSettingsGroup(title = "Money setup") {
                     AppleSettingsRow(
-                        title = "Bank Accounts",
+                        title = "Bank accounts",
                         icon = Icons.Default.AccountBalance,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         valueText = "${accounts.size} Accounts",
@@ -627,50 +665,51 @@ fun SettingsScreen(
                     )
                     AppleDivider()
                     val parentCatCount = remember(categories) { categories.count { it.parentCategoryId == null } }
-                    val subCatCount = remember(categories) { categories.count { it.parentCategoryId != null } }
                     AppleSettingsRow(
-                        title = "Categories & Subcategories",
+                        title = "Categories & rules",
                         icon = Icons.Default.Category,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        valueText = "$parentCatCount Categories • $subCatCount Sub",
-                        onClick = { showCategoryDialog = true }
-                    )
-                    AppleDivider()
-                    AppleSettingsRow(
-                        title = "Categorization Rules",
-                        icon = Icons.Default.AutoAwesome,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        valueText = "${rules.size} Rules",
+                        valueText = "$parentCatCount categories • ${rules.size} rules",
                         onClick = onNavigateToRules
                     )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Monthly Budget Planner",
-                        icon = Icons.Default.PieChart,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        valueText = "Targets & Limits",
-                        onClick = onNavigateToBudget
-                    )
-                    AppleDivider()
-                    AppleSettingsRow(
-                        title = "Undo & Action History",
-                        icon = Icons.Default.History,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        valueText = "${undoHistory.size} Actions",
-                        onClick = { showUndoHistorySheet = true }
+                        title = "Official expense keyword",
+                        subtitle = "Scan & tag official company claims",
+                        icon = Icons.Default.Work,
+                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
+                        valueText = currentKeyword,
+                        onClick = { showOfficialKeywordDialog = true }
                     )
                 }
             }
 
             item {
+                val trackingHasSms = remember(permissionCheckTick, isMessageTrackingEnabled, trackingMode) { AutoTracking.hasSmsPermission(context) }
+                val trackingHasNotif = remember(permissionCheckTick, isMessageTrackingEnabled, trackingMode) { AutoTracking.hasNotificationAccess(context) }
+                val trackingState = AutoTracking.state(isMessageTrackingEnabled, trackingMode, trackingHasSms, trackingHasNotif)
                 AppleSettingsGroup(
-                    title = "Auto Statement Tracking",
-                    footer = "Captures financial transactions from bank SMS and push notifications (Google Pay, PhonePe, Paytm, CRED). All data is processed 100% locally on your device and requires your approval before being added to your statement."
+                    title = "Auto tracking",
+                    footer = "Reads bank SMS and payment notifications (GPay, PhonePe, Paytm, CRED) on this phone only. Nothing is added until you approve it."
                 ) {
+                    AutoTrackingStatusCard(
+                        state = trackingState,
+                        onFix = {
+                            when (trackingState) {
+                                AutoTrackingState.SMS_PERMISSION_MISSING -> requestSmsPermission(scanAfterGrant = false)
+                                AutoTrackingState.NOTIFICATION_ACCESS_MISSING -> showNotifPermissionDialog = true
+                                else -> Unit
+                            }
+                        },
+                        expanded = autoTrackingExpanded,
+                        onToggleExpanded = { autoTrackingExpanded = !autoTrackingExpanded }
+                    )
+                    if (autoTrackingExpanded) {
                     AppleSettingsRow(
-                        title = "Enable Auto Tracking",
+                        title = "Auto tracking",
                         icon = Icons.Default.Sms,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        iconBgColor = if (isMessageTrackingEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        iconTint = if (isMessageTrackingEnabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                         showChevron = false,
                         trailing = {
                             Switch(
@@ -678,38 +717,56 @@ fun SettingsScreen(
                                 onCheckedChange = { enabled ->
                                     isMessageTrackingEnabled = enabled
                                     settingsPrefs.isMessageTrackingEnabled = enabled
+                                    if (enabled && AutoTracking.usesSms(trackingMode) && !hasSmsPermission()) {
+                                        requestSmsPermission(scanAfterGrant = false)
+                                    } else if (enabled && trackingMode == AutoTracking.MODE_NOTIFICATIONS && !trackingHasNotif) {
+                                        showNotifPermissionDialog = true
+                                    }
                                 }
                             )
                         }
                     )
                     if (isMessageTrackingEnabled) {
                         AppleDivider()
-                        val modeLabel = when (trackingMode) {
-                            "SMS_ONLY" -> "Approach A (SMS Only)"
-                            "NOTIFICATIONS_ONLY" -> "Approach B (Notifications)"
-                            else -> "Both (SMS & Notifications)"
-                        }
                         AppleSettingsRow(
-                            title = "Tracking Mode",
+                            title = "Read from",
                             icon = Icons.Default.Tune,
                             iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            valueText = modeLabel,
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            valueText = AutoTracking.modeLabel(trackingMode),
                             onClick = { showTrackingModeDialog = true }
                         )
-                        if (trackingMode != "SMS_ONLY") {
+                        if (AutoTracking.usesSms(trackingMode)) {
                             AppleDivider()
-                            val enabledListeners = android.provider.Settings.Secure.getString(
-                                context.contentResolver,
-                                "enabled_notification_listeners"
-                            )
-                            val isNotifListenerActive = enabledListeners?.contains(context.packageName) == true
                             AppleSettingsRow(
-                                title = "Notification Access",
+                                title = "SMS permission",
+                                icon = Icons.Default.Sms,
+                                iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                valueText = if (trackingHasSms) "Allowed" else "Allow",
+                                onClick = {
+                                    if (trackingHasSms) {
+                                        try {
+                                            context.startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = android.net.Uri.fromParts("package", context.packageName, null)
+                                            })
+                                        } catch (_: Exception) {}
+                                    } else {
+                                        requestSmsPermission(scanAfterGrant = false)
+                                    }
+                                }
+                            )
+                        }
+                        if (AutoTracking.usesNotifications(trackingMode)) {
+                            AppleDivider()
+                            AppleSettingsRow(
+                                title = "Notification access",
                                 icon = Icons.Default.NotificationsActive,
                                 iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                valueText = if (isNotifListenerActive) "Active" else "Grant Permission",
+                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                valueText = if (trackingHasNotif) "Allowed" else "Allow",
                                 onClick = {
-                                    if (isNotifListenerActive) {
+                                    if (trackingHasNotif) {
                                         try {
                                             context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                                         } catch (_: Exception) {
@@ -723,55 +780,50 @@ fun SettingsScreen(
                         }
                         AppleDivider()
                         val timeRangeLabel = when (trackingDaysBack) {
-                            7 -> "Last 7 Days"
-                            15 -> "Last 15 Days"
-                            30 -> "Last 30 Days"
-                            60 -> "Last 60 Days"
-                            90 -> "Last 90 Days"
-                            365 -> "Past 1 Year"
-                            else -> "Past $trackingDaysBack Days"
+                            365 -> "1 year"
+                            else -> "$trackingDaysBack days"
                         }
                         AppleSettingsRow(
-                            title = "Tracking Time Range",
+                            title = "Look back",
                             icon = Icons.Default.DateRange,
                             iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                            iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                             valueText = timeRangeLabel,
                             onClick = { showTrackingTimeRangeDialog = true }
                         )
-                        if (trackingMode != "NOTIFICATIONS_ONLY") {
+                        if (AutoTracking.usesSms(trackingMode)) {
                             AppleDivider()
                             AppleSettingsRow(
-                                title = "Scan SMS Inbox ($timeRangeLabel)",
+                                title = "Scan SMS inbox",
+                                subtitle = "Find bank transactions from the last $timeRangeLabel",
                                 icon = Icons.Default.Search,
                                 iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                                valueText = if (isScanningSms) "Scanning..." else "Scan Now",
-                                onClick = {
-                                    if (!isScanningSms) {
-                                        val hasReadSms = androidx.core.content.ContextCompat.checkSelfPermission(
-                                            context,
-                                            android.Manifest.permission.READ_SMS
-                                        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-                                        if (hasReadSms) {
-                                            isScanningSms = true
-                                            isMessageTrackingEnabled = true
-                                            settingsPrefs.isMessageTrackingEnabled = true
-                                            coroutineScope.launch {
-                                                val count = MessageIngestionManager.scanSmsInbox(context, trackingDaysBack)
-                                                isScanningSms = false
-                                                statusNotificationMsg = "SMS scan complete: Found $count transactions awaiting your approval!"
-                                            }
-                                        } else {
-                                            smsPermissionLauncher.launch(
-                                                arrayOf(
-                                                    android.Manifest.permission.READ_SMS,
-                                                    android.Manifest.permission.RECEIVE_SMS
-                                                )
-                                            )
-                                        }
+                                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                showChevron = false,
+                                trailing = {
+                                    if (isScanningSms) {
+                                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                if (hasSmsPermission()) {
+                                                    isScanningSms = true
+                                                    coroutineScope.launch {
+                                                        val count = MessageIngestionManager.scanSmsInbox(context, trackingDaysBack)
+                                                        isScanningSms = false
+                                                        statusNotificationMsg = if (count > 0) "Found $count transactions. Review them in Transactions." else "No new bank transactions found."
+                                                    }
+                                                } else {
+                                                    requestSmsPermission(scanAfterGrant = true)
+                                                }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                                        ) { Text("Scan") }
                                     }
                                 }
                             )
                         }
+                    }
                     }
                 }
             }
@@ -781,11 +833,11 @@ fun SettingsScreen(
                 val currentEmail = userProfile?.email ?: authUser?.email ?: appPrefs.lastUserEmail
                 val currentGeminiKey = appPrefs.getGeminiApiKeyForUser(currentEmail).ifBlank { appPrefs.geminiApiKey }
                 AppleSettingsGroup(
-                    title = "Google Gemini AI",
+                    title = "AI assistant",
                     footer = "Used for natural language financial queries, smart categorization, and chat assistance."
                 ) {
                     AppleSettingsRow(
-                        title = "Gemini API Key",
+                        title = "Gemini API key",
                         subtitle = if (currentGeminiKey.isNotBlank()) "Configured • Assistant active" else "Tap to set up your API key",
                         icon = Icons.Default.AutoAwesome,
                         iconBgColor = MaterialTheme.colorScheme.primaryContainer,
@@ -795,28 +847,9 @@ fun SettingsScreen(
                 }
                 Spacer(modifier = Modifier.height(10.dp))
             }
-
-            item {
-                val appPrefs = remember { com.example.utils.AppPreferences(context) }
-                val currentEmail = userProfile?.email ?: authUser?.email ?: appPrefs.lastUserEmail
-                val currentKeyword = appPrefs.getOfficialExpenseKeywordForUser(currentEmail).ifBlank { appPrefs.officialExpenseKeyword.ifBlank { "Company" } }
-                AppleSettingsGroup(
-                    title = "Official Expenses",
-                    footer = "Transactions matching this keyword are flagged for reimbursement claims."
-                ) {
-                    AppleSettingsRow(
-                        title = "Official Expense Keyword",
-                        subtitle = "Scan & tag official company claims",
-                        icon = Icons.Default.Work,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
-                        valueText = currentKeyword,
-                        onClick = { showOfficialKeywordDialog = true }
-                    )
-                }
-            }
         }
 
-        // TAB 3: SECURITY & DATA (Biometrics, Privacy, Cloud & Local Backup)
+        // TAB 3: SECURITY & DATA (App lock & privacy, Backup & history)
         if (selectedTab == SettingsTab.SECURITY) {
             item {
                 val privacyEnabled = userProfile?.isPrivacyBlurEnabled ?: true
@@ -827,9 +860,9 @@ fun SettingsScreen(
                 val currentTimeout by viewModel.appLockTimeoutSeconds.collectAsState()
                 val activity = remember(context) { context.findFragmentActivity() }
 
-                AppleSettingsGroup(title = "Security & Privacy") {
+                AppleSettingsGroup(title = "App lock & privacy") {
                     AppleSettingsRow(
-                        title = "Biometric & Screen Lock",
+                        title = "Biometric & screen lock",
                         subtitle = "Require fingerprint, face, or phone PIN",
                         icon = Icons.Default.Fingerprint,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -875,7 +908,7 @@ fun SettingsScreen(
                     if (isBioEnabled) {
                         AppleDivider()
                         AppleSettingsRow(
-                            title = "Auto-Lock Timeout",
+                            title = "Auto-lock timeout",
                             icon = Icons.Default.Timer,
                             iconBgColor = OutstandingAmber,
                             valueText = when (currentTimeout) {
@@ -897,7 +930,7 @@ fun SettingsScreen(
                     AppleDivider()
 
                     AppleSettingsRow(
-                        title = "Financial Privacy Blur",
+                        title = "Financial privacy blur",
                         subtitle = "Mask balances on launch; tap to reveal",
                         icon = if (privacyEnabled) Icons.Default.VisibilityOff else Icons.Default.Visibility,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -914,7 +947,7 @@ fun SettingsScreen(
                     if (privacyEnabled) {
                         AppleDivider()
                         AppleSettingsRow(
-                            title = "Auto-Hide Reveal Timer",
+                            title = "Auto-hide reveal timer",
                             icon = Icons.Default.Schedule,
                             iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                             valueText = "${timeoutSeconds}s",
@@ -934,13 +967,13 @@ fun SettingsScreen(
                 val connectedDriveEmail = driveStatus?.driveEmail ?: (userProfile?.email ?: authUser?.email ?: "")
 
                 AppleSettingsGroup(
-                    title = "Data & Cloud Backup",
+                    title = "Backup & history",
                     modifier = Modifier.onGloballyPositioned { coords ->
                         SpotlightTourManager.targetBoundsMap[SpotlightStep.SETTINGS_SECURITY] = coords.boundsInRoot()
                     }
                 ) {
                     AppleSettingsRow(
-                        title = "Google Drive Cloud Backup",
+                        title = "Google Drive backup",
                         subtitle = if (isDriveConnected) "Synced with $connectedDriveEmail" else "Connect Google Drive for automated sync",
                         icon = if (isDriveConnected) Icons.Default.CloudDone else Icons.Default.CloudSync,
                         iconBgColor = MaterialTheme.colorScheme.primary,
@@ -952,7 +985,7 @@ fun SettingsScreen(
                     )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Export Local Backup",
+                        title = "Export local backup",
                         subtitle = "Export JSON file to Downloads or Storage",
                         icon = Icons.Default.SaveAlt,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -960,7 +993,7 @@ fun SettingsScreen(
                     )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Restore from Backup File",
+                        title = "Restore from backup file",
                         subtitle = "Import and restore complete records",
                         icon = Icons.Default.Restore,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -969,16 +1002,35 @@ fun SettingsScreen(
                             restoreLauncher.launch(arrayOf("application/json", "text/*", "*/*"))
                         }
                     )
+                    AppleDivider()
+                    val hasBackupPin = remember(backupPinTick) {
+                        com.example.utils.BackupPinStore.has(context, com.example.utils.BackupPinStore.activeUserKey(context))
+                    }
+                    AppleSettingsRow(
+                        title = if (hasBackupPin) "Change backup PIN" else "Set backup PIN",
+                        subtitle = "Locks new Drive and file backups",
+                        icon = Icons.Default.Lock,
+                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        onClick = { showBackupPinDialog = true }
+                    )
+                    AppleDivider()
+                    AppleSettingsRow(
+                        title = "Undo & action history",
+                        icon = Icons.Default.History,
+                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        valueText = "${undoHistory.size} Actions",
+                        onClick = { showUndoHistorySheet = true }
+                    )
                 }
             }
         }
 
-        // TAB 1: GENERAL (Appearance & Profiles - Display Name edit removed per user request)
+        // TAB 1: GENERAL (Look & feel, Account)
         if (selectedTab == SettingsTab.GENERAL) {
             item {
                 val currentThemeMode by viewModel.themeMode.collectAsState()
 
-                AppleSettingsGroup(title = "Appearance") {
+                AppleSettingsGroup(title = "Look & feel") {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1011,7 +1063,7 @@ fun SettingsScreen(
                                 }
                                 Spacer(modifier = Modifier.width(14.dp))
                                 Text(
-                                    text = "Theme Mode",
+                                    text = "Theme",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -1070,7 +1122,7 @@ fun SettingsScreen(
                     AppleDivider()
 
                     AppleSettingsRow(
-                        title = "Haptic Feedback",
+                        title = "Haptic feedback",
                         subtitle = "Tactile vibration feedback on touches & gestures",
                         icon = Icons.Default.Vibration,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -1092,7 +1144,7 @@ fun SettingsScreen(
                     AppleDivider()
 
                     AppleSettingsRow(
-                        title = "Dashboard Sections",
+                        title = "Dashboard sections",
                         subtitle = "Enable, disable, or reorder cards on your dashboard",
                         icon = Icons.Default.DashboardCustomize,
                         iconBgColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
@@ -1108,9 +1160,13 @@ fun SettingsScreen(
             }
 
             item {
-                AppleSettingsGroup(title = "Account & Profiles") {
+                NotificationSettingsGroup()
+            }
+
+            item {
+                AppleSettingsGroup(title = "Account") {
                     AppleSettingsRow(
-                        title = "Switch / Add Account",
+                        title = "Switch / add account",
                         subtitle = "Manage multiple user profiles on this device",
                         icon = Icons.Default.SwitchAccount,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -1118,7 +1174,7 @@ fun SettingsScreen(
                     )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Edit User Name",
+                        title = "Edit user name",
                         subtitle = userProfile?.name?.ifBlank { "User" } ?: "User",
                         icon = Icons.Default.Person,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
@@ -1127,16 +1183,37 @@ fun SettingsScreen(
                             showEditNameDialog = true
                         }
                     )
+                    AppleDivider()
+                    AppleSettingsRow(
+                        title = "Log out",
+                        icon = Icons.AutoMirrored.Filled.Logout,
+                        iconBgColor = ExpenseRed,
+                        showChevron = false,
+                        onClick = { showLogoutDialog = true }
+                    )
+                    AppleDivider()
+                    AppleSettingsRow(
+                        title = "Delete account & wipe data",
+                        subtitle = "Permanently delete account and local transactions",
+                        icon = Icons.Default.DeleteOutline,
+                        iconBgColor = ExpenseRed,
+                        showChevron = false,
+                        onClick = {
+                            resetWizardStep = 1
+                            resetConfirmText = ""
+                            showResetWizard = true
+                        }
+                    )
                 }
             }
         }
 
-        // TAB 4: ABOUT & SYSTEM (Updates, Walkthrough, Feedback, Logout, Wipe - Server URL removed)
+        // TAB 4: HELP (Tour, Welcome note, Feedback, Updates)
         if (selectedTab == SettingsTab.ABOUT) {
             item {
-                AppleSettingsGroup(title = "Help & Information") {
+                AppleSettingsGroup(title = "Help & about") {
                     AppleSettingsRow(
-                        title = "Product Tour",
+                        title = "Product tour",
                         subtitle = "Interactive guided tour of features and workflows",
                         icon = Icons.Default.Explore,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -1144,26 +1221,14 @@ fun SettingsScreen(
                     )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Check for Updates",
-                        icon = Icons.Default.SystemUpdate,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
-                        valueText = "v${BuildConfig.VERSION_NAME}",
-                        onClick = {
-                            coroutineScope.launch {
-                                updateManager.checkForUpdates()
-                            }
-                        }
-                    )
-                    AppleDivider()
-                    AppleSettingsRow(
-                        title = "Welcome & Privacy Note",
+                        title = "Welcome & privacy note",
                         icon = Icons.Default.Info,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         onClick = onOpenIntroNote
                     )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Send Feedback / Report Bug",
+                        title = "Send feedback / report bug",
                         icon = Icons.Default.RateReview,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         onClick = {
@@ -1173,29 +1238,16 @@ fun SettingsScreen(
                             showFeedbackDialog = true
                         }
                     )
-                }
-            }
-
-            item {
-                AppleSettingsGroup(title = "Account Actions") {
-                    AppleSettingsRow(
-                        title = "Log Out",
-                        icon = Icons.AutoMirrored.Filled.Logout,
-                        iconBgColor = ExpenseRed,
-                        showChevron = false,
-                        onClick = { showLogoutDialog = true }
-                    )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Delete Account & Wipe Data",
-                        subtitle = "Permanently delete account and local transactions",
-                        icon = Icons.Default.DeleteOutline,
-                        iconBgColor = ExpenseRed,
-                        showChevron = false,
+                        title = "Check for updates",
+                        icon = Icons.Default.SystemUpdate,
+                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
+                        valueText = "v${BuildConfig.VERSION_NAME}",
                         onClick = {
-                            resetWizardStep = 1
-                            resetConfirmText = ""
-                            showResetWizard = true
+                            coroutineScope.launch {
+                                updateManager.checkForUpdates()
+                            }
                         }
                     )
                 }
@@ -3251,7 +3303,7 @@ fun SettingsScreen(
                                     Icon(
                                         imageVector = if (starIndex <= feedbackRating) Icons.Default.Star else Icons.Outlined.StarOutline,
                                         contentDescription = "$starIndex Stars",
-                                        tint = if (starIndex <= feedbackRating) Color(0xFFFFB800) else MaterialTheme.colorScheme.outlineVariant,
+                                        tint = if (starIndex <= feedbackRating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                                         modifier = Modifier.size(26.dp)
                                     )
                                 }
@@ -3520,182 +3572,107 @@ fun SettingsScreen(
     }
 
     if (showTrackingModeDialog) {
-        AlertDialog(
-            onDismissRequest = { showTrackingModeDialog = false },
-            title = { Text("Select Tracking Mode", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        "DUAL" to "Both (SMS & Push Notifications)",
-                        "SMS_ONLY" to "Approach A: SMS Only",
-                        "NOTIFICATIONS_ONLY" to "Approach B: Notifications Only"
-                    ).forEach { (modeKey, modeTitle) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    trackingMode = modeKey
-                                    settingsPrefs.messageTrackingMode = modeKey
-                                    showTrackingModeDialog = false
-                                }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = trackingMode == modeKey,
-                                onClick = {
-                                    trackingMode = modeKey
-                                    settingsPrefs.messageTrackingMode = modeKey
-                                    showTrackingModeDialog = false
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(modeTitle, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
+        TrackingChoiceDialog(
+            title = "Read transactions from",
+            options = listOf(
+                Triple(AutoTracking.MODE_DUAL, "SMS + notifications", "Most complete. Recommended."),
+                Triple(AutoTracking.MODE_SMS, "SMS only", "Bank and card SMS."),
+                Triple(AutoTracking.MODE_NOTIFICATIONS, "Notifications only", "GPay, PhonePe, Paytm, CRED and bank app alerts.")
+            ),
+            selected = trackingMode,
+            onSelect = { modeKey ->
+                trackingMode = modeKey
+                settingsPrefs.messageTrackingMode = modeKey
+                showTrackingModeDialog = false
+                if (isMessageTrackingEnabled && AutoTracking.usesSms(modeKey) && !hasSmsPermission()) {
+                    requestSmsPermission(scanAfterGrant = false)
+                } else if (isMessageTrackingEnabled && AutoTracking.usesNotifications(modeKey) && !AutoTracking.hasNotificationAccess(context)) {
+                    showNotifPermissionDialog = true
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showTrackingModeDialog = false }) {
-                    Text("Done")
-                }
-            }
+            onDismiss = { showTrackingModeDialog = false }
         )
     }
 
     if (showTrackingTimeRangeDialog) {
-        AlertDialog(
-            onDismissRequest = { showTrackingTimeRangeDialog = false },
-            title = { Text("Select Tracking Time Range", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        7 to "Last 7 Days (Past Week)",
-                        15 to "Last 15 Days (Half Month)",
-                        30 to "Last 30 Days (Past Month - Recommended)",
-                        60 to "Last 60 Days (Past 2 Months)",
-                        90 to "Last 90 Days (Quarterly)",
-                        365 to "Past 1 Year (365 Days)"
-                    ).forEach { (days, label) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    trackingDaysBack = days
-                                    settingsPrefs.messageTrackingDaysBack = days
-                                    showTrackingTimeRangeDialog = false
-                                }
-                                .padding(vertical = 8.dp, horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = trackingDaysBack == days,
-                                onClick = {
-                                    trackingDaysBack = days
-                                    settingsPrefs.messageTrackingDaysBack = days
-                                    showTrackingTimeRangeDialog = false
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.bodyMedium)
-                        }
-                    }
-                }
+        TrackingChoiceDialog(
+            title = "How far back to scan",
+            options = listOf(
+                Triple(7, "7 days", null),
+                Triple(15, "15 days", null),
+                Triple(30, "30 days", "Recommended"),
+                Triple(60, "60 days", null),
+                Triple(90, "90 days", null),
+                Triple(365, "1 year", "Slower; finds more history")
+            ),
+            selected = trackingDaysBack,
+            onSelect = { days ->
+                trackingDaysBack = days
+                settingsPrefs.messageTrackingDaysBack = days
+                showTrackingTimeRangeDialog = false
             },
-            confirmButton = {
-                TextButton(onClick = { showTrackingTimeRangeDialog = false }) {
-                    Text("Done")
-                }
-            }
+            onDismiss = { showTrackingTimeRangeDialog = false }
         )
     }
 
     if (showNotifPermissionDialog) {
-        AlertDialog(
-            onDismissRequest = { showNotifPermissionDialog = false },
-            icon = { Icon(Icons.Default.NotificationsActive, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Enable Notification Tracking", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "To automatically detect banking & UPI payments in real-time, Yosan needs Notification Listener access.",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(
-                                text = "Important (Android 13/14+ Security):",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "If Android says 'Restricted setting: Access denied' for sideloaded apps:\n1. Tap 'Open App Info' below.\n2. Tap the 3 dots in the top right corner.\n3. Tap 'Allow restricted settings'.\n4. Come back here and tap 'Open Notification Settings'.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+        PermissionStepsDialog(
+            icon = Icons.Default.NotificationsActive,
+            title = "Turn on notification access",
+            message = "Yosan reads payment alerts from GPay, PhonePe, Paytm and bank apps as they arrive. They stay on this phone.",
+            steps = listOf(
+                "Tap 'Open settings' and switch Yosan on.",
+                "If Android says 'Restricted setting', tap 'App info', then \u22EE (top right) > 'Allow restricted settings'.",
+                "Come back here. The status above turns blue when it works."
+            ),
+            primaryLabel = "Open settings",
+            onPrimary = {
+                showNotifPermissionDialog = false
+                try {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                } catch (_: Exception) {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
                 }
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showNotifPermissionDialog = false
-                        try {
-                            context.startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        } catch (_: Exception) {
-                            context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
-                        }
+            secondaryLabel = "App info",
+            onSecondary = {
+                try {
+                    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.fromParts("package", context.packageName, null)
                     }
-                ) {
-                    Text("Open Notification Settings")
-                }
+                    context.startActivity(intent)
+                } catch (_: Exception) {}
             },
-            dismissButton = {
-                OutlinedButton(
-                    onClick = {
-                        try {
-                            val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                data = android.net.Uri.fromParts("package", context.packageName, null)
-                            }
-                            context.startActivity(intent)
-                        } catch (_: Exception) {}
-                    }
-                ) {
-                    Text("Open App Info")
-                }
-            }
+            onDismiss = { showNotifPermissionDialog = false }
         )
     }
 
-    // Category Management Dialog
-    if (showCategoryDialog) {
-        CategoryManagementDialog(
-            categories = categories,
-            allTransactions = allTransactions,
-            onAddCategory = { name, type, colorHex, parentId ->
-                viewModel.addCategory(name, type, colorHex, parentId)
+    if (showSmsPermissionDialog) {
+        PermissionStepsDialog(
+            icon = Icons.Default.Sms,
+            title = "Allow SMS access",
+            message = "Android blocks SMS for apps installed from an APK until you allow it. Messages are read only on this phone.",
+            steps = listOf(
+                "Tap 'Open app info'.",
+                "Tap \u22EE (top right) > 'Allow restricted settings' and confirm.",
+                "Open Permissions > SMS and choose 'Allow'.",
+                "Come back here. The status above turns blue when it works."
+            ),
+            primaryLabel = "Open app info",
+            onPrimary = {
+                showSmsPermissionDialog = false
+                try {
+                    val intent = Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = android.net.Uri.fromParts("package", context.packageName, null)
+                    }
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                    context.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS))
+                }
             },
-            onUpdateCategory = { cat ->
-                viewModel.updateCategory(cat)
-            },
-            onDeleteCategory = { id ->
-                viewModel.deleteCategory(id)
-            },
-            onReassignAndDelete = { id, fallbackId, fallbackName ->
-                viewModel.reassignAndDeleteCategory(id, fallbackId, fallbackName)
-            },
-            onAddRule = { keyword, category, priority, matchType, subcategoryId, subcategoryName ->
-                viewModel.addRule(keyword, category, priority, matchType, subcategoryId, subcategoryName)
-            },
-            onDismiss = { showCategoryDialog = false }
+            secondaryLabel = "Not now",
+            onSecondary = { showSmsPermissionDialog = false },
+            onDismiss = { showSmsPermissionDialog = false }
         )
     }
 
@@ -3711,6 +3688,21 @@ fun SettingsScreen(
                 onOpenIntroNote()
             },
             onDismiss = { showDeveloperDetailsDialog = false }
+        )
+    }
+
+    if (showBackupPinDialog) {
+        val pinUserKey = remember { com.example.utils.BackupPinStore.activeUserKey(context) }
+        val savedPin = remember { com.example.utils.BackupPinStore.get(context, pinUserKey) }
+        BackupPinSetDialog(
+            currentPin = savedPin,
+            onSave = { pin ->
+                com.example.utils.BackupPinStore.set(context, pinUserKey, pin)
+                showBackupPinDialog = false
+                backupPinTick++
+                statusNotificationMsg = "Backup PIN saved. New backups will use it."
+            },
+            onDismiss = { showBackupPinDialog = false }
         )
     }
 
@@ -3979,7 +3971,7 @@ fun AppleDivider() {
 
 enum class SettingsTab(val label: String) {
     FINANCE("Finance"),
-    SECURITY("Security & Data"),
+    SECURITY("Security & data"),
     GENERAL("General"),
-    ABOUT("Help & System")
+    ABOUT("Help")
 }

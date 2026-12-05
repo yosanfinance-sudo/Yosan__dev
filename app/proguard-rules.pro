@@ -51,3 +51,10 @@
 # AndroidX Compose & Lifecycle
 -keep class androidx.compose.** { *; }
 -dontwarn androidx.compose.**
+
+# Release builds: drop verbose/debug/info logging so nothing sensitive reaches logcat
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

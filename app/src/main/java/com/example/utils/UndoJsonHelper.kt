@@ -1,6 +1,9 @@
 package com.example.utils
 
+import com.example.data.local.entity.BudgetEntity
 import com.example.data.local.entity.CategorizationRuleEntity
+import com.example.data.local.entity.CategoryEntity
+import com.example.data.local.entity.CategoryType
 import com.example.data.local.entity.MatchType
 import com.example.data.local.entity.TransactionEntity
 import com.example.data.local.entity.TransactionType
@@ -162,6 +165,102 @@ object UndoJsonHelper {
                 createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
                 updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
             )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Before-state of categories, rules and budgets touched by a category/subcategory delete or move. */
+    data class CategorySnapshot(
+        val categories: List<CategoryEntity>,
+        val rules: List<CategorizationRuleEntity>,
+        val budgets: List<BudgetEntity>
+    )
+
+    fun serializeCategorySnapshot(snapshot: CategorySnapshot): String {
+        val obj = JSONObject()
+        val cats = JSONArray()
+        snapshot.categories.forEach { c ->
+            val o = JSONObject()
+            o.put("id", c.id)
+            o.put("name", c.name)
+            o.put("type", c.type.name)
+            o.put("iconName", c.iconName)
+            o.put("colorHex", c.colorHex)
+            o.put("isSystem", c.isSystem)
+            if (c.parentCategoryId != null) o.put("parentCategoryId", c.parentCategoryId)
+            o.put("createdAt", c.createdAt)
+            o.put("updatedAt", c.updatedAt)
+            cats.put(o)
+        }
+        val rules = JSONArray()
+        snapshot.rules.forEach { rules.put(JSONObject(serializeRule(it))) }
+        val budgets = JSONArray()
+        snapshot.budgets.forEach { b ->
+            val o = JSONObject()
+            o.put("id", b.id)
+            o.put("categoryId", b.categoryId)
+            if (b.subcategoryId != null) o.put("subcategoryId", b.subcategoryId)
+            o.put("monthYear", b.monthYear)
+            o.put("budgetAmount", b.budgetAmount)
+            o.put("alertThresholdPercent", b.alertThresholdPercent)
+            o.put("isRolloverEnabled", b.isRolloverEnabled)
+            o.put("createdAt", b.createdAt)
+            o.put("updatedAt", b.updatedAt)
+            budgets.put(o)
+        }
+        obj.put("categories", cats)
+        obj.put("rules", rules)
+        obj.put("budgets", budgets)
+        return obj.toString()
+    }
+
+    fun deserializeCategorySnapshot(json: String?): CategorySnapshot? {
+        if (json.isNullOrBlank()) return null
+        return try {
+            val obj = JSONObject(json)
+            val cats = mutableListOf<CategoryEntity>()
+            val catArr = obj.optJSONArray("categories") ?: JSONArray()
+            for (i in 0 until catArr.length()) {
+                val o = catArr.getJSONObject(i)
+                cats.add(
+                    CategoryEntity(
+                        id = o.optLong("id", 0L),
+                        name = o.optString("name", ""),
+                        type = try { CategoryType.valueOf(o.optString("type", "EXPENSE")) } catch (_: Exception) { CategoryType.EXPENSE },
+                        iconName = o.optString("iconName", "category"),
+                        colorHex = o.optString("colorHex", "#10B981"),
+                        isSystem = o.optBoolean("isSystem", false),
+                        parentCategoryId = if (o.has("parentCategoryId") && !o.isNull("parentCategoryId")) o.optLong("parentCategoryId") else null,
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    )
+                )
+            }
+            val rules = mutableListOf<CategorizationRuleEntity>()
+            val ruleArr = obj.optJSONArray("rules") ?: JSONArray()
+            for (i in 0 until ruleArr.length()) {
+                deserializeRule(ruleArr.getJSONObject(i).toString())?.let { rules.add(it) }
+            }
+            val budgets = mutableListOf<BudgetEntity>()
+            val budArr = obj.optJSONArray("budgets") ?: JSONArray()
+            for (i in 0 until budArr.length()) {
+                val o = budArr.getJSONObject(i)
+                budgets.add(
+                    BudgetEntity(
+                        id = o.optLong("id", 0L),
+                        categoryId = o.optLong("categoryId", 0L),
+                        subcategoryId = if (o.has("subcategoryId") && !o.isNull("subcategoryId")) o.optLong("subcategoryId") else null,
+                        monthYear = o.optString("monthYear", "DEFAULT"),
+                        budgetAmount = o.optDouble("budgetAmount", 0.0),
+                        alertThresholdPercent = o.optInt("alertThresholdPercent", 80),
+                        isRolloverEnabled = o.optBoolean("isRolloverEnabled", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    )
+                )
+            }
+            CategorySnapshot(cats, rules, budgets)
         } catch (_: Exception) {
             null
         }

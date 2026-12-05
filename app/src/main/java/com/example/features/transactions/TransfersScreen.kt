@@ -22,6 +22,8 @@ import com.example.data.local.entity.TransactionEntity
 import com.example.data.local.entity.TransactionType
 import com.example.ui.components.EmptyState
 import com.example.ui.components.MetricCard
+import com.example.ui.components.RankedBarCard
+import com.example.ui.components.RankedBarItem
 import com.example.ui.components.TransactionItemCard
 import com.example.ui.theme.*
 import com.example.utils.CurrencyFormatter
@@ -48,6 +50,20 @@ fun TransfersScreen(
 
     val transferTotal = remember(transferTxs) {
         transferTxs.sumOf { if (it.debitAmount > 0.0) it.debitAmount else it.amount }
+    }
+
+    val accounts by viewModel.accounts.collectAsState()
+    val accountTotals = remember(transferTxs, accounts) {
+        val namesById = accounts.associate { it.id to it.accountName }
+        transferTxs.groupBy { it.accountId }
+            .map { (accountId, txs) ->
+                RankedBarItem(
+                    accountId.toString(),
+                    namesById[accountId] ?: "Unknown account",
+                    txs.sumOf { if (it.debitAmount > 0.0) it.debitAmount else it.amount }
+                )
+            }
+            .sortedByDescending { it.amount }
     }
 
     LazyColumn(
@@ -98,7 +114,23 @@ fun TransfersScreen(
             }
         }
 
-        // 2. Action Bar
+        // 2. By account
+        if (accountTotals.isNotEmpty()) {
+            item(contentType = "breakdown") {
+                RankedBarCard(
+                    items = accountTotals,
+                    title = "By account",
+                    subtitle = "Transfer volume per account",
+                    itemNoun = "accounts",
+                    isRevealed = isRevealed,
+                    isPrivacyEnabled = privacyEnabled,
+                    onToggleReveal = { viewModel.revealAmountsTemporarily() },
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
+        }
+
+        // 3. Action Bar
         item {
             Row(
                 modifier = Modifier
@@ -126,7 +158,7 @@ fun TransfersScreen(
             }
         }
 
-        // 3. Transactions List
+        // 4. Transactions List
         if (transferTxs.isEmpty()) {
             item(contentType = "empty_state") {
                 EmptyState(

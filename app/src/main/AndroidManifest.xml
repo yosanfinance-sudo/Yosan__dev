@@ -71,6 +71,10 @@
         <receiver
             android:name=".features.updater.UpdateAlarmReceiver"
             android:exported="false" />
+        <service
+            android:name=".features.notifications.NotificationCheckJobService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
 
         <!-- Hand Cash Quick Log Widget -->
         <receiver
@@ -88,7 +92,7 @@
         <!-- Quick Cash Voice & Text Interactive Dialog Activity -->
         <activity
             android:name=".widget.QuickCashEntryActivity"
-            android:exported="true"
+            android:exported="false"
             android:theme="@style/Theme.QuickCashDialog"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTop">
