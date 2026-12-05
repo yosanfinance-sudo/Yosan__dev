@@ -256,15 +256,19 @@ fun ReportsScreen(
     }
 
     // Regenerate & Render PDF whenever filters, report type, or sync time change
+    // Fingerprint of the report's data, so an edit anywhere (amount, category, account,
+    // reimbursement) refreshes the live preview, not only adds and deletes.
+    val reportDataVersion = remember(filteredTransactions, filteredLoans, filteredCompanyExpenses, accounts, categories) {
+        java.util.Objects.hash(filteredTransactions, filteredLoans, filteredCompanyExpenses, accounts, categories)
+    }
+
     LaunchedEffect(
         selectedReportType, selectedDateRange, customStartDate, customEndDate,
-        selectedAccountId, selectedCategoryName, filteredTransactions.size,
-        filteredTransactions.firstOrNull()?.id, filteredTransactions.lastOrNull()?.id,
-        filteredLoans.size, filteredCompanyExpenses.size, userProfile?.name, isDataLoaded
+        selectedAccountId, selectedCategoryName, reportDataVersion, userProfile?.name, isDataLoaded
     ) {
         if (!isDataLoaded && allTransactions.isEmpty()) return@LaunchedEffect
 
-        val currentCacheKey = "${selectedReportType.name}_${selectedDateRange.name}_${customStartDate}_${customEndDate}_${selectedAccountId}_${selectedCategoryName}_${filteredTransactions.size}_${filteredTransactions.firstOrNull()?.id}_${filteredTransactions.lastOrNull()?.id}_${filteredLoans.size}_${filteredCompanyExpenses.size}_${userProfile?.name}"
+        val currentCacheKey = "${selectedReportType.name}_${selectedDateRange.name}_${customStartDate}_${customEndDate}_${selectedAccountId}_${selectedCategoryName}_${reportDataVersion}_${userProfile?.name}"
 
         if (ReportsPreviewCache.cacheKey == currentCacheKey && ReportsPreviewCache.cachedBitmaps.isNotEmpty()) {
             pdfPreviewBitmaps = ReportsPreviewCache.cachedBitmaps
@@ -638,7 +642,7 @@ fun ReportsScreen(
                 shape = RoundedCornerShape(10.dp),
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) {
-                Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp), tint = IncomeGreen)
+                Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(modifier = Modifier.width(3.dp))
                 Text("Save as Excel", fontSize = 11.sp, maxLines = 1)
             }

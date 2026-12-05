@@ -355,7 +355,7 @@ fun OfficialExpensesScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(8.dp)
-                                        .background(IncomeGreen, CircleShape)
+                                        .background(MaterialTheme.colorScheme.onSurfaceVariant, CircleShape)
                                 )
                             }
                         )
@@ -439,7 +439,7 @@ fun OfficialExpensesScreen(
                                     selectedExpenseIds.clear()
                                 }
                             ) {
-                                Text("Reimburse", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = IncomeGreen)
+                                Text("Reimburse", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                             TextButton(
                                 onClick = {
@@ -858,7 +858,7 @@ fun OfficialExpensesScreen(
                                         }
                                     },
                                     label = { Text("#STMT-${tx.id} - ${tx.description.take(16)} (₹${creditAmt.toInt()})", fontSize = 11.sp) },
-                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = IncomeGreen.copy(alpha = 0.2f))
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer)
                                 )
                             }
                         }
@@ -902,7 +902,7 @@ fun OfficialExpensesScreen(
                                 isApplied = false
                             },
                             label = { Text("Reimbursed", fontSize = 11.sp) },
-                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = IncomeGreen.copy(alpha = 0.2f))
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer)
                         )
                     }
 

@@ -120,6 +120,43 @@ fun DashboardScreen(
         DashboardCardConfigManager.parse(userProfile?.dashboardCardsConfig)
     }
 
+    // Trackers with nothing in them are folded into one row instead of showing Rs 0.00 cards.
+    var showEmptyTrackers by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val emptyTrackerTypes = remember(allTransactions, accountsList, summary) {
+        val empty = mutableSetOf<DashboardCardType>()
+        val cashOpening = accountsList.firstOrNull { it.accountType == com.example.data.local.entity.AccountType.CASH }?.openingBalance ?: 0.0
+        if (kotlin.math.abs(cashOpening) < 0.005 && allTransactions.none { viewModel.isCashTransaction(it) }) {
+            empty.add(DashboardCardType.HAND_CASH)
+        }
+        val lend = summary.lendingMetrics
+        if (lend.activeLoansCount == 0 && lend.settledLoansCount == 0 && lend.totalLent < 0.005) {
+            empty.add(DashboardCardType.LEND)
+        }
+        val borrow = summary.borrowingMetrics
+        if (borrow.activeBorrowCount == 0 && borrow.settledBorrowCount == 0 && borrow.totalBorrowed < 0.005) {
+            empty.add(DashboardCardType.BORROW)
+        }
+        if (allTransactions.none {
+                it.transactionType == TransactionType.INVESTMENT ||
+                        it.categoryName.contains("Investment", ignoreCase = true) ||
+                        it.categoryName.contains("Stock", ignoreCase = true) ||
+                        it.categoryName.contains("Mutual", ignoreCase = true)
+            }) {
+            empty.add(DashboardCardType.INVESTMENT)
+        }
+        if (allTransactions.none {
+                it.transactionType == TransactionType.TRANSFER ||
+                        it.categoryName.contains("Transfer", ignoreCase = true) ||
+                        it.categoryName.contains("Self", ignoreCase = true)
+            }) {
+            empty.add(DashboardCardType.ROTATIONAL)
+        }
+        empty
+    }
+    val hiddenEmptyTrackers = remember(cardsConfig, emptyTrackerTypes) {
+        cardsConfig.filter { it.isEnabled && it.type in emptyTrackerTypes }.map { it.type }
+    }
+
     var resumeTrigger by remember { mutableStateOf(0L) }
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -294,7 +331,7 @@ fun DashboardScreen(
                                 amount = totalAccountsBalance,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = if (totalAccountsBalance >= 0) IncomeGreen else ExpenseRed,
+                                color = if (totalAccountsBalance >= 0) MaterialTheme.colorScheme.onSurface else ExpenseRed,
                                 isRevealed = isRevealed,
                                 isPrivacyEnabled = privacyEnabled,
                                 onTap = { viewModel.revealAmountsTemporarily() }
@@ -332,12 +369,7 @@ fun DashboardScreen(
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Surface(
-                                                color = when (acc.accountType) {
-                                                    AccountType.CASH -> IncomeGreen.copy(alpha = 0.15f)
-                                                    AccountType.WALLET -> OutstandingAmber.copy(alpha = 0.15f)
-                                                    AccountType.CREDIT_CARD -> ExpenseRed.copy(alpha = 0.15f)
-                                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                                },
+                                                color = MaterialTheme.colorScheme.surfaceVariant,
                                                 shape = RoundedCornerShape(6.dp)
                                             ) {
                                                 Text(
@@ -345,12 +377,7 @@ fun DashboardScreen(
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     fontSize = 11.sp,
-                                                    color = when (acc.accountType) {
-                                                        AccountType.CASH -> IncomeGreen
-                                                        AccountType.WALLET -> OutstandingAmber
-                                                        AccountType.CREDIT_CARD -> ExpenseRed
-                                                        else -> MaterialTheme.colorScheme.primary
-                                                    },
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                                 )
                                             }
@@ -379,7 +406,7 @@ fun DashboardScreen(
                                             amount = acc.currentBalance,
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (acc.currentBalance >= 0) IncomeGreen else ExpenseRed,
+                                            color = if (acc.currentBalance >= 0) MaterialTheme.colorScheme.onSurface else ExpenseRed,
                                             isRevealed = isRevealed,
                                             isPrivacyEnabled = privacyEnabled,
                                             onTap = { viewModel.revealAmountsTemporarily() }
@@ -503,7 +530,7 @@ fun DashboardScreen(
 
         // Dynamic Dashboard Cards rendering based on user configuration (local-first, instant render)
         cardsConfig.forEach { cardItem ->
-                if (cardItem.isEnabled) {
+                if (cardItem.isEnabled && (showEmptyTrackers || cardItem.type !in emptyTrackerTypes)) {
                     when (cardItem.type) {
                         // Hand Cash Card
                         DashboardCardType.HAND_CASH -> {
@@ -549,7 +576,7 @@ fun DashboardScreen(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
-                                                    color = IncomeGreen.copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
                                                     shape = RoundedCornerShape(12.dp),
                                                     modifier = Modifier.size(40.dp)
                                                 ) {
@@ -557,7 +584,7 @@ fun DashboardScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.Payments,
                                                             contentDescription = "Hand Cash",
-                                                            tint = IncomeGreen,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(20.dp)
                                                         )
                                                     }
@@ -602,7 +629,7 @@ fun DashboardScreen(
                                                     amount = cashBalance,
                                                     style = MaterialTheme.typography.titleLarge,
                                                     fontWeight = FontWeight.Bold,
-                                                    color = if (cashBalance >= 0) IncomeGreen else ExpenseRed,
+                                                    color = if (cashBalance >= 0) MaterialTheme.colorScheme.onSurface else ExpenseRed,
                                                     isRevealed = isRevealed,
                                                     isPrivacyEnabled = privacyEnabled,
                                                     onTap = { viewModel.revealAmountsTemporarily() }
@@ -680,7 +707,7 @@ fun DashboardScreen(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
-                                                    color = ExpenseRed.copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
                                                     shape = CircleShape,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
@@ -688,7 +715,7 @@ fun DashboardScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.Person,
                                                             contentDescription = "Personal Expense",
-                                                            tint = ExpenseRed,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -786,7 +813,7 @@ fun DashboardScreen(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
-                                                    color = LendingIndigo.copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
                                                     shape = CircleShape,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
@@ -794,7 +821,7 @@ fun DashboardScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.BusinessCenter,
                                                             contentDescription = "Official Expense",
-                                                            tint = LendingIndigo,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -938,7 +965,7 @@ fun DashboardScreen(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
-                                                    color = IncomeGreen.copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
                                                     shape = CircleShape,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
@@ -946,7 +973,7 @@ fun DashboardScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.CallMade,
                                                             contentDescription = "Lend",
-                                                            tint = IncomeGreen,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -1046,7 +1073,7 @@ fun DashboardScreen(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
-                                                    color = OutstandingAmber.copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
                                                     shape = CircleShape,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
@@ -1054,7 +1081,7 @@ fun DashboardScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.CallReceived,
                                                             contentDescription = "Borrow",
-                                                            tint = OutstandingAmber,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -1161,7 +1188,7 @@ fun DashboardScreen(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
-                                                    color = Color(0xFF10B981).copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
                                                     shape = CircleShape,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
@@ -1169,7 +1196,7 @@ fun DashboardScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.TrendingUp,
                                                             contentDescription = "Investments",
-                                                            tint = Color(0xFF10B981),
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -1200,7 +1227,7 @@ fun DashboardScreen(
                                             amount = investTotal,
                                             style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color(0xFF10B981),
+                                            color = MaterialTheme.colorScheme.onSurface,
                                             isRevealed = isRevealed,
                                             isPrivacyEnabled = privacyEnabled,
                                             onTap = { viewModel.revealAmountsTemporarily() }
@@ -1245,7 +1272,7 @@ fun DashboardScreen(
                                         ) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
-                                                    color = TransferSlate.copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
                                                     shape = CircleShape,
                                                     modifier = Modifier.size(36.dp)
                                                 ) {
@@ -1253,7 +1280,7 @@ fun DashboardScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.SyncAlt,
                                                             contentDescription = "Rotational Transfers",
-                                                            tint = TransferSlate,
+                                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
                                                     }
@@ -1419,7 +1446,7 @@ fun DashboardScreen(
                                     items = categoryBreakdown,
                                     title = "Spending by Category",
                                     icon = Icons.Default.TrendingDown,
-                                    iconTint = ExpenseRed,
+                                    iconTint = MaterialTheme.colorScheme.primary,
                                     showEmptyState = true,
                                     emptyMessage = "No expense transactions recorded yet.",
                                     onCategoryClick = { catName ->
@@ -1444,7 +1471,7 @@ fun DashboardScreen(
                                     items = categoryIncomeBreakdown,
                                     title = "Income by Category",
                                     icon = Icons.Default.TrendingUp,
-                                    iconTint = IncomeGreen,
+                                    iconTint = MaterialTheme.colorScheme.primary,
                                     showEmptyState = true,
                                     emptyMessage = "No income transactions recorded yet.",
                                     onCategoryClick = { catName ->
@@ -1464,6 +1491,55 @@ fun DashboardScreen(
                     }
                 }
             }
+
+        // One compact row for the trackers that have nothing in them yet
+        if (hiddenEmptyTrackers.isNotEmpty()) {
+            item(key = "dashboard_empty_trackers", contentType = "dashboard_card") {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable {
+                            HapticHelper.vibrateClick(context)
+                            showEmptyTrackers = !showEmptyTrackers
+                        },
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${hiddenEmptyTrackers.size} empty trackers",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = hiddenEmptyTrackers.joinToString(", ") { it.title },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = if (showEmptyTrackers) "Hide" else "Show",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
     }
 
     activeDialogTitle?.let { title ->

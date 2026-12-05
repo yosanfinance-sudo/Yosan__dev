@@ -477,7 +477,10 @@ fun TransactionsScreen(
                         onClick = { showBatchCompanyDialog = true },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = LendingIndigo)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
                     ) {
                         Icon(
                             imageVector = Icons.Default.Business,
@@ -528,7 +531,7 @@ fun TransactionsScreen(
                     text = "Statement Records",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -547,19 +550,21 @@ fun TransactionsScreen(
                         icon = Icons.Default.CompareArrows,
                         label = "Audit",
                         contentDescription = "Audit / Comparer",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { showComparerDialog = true }
                     )
                     StatementHeaderAction(
                         icon = Icons.Default.FileUpload,
                         label = "Import",
                         contentDescription = "Import Statement",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = onNavigateToImport
                     )
                     StatementHeaderAction(
                         icon = Icons.Default.DeleteOutline,
                         label = "Delete",
                         contentDescription = "Delete All",
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { showDeleteAllDialog = true }
                     )
                 }
@@ -947,7 +952,6 @@ fun TransactionsScreen(
             val privacyEnabled = userProfile?.isPrivacyBlurEnabled ?: true
             val statementListState = androidx.compose.foundation.lazy.rememberLazyListState()
             val onToggleReveal = remember(viewModel) { { viewModel.revealAmountsTemporarily() } }
-            val onDeleteTx = remember(viewModel) { { id: Long -> viewModel.deleteTransaction(id) } }
 
             LaunchedEffect(selectedTxIds.size) {
                 if (selectedTxIds.isNotEmpty()) {
@@ -997,8 +1001,7 @@ fun TransactionsScreen(
                                 isPrivacyEnabled = privacyEnabled,
                                 onToggleReveal = onToggleReveal,
                                 onClick = { selectedTxIds.remove(tx.id) },
-                                onLongClick = { selectedTxIds.remove(tx.id) },
-                                onDelete = { onDeleteTx(tx.id) }
+                                onLongClick = { selectedTxIds.remove(tx.id) }
                             )
                         }
                         item(key = "pinned_selected_divider", contentType = "divider") {
@@ -1018,7 +1021,7 @@ fun TransactionsScreen(
                                 text = DateUtils.formatForDisplay(date),
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 10.dp, bottom = 4.dp)
                             )
                         }
@@ -1051,8 +1054,7 @@ fun TransactionsScreen(
                                             selectedTxIds.add(tx.id)
                                         }
                                     }
-                                },
-                                onDelete = { onDeleteTx(tx.id) }
+                                }
                             )
                         }
                     }

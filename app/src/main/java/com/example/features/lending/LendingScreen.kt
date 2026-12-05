@@ -296,7 +296,7 @@ fun LendSetCard(
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
     val isSettled = loan.remainingAmount <= 0.0 || loan.status == LoanStatus.PAID
-    val statusColor = if (isSettled) IncomeGreen else OutstandingAmber
+    val statusColor = if (isSettled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
     val progress = if (loan.amount > 0) (loan.amountRepaid / loan.amount).toFloat().coerceIn(0f, 1f) else 0f
 
     if (showDeleteConfirm) {

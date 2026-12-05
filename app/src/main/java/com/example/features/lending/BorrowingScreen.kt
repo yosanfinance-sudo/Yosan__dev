@@ -385,7 +385,7 @@ fun BorrowSetCard(
     var isExpanded by remember { mutableStateOf(false) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val statusColor = if (summary.isSettled) IncomeGreen else OutstandingAmber
+    val statusColor = if (summary.isSettled) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
 
     if (showDeleteConfirm) {
         AlertDialog(

@@ -282,14 +282,15 @@ fun AddTransactionSheet(
             ) {
                 items(availableTabs) { tab ->
                     val isSelected = selectedTab == tab
+                    val selectedTabFill = MaterialTheme.colorScheme.primaryContainer
                     val (label, selectedColor) = when (tab) {
-                        AddTab.EXPENSE -> "Expense" to ExpenseRed.copy(alpha = 0.2f)
-                        AddTab.INCOME -> "Income" to IncomeGreen.copy(alpha = 0.2f)
-                        AddTab.TRANSFER -> "Transfer" to TransferSlate.copy(alpha = 0.2f)
-                        AddTab.LEND_MONEY -> "Lend Money" to LendingIndigo.copy(alpha = 0.2f)
-                        AddTab.BORROW_MONEY -> "Borrow Money" to OutstandingAmber.copy(alpha = 0.2f)
-                        AddTab.INVESTMENT -> "Investment" to OutstandingAmber.copy(alpha = 0.2f)
-                        AddTab.COMPANY_EXPENSE -> "Company" to CompanySky.copy(alpha = 0.2f)
+                        AddTab.EXPENSE -> "Expense" to selectedTabFill
+                        AddTab.INCOME -> "Income" to selectedTabFill
+                        AddTab.TRANSFER -> "Transfer" to selectedTabFill
+                        AddTab.LEND_MONEY -> "Lend Money" to selectedTabFill
+                        AddTab.BORROW_MONEY -> "Borrow Money" to selectedTabFill
+                        AddTab.INVESTMENT -> "Investment" to selectedTabFill
+                        AddTab.COMPANY_EXPENSE -> "Company" to selectedTabFill
                     }
                     FilterChip(
                         selected = isSelected,
@@ -507,11 +508,6 @@ fun AddTransactionSheet(
                         }
                         items(filteredCats) { cat ->
                             val isSelected = selectedCategory?.id == cat.id
-                            val catColor = try {
-                                Color(android.graphics.Color.parseColor(cat.colorHex))
-                            } catch (_: Exception) {
-                                MaterialTheme.colorScheme.primary
-                            }
                             FilterChip(
                                 selected = isSelected,
                                 onClick = {
@@ -527,22 +523,13 @@ fun AddTransactionSheet(
                                     }
                                 },
                                 label = { Text(cat.name) },
-                                leadingIcon = {
-                                    if (isSelected) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(10.dp)
-                                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                                .background(catColor)
-                                        )
-                                    }
-                                },
+                                leadingIcon = if (isSelected) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = catColor.copy(alpha = 0.2f),
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                     selectedLabelColor = MaterialTheme.colorScheme.onSurface,
-                                    selectedLeadingIconColor = catColor
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.primary
                                 )
                             )
                         }
@@ -1236,15 +1223,7 @@ fun AddTransactionSheet(
                     .height(50.dp)
                     .testTag("save_transaction_button"),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = when (selectedTab) {
-                        AddTab.EXPENSE -> ExpenseRed
-                        AddTab.INCOME -> IncomeGreen
-                        AddTab.LEND_MONEY -> LendingIndigo
-                        AddTab.BORROW_MONEY -> OutstandingAmber
-                        AddTab.INVESTMENT -> OutstandingAmber
-                        AddTab.COMPANY_EXPENSE -> CompanySky
-                        AddTab.TRANSFER -> TransferSlate
-                    }
+                    containerColor = MaterialTheme.colorScheme.primary
                 )
             ) {
                 Text(

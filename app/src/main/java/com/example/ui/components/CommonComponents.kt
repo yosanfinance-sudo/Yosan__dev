@@ -105,13 +105,13 @@ fun MetricCard(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(CircleShape)
-                        .background(iconColor.copy(alpha = 0.12f)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = title,
-                        tint = iconColor,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -139,6 +139,29 @@ fun MetricCard(
 }
 
 private val LEND_ID_REGEX = Regex("""#(LEND[-_ ]*\d+)""", RegexOption.IGNORE_CASE)
+private val BANK_PREFIX_REGEX = Regex("""^([A-Z]{4}0[A-Z0-9]{6}|UPI|IMPS|NEFT|RTGS|MMT|BIL|POS|ACH)$""", RegexOption.IGNORE_CASE)
+private val LEADING_DIGITS_REGEX = Regex("""^\d+\s+""")
+private val PAYEE_PREFIX_REGEX = Regex("""^(TO|FROM|BY)\s*:\s*""", RegexOption.IGNORE_CASE)
+
+/**
+ * Display-only: turns a raw bank narration such as "YESB0YBLUPI/5050 Tea Shop /XXXX"
+ * into "Tea Shop". The stored description is never changed, and anything that does not
+ * start with a bank code (IFSC, UPI, IMPS, NEFT...) is returned as it is.
+ */
+fun cleanTransactionTitle(raw: String): String {
+    if (!raw.contains('/')) return raw
+    val parts = raw.split('/').map { it.trim() }
+    if (parts.isEmpty() || !BANK_PREFIX_REGEX.matches(parts.first())) return raw
+    val candidate = parts.drop(1).asSequence()
+        .map { it.replace(LEADING_DIGITS_REGEX, "").replace(PAYEE_PREFIX_REGEX, "").trim() }
+        .firstOrNull { part ->
+            part.length >= 3 &&
+                !part.contains("XXX", ignoreCase = true) &&
+                !BANK_PREFIX_REGEX.matches(part) &&
+                part.count { it.isLetter() || it == ' ' || it == '.' || it == '&' } >= part.length * 0.8
+        }
+    return candidate ?: raw
+}
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -167,6 +190,9 @@ fun TransactionItemCard(
         TransactionType.TRANSFER -> if (transaction.creditAmount > 0) IncomeGreen else TransferSlate
         else -> MaterialTheme.colorScheme.onSurface
     }
+
+    // Only money in/out keeps its hue on the amount; the avatar stays neutral.
+    val avatarTint = MaterialTheme.colorScheme.onSurfaceVariant
 
     val typeIcon = when (transaction.transactionType) {
         TransactionType.INCOME -> Icons.Default.ArrowDownward
@@ -219,13 +245,13 @@ fun TransactionItemCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(amountColor.copy(alpha = 0.12f)),
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = typeIcon,
                     contentDescription = transaction.transactionType.name,
-                    tint = amountColor,
+                    tint = avatarTint,
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -250,7 +276,7 @@ fun TransactionItemCard(
                             "#LEND-${transaction.id}"
                         }
                     } else {
-                        transaction.description
+                        cleanTransactionTitle(transaction.description)
                     }
                 }
 
@@ -303,28 +329,18 @@ fun TransactionItemCard(
                         )
                         if (!transaction.subcategoryName.isNullOrBlank()) {
                             Spacer(modifier = Modifier.width(4.dp))
-                            Surface(
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = transaction.subcategoryName!!,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
-                                )
-                            }
+                            Text(
+                                text = "· ${transaction.subcategoryName}",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
                         }
                         val idTag = transaction.advanceId?.takeIf { it.isNotBlank() }
                             ?: transaction.referenceNumber.takeIf { it.startsWith("LEND", true) || it.startsWith("BORROW", true) || it.startsWith("ADV", true) }
                         if (!idTag.isNullOrBlank() && !displayTitle.startsWith("#")) {
-                            val (tagBg, tagFg) = when {
-                                idTag.startsWith("LEND", true) || transaction.transactionType == TransactionType.LENDING -> LendingIndigo.copy(alpha = 0.15f) to LendingIndigo
-                                idTag.startsWith("BORROW", true) || transaction.transactionType == TransactionType.BORROWING -> OutstandingAmber.copy(alpha = 0.15f) to OutstandingAmber
-                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f) to MaterialTheme.colorScheme.primary
-                            }
+                            val tagBg = MaterialTheme.colorScheme.surfaceVariant
+                            val tagFg = MaterialTheme.colorScheme.onSurfaceVariant
                             Spacer(modifier = Modifier.width(4.dp))
                             Surface(
                                 color = tagBg,
@@ -339,9 +355,9 @@ fun TransactionItemCard(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = DateUtils.formatForDisplay(transaction.transactionDate),
+                            text = "· " + DateUtils.formatForDisplay(transaction.transactionDate),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 12.sp,
@@ -389,34 +405,18 @@ fun CategoryChip(
     modifier: Modifier = Modifier,
     colorHex: String? = null
 ) {
-    val fallbackColor = MaterialTheme.colorScheme.primaryContainer
-    val chipColor = remember(colorHex, fallbackColor) {
-        if (colorHex != null) {
-            try {
-                Color(android.graphics.Color.parseColor(colorHex))
-            } catch (e: Exception) {
-                fallbackColor
-            }
-        } else {
-            fallbackColor
-        }
-    }
-
-    Surface(
-        modifier = modifier.clip(RoundedCornerShape(6.dp)),
-        color = chipColor.copy(alpha = 0.18f)
-    ) {
-        Text(
-            text = categoryName,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = if (colorHex != null) chipColor else MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            fontSize = 11.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    // Plain grey text: category colors are no longer shown as colored pills,
+    // so colorHex is accepted for existing callers but not drawn.
+    Text(
+        text = categoryName,
+        style = MaterialTheme.typography.bodySmall,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier,
+        fontSize = 12.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
 }
 
 @Composable
@@ -438,14 +438,10 @@ fun DonutCategoryChart(
     var isExpanded by remember { mutableStateOf(false) }
     val displayItems = if (isExpanded || items.size <= 5) items else items.take(5)
 
-    val parsedItemColors = remember(items) {
-        items.map { item ->
-            try {
-                Color(android.graphics.Color.parseColor(item.colorHex))
-            } catch (e: Exception) {
-                ExpenseRed
-            }
-        }
+    // One hue: every category uses the accent, fading by rank, so order reads from bar length.
+    val accent = MaterialTheme.colorScheme.primary
+    val parsedItemColors = remember(items, accent) {
+        items.indices.map { index -> accent.copy(alpha = (1f - index * 0.15f).coerceAtLeast(0.35f)) }
     }
 
     val isFloating = LocalFloatingEffectEnabled.current
@@ -510,44 +506,10 @@ fun DonutCategoryChart(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Donut Chart Canvas - renders all slices
-                Box(
-                    modifier = Modifier.size(110.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.size(100.dp)) {
-                        var startAngle = -90f
-                        val strokeWidth = 18.dp.toPx()
-
-                        items.forEachIndexed { index, item ->
-                            val sweep = (item.percentage / 100f) * 360f
-                            val color = parsedItemColors.getOrElse(index) { ExpenseRed }
-                            drawArc(
-                                color = color,
-                                startAngle = startAngle,
-                                sweepAngle = sweep.coerceAtLeast(1.5f),
-                                useCenter = false,
-                                style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-                                size = Size(size.width, size.height)
-                            )
-                            startAngle += sweep
-                        }
-                    }
-                    Text(
-                        text = "${items.size}\nCats",
-                        style = MaterialTheme.typography.labelSmall,
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(16.dp))
-
-                // Legend / Leaderboard
+                // Ranked bars (replaces the multi-color donut)
                 Column(modifier = Modifier.weight(1f)) {
                     displayItems.forEachIndexed { index, catItem ->
-                        val color = parsedItemColors.getOrElse(index) { ExpenseRed }
+                        val color = parsedItemColors.getOrElse(index) { accent }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -563,14 +525,7 @@ fun DonutCategoryChart(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(10.dp)
-                                        .clip(CircleShape)
-                                        .background(color)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
+                                Column(modifier = Modifier.fillMaxWidth()) {
                                     Text(
                                         text = catItem.categoryName,
                                         style = MaterialTheme.typography.bodyMedium,
@@ -584,6 +539,22 @@ fun DonutCategoryChart(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         fontSize = 12.sp
                                     )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(4.dp)
+                                            .clip(RoundedCornerShape(2.dp))
+                                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth((catItem.percentage / 100f).coerceIn(0.02f, 1f))
+                                                .height(4.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(color)
+                                        )
+                                    }
                                     if (catItem.subcategories.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(3.dp))
                                         Row(
@@ -592,14 +563,14 @@ fun DonutCategoryChart(
                                         ) {
                                             catItem.subcategories.take(3).forEach { sub ->
                                                 Surface(
-                                                    color = color.copy(alpha = 0.12f),
+                                                    color = MaterialTheme.colorScheme.surfaceVariant,
                                                     shape = RoundedCornerShape(4.dp)
                                                 ) {
                                                     Text(
                                                         text = "${sub.subcategoryName}: ${String.format(java.util.Locale.US, "%.0f", sub.percentage)}%",
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontSize = 11.sp,
-                                                        color = color,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                                                     )
                                                 }

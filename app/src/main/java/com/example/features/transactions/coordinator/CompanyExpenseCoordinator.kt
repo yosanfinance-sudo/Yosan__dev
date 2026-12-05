@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.room.withTransaction
+import com.example.features.rules.CategorizationEngine
 
 class CompanyExpenseCoordinator(
     private val database: AppDatabase,
@@ -35,10 +37,34 @@ class CompanyExpenseCoordinator(
     fun scanForCompanyExpenses() {
         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
             try {
+                val customKeyword = appPreferences?.officialExpenseKeyword?.ifBlank { "Company" } ?: "Company"
+                val normalizedKeyword = CategorizationEngine.normalize(customKeyword)
+                fun hasKeyword(text: String): Boolean =
+                    normalizedKeyword.isNotBlank() && " ${CategorizationEngine.normalize(text)} ".contains(" $normalizedKeyword ")
+
+                // Mark up front: an uncategorized expense whose description holds the user's
+                // official keyword is filed as Official Expense straight away, without a prompt.
+                if (normalizedKeyword.isNotBlank()) {
+                    val toMark = database.transactionDao().getUncategorizedTransactions().filter { tx ->
+                        tx.transactionType == TransactionType.EXPENSE && tx.creditAmount <= 0.0 && hasKeyword(tx.description)
+                    }
+                    if (toMark.isNotEmpty()) {
+                        val officialCategory = database.categoryDao().getCategoryByName("Official Expense")
+                        database.withTransaction {
+                            toMark.forEach { tx ->
+                                database.transactionDao().updateTransactionCategory(
+                                    tx.id,
+                                    officialCategory?.id,
+                                    officialCategory?.name ?: "Official Expense",
+                                    TransactionType.EXPENSE
+                                )
+                            }
+                        }
+                    }
+                }
+
                 val transactions = database.transactionDao().getAllTransactionsList()
                 val expenses = database.companyExpenseDao().getAllCompanyExpensesList()
-
-                val customKeyword = appPreferences?.officialExpenseKeyword?.ifBlank { "Company" } ?: "Company"
 
                 // Check for Reimbursements against outstanding company expenses
                 if (expenses.isNotEmpty()) {
@@ -96,12 +122,48 @@ class CompanyExpenseCoordinator(
                     )
                 }
 
-                _pendingCompanyExpenses.value = unlogged
-                if (unlogged.isNotEmpty()) {
-                    _companyExpensePrompt.value = unlogged.first()
+                // Keyword or Official Expense matches are logged automatically; only the looser
+                // guesses ("company", "corporate", ...) still ask first.
+                val autoIds = debits.filter { debit ->
+                    debit.categoryName.equals("Official Expense", ignoreCase = true) || hasKeyword(debit.description)
+                }.map { it.id }.toSet()
+                val (autoLog, needsPrompt) = unlogged.partition { it.transactionId in autoIds }
+                if (autoLog.isNotEmpty()) {
+                    val logged = insertCompanyExpenses(autoLog)
+                    if (logged > 0) showMessage("$logged official expenses logged successfully")
+                }
+
+                _pendingCompanyExpenses.value = needsPrompt
+                if (needsPrompt.isNotEmpty()) {
+                    _companyExpensePrompt.value = needsPrompt.first()
                 }
             } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
         }
+    }
+
+    private suspend fun insertCompanyExpenses(prompts: List<CompanyExpensePrompt>): Int {
+        val currentExpenses = database.companyExpenseDao().getAllCompanyExpensesList()
+        var loggedCount = 0
+        prompts.forEach { prompt ->
+            val existingExp = currentExpenses.find {
+                it.date == prompt.date && Math.abs(it.amount - prompt.amount) < 0.01 && it.reason.equals(prompt.description, ignoreCase = true)
+            }
+            if (existingExp == null) {
+                repository.insertCompanyExpense(
+                    CompanyExpenseEntity(
+                        date = prompt.date,
+                        amount = prompt.amount,
+                        reason = prompt.description,
+                        companyName = "Corporate",
+                        category = "Official Expense",
+                        paymentMethod = "Corporate Card / UPI",
+                        notes = ""
+                    )
+                )
+                loggedCount++
+            }
+        }
+        return loggedCount
     }
 
     fun logAllPendingCompanyExpenses() {
