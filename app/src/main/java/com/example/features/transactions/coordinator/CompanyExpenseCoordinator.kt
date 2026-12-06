@@ -23,8 +23,10 @@ class CompanyExpenseCoordinator(
     private val scope: CoroutineScope,
     private val getCompanyExpensesUseCase: GetCompanyExpensesUseCase,
     private val showMessage: (String) -> Unit,
-    private val appPreferences: com.example.utils.AppPreferences? = null
+    private val appPreferences: com.example.utils.AppPreferences? = null,
+    private val undoCoordinator: UndoCoordinator? = null
 ) {
+    private val keywordTagger = OfficialKeywordTagger(database)
     val companyExpenses: StateFlow<List<CompanyExpenseEntity>> = getCompanyExpensesUseCase()
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -37,31 +39,15 @@ class CompanyExpenseCoordinator(
     fun scanForCompanyExpenses() {
         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
             try {
-                val customKeyword = appPreferences?.officialExpenseKeyword?.ifBlank { "Company" } ?: "Company"
-                val normalizedKeyword = CategorizationEngine.normalize(customKeyword)
-                fun hasKeyword(text: String): Boolean =
-                    normalizedKeyword.isNotBlank() && " ${CategorizationEngine.normalize(text)} ".contains(" $normalizedKeyword ")
+                // No keyword until the user sets one, so Official Expenses start empty
+                val customKeyword = appPreferences?.officialExpenseKeyword.orEmpty()
+                val hasCustomKeyword = customKeyword.isNotBlank()
+                fun hasKeyword(text: String): Boolean = OfficialKeywordTagger.matchesKeyword(customKeyword, text)
 
                 // Mark up front: an uncategorized expense whose description holds the user's
                 // official keyword is filed as Official Expense straight away, without a prompt.
-                if (normalizedKeyword.isNotBlank()) {
-                    val toMark = database.transactionDao().getUncategorizedTransactions().filter { tx ->
-                        tx.transactionType == TransactionType.EXPENSE && tx.creditAmount <= 0.0 && hasKeyword(tx.description)
-                    }
-                    if (toMark.isNotEmpty()) {
-                        val officialCategory = database.categoryDao().getCategoryByName("Official Expense")
-                        database.withTransaction {
-                            toMark.forEach { tx ->
-                                database.transactionDao().updateTransactionCategory(
-                                    tx.id,
-                                    officialCategory?.id,
-                                    officialCategory?.name ?: "Official Expense",
-                                    TransactionType.EXPENSE
-                                )
-                            }
-                        }
-                    }
-                }
+                // The tagger remembers the earlier state so a keyword change can revert it.
+                keywordTagger.tag(customKeyword)
 
                 val transactions = database.transactionDao().getAllTransactionsList()
                 val expenses = database.companyExpenseDao().getAllCompanyExpensesList()
@@ -70,7 +56,7 @@ class CompanyExpenseCoordinator(
                 if (expenses.isNotEmpty()) {
                     val credits = transactions.filter {
                         (it.creditAmount > 0.0 || (it.amount > 0.0 && it.transactionType == TransactionType.INCOME)) &&
-                        (it.description.contains(customKeyword, ignoreCase = true) ||
+                        ((hasCustomKeyword && it.description.contains(customKeyword, ignoreCase = true)) ||
                          it.description.contains("company", ignoreCase = true) ||
                          it.description.contains("reimbursement", ignoreCase = true) ||
                          it.description.contains("claim", ignoreCase = true))
@@ -98,8 +84,8 @@ class CompanyExpenseCoordinator(
                     (it.debitAmount > 0.0 || (it.amount > 0.0 && it.transactionType == TransactionType.EXPENSE)) &&
                     (it.categoryName.equals("Official Expense", ignoreCase = true) ||
                      it.categoryName.contains("official", ignoreCase = true) ||
-                     it.categoryName.contains(customKeyword, ignoreCase = true) ||
-                     it.description.contains(customKeyword, ignoreCase = true) ||
+                     (hasCustomKeyword && it.categoryName.contains(customKeyword, ignoreCase = true)) ||
+                     (hasCustomKeyword && it.description.contains(customKeyword, ignoreCase = true)) ||
                      it.description.contains("official", ignoreCase = true) ||
                      it.description.contains("reimbursement", ignoreCase = true) ||
                      it.description.contains("corp claim", ignoreCase = true) ||
@@ -130,7 +116,11 @@ class CompanyExpenseCoordinator(
                 val (autoLog, needsPrompt) = unlogged.partition { it.transactionId in autoIds }
                 if (autoLog.isNotEmpty()) {
                     val logged = insertCompanyExpenses(autoLog)
-                    if (logged > 0) showMessage("$logged official expenses logged successfully")
+                    val descriptionById = debits.associate { it.id to it.description }
+                    logged.forEach { (txId, expenseId) ->
+                        if (hasKeyword(descriptionById[txId].orEmpty())) keywordTagger.rememberLoggedClaim(txId, expenseId)
+                    }
+                    if (logged.isNotEmpty()) showMessage("${logged.size} official expenses logged successfully")
                 }
 
                 _pendingCompanyExpenses.value = needsPrompt
@@ -141,15 +131,16 @@ class CompanyExpenseCoordinator(
         }
     }
 
-    private suspend fun insertCompanyExpenses(prompts: List<CompanyExpensePrompt>): Int {
+    /** Logs claims for [prompts] that aren't logged yet; returns transaction id to new claim id. */
+    private suspend fun insertCompanyExpenses(prompts: List<CompanyExpensePrompt>): Map<Long, Long> {
         val currentExpenses = database.companyExpenseDao().getAllCompanyExpensesList()
-        var loggedCount = 0
+        val logged = mutableMapOf<Long, Long>()
         prompts.forEach { prompt ->
             val existingExp = currentExpenses.find {
                 it.date == prompt.date && Math.abs(it.amount - prompt.amount) < 0.01 && it.reason.equals(prompt.description, ignoreCase = true)
             }
             if (existingExp == null) {
-                repository.insertCompanyExpense(
+                val newId = repository.insertCompanyExpense(
                     CompanyExpenseEntity(
                         date = prompt.date,
                         amount = prompt.amount,
@@ -160,10 +151,51 @@ class CompanyExpenseCoordinator(
                         notes = ""
                     )
                 )
-                loggedCount++
+                logged[prompt.transactionId] = newId
             }
         }
-        return loggedCount
+        return logged
+    }
+
+    /**
+     * Saves the official keyword. Transactions the old keyword filed as Official Expense that the
+     * new one doesn't match go back to how they were, with the claims it logged by itself; the
+     * change can be undone from Undo & action history.
+     */
+    fun changeOfficialKeyword(userEmail: String?, newKeyword: String, onDone: (String) -> Unit = {}) {
+        val prefs = appPreferences ?: return
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val clean = newKeyword.trim()
+                val oldKeyword = prefs.getOfficialExpenseKeywordForUser(userEmail)
+                // Before 1.1.59 an unset keyword silently meant "Company"
+                val legacyKeyword = oldKeyword.ifBlank {
+                    if (prefs.hasStoredOfficialExpenseKeyword()) "" else OfficialKeywordTagger.LEGACY_DEFAULT_KEYWORD
+                }
+                prefs.setOfficialExpenseKeywordForUser(userEmail, clean)
+                prefs.officialExpenseKeyword = clean
+
+                val reverted = keywordTagger.revert(clean, legacyKeyword)
+                if (reverted.official.isNotEmpty() || !oldKeyword.equals(clean, ignoreCase = true)) {
+                    undoCoordinator?.recordUndoAction(
+                        actionType = UndoCoordinator.CHANGE_OFFICIAL_KEYWORD,
+                        description = if (clean.isBlank()) "Cleared official keyword" else "Official keyword set to '$clean'",
+                        previousTxs = reverted.official,
+                        newTxs = reverted.restored,
+                        snapshotJson = org.json.JSONObject()
+                            .put("keyword", oldKeyword)
+                            .put("email", userEmail.orEmpty())
+                            .toString()
+                    )
+                }
+                scanForCompanyExpenses()
+                val base = if (clean.isBlank()) "Official expense keyword cleared" else "Official expense keyword set to '$clean'"
+                val message = if (reverted.official.isEmpty()) base else "$base. ${reverted.official.size} transactions moved back out of Official Expense."
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { onDone(message) }
+            } catch (e: Exception) {
+                android.util.Log.w("YosanDB", "Official keyword change failed", e)
+            }
+        }
     }
 
     fun logAllPendingCompanyExpenses() {

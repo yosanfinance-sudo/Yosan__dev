@@ -24,12 +24,12 @@ class FeedbackController {
         });
       }
 
-      // 2. Validate Rating
+      // 2. Validate Rating (0 = not rated: the app's stars start empty and rating is optional)
       const numRating = parseInt(rating, 10);
-      if (isNaN(numRating) || numRating < 1 || numRating > 5) {
+      if (isNaN(numRating) || numRating < 0 || numRating > 5) {
         return res.status(400).json({
           error: 'INVALID_RATING',
-          message: 'Rating must be an integer between 1 and 5'
+          message: 'Rating must be an integer between 0 (not rated) and 5'
         });
       }
 

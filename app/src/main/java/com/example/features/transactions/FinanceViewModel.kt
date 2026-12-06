@@ -479,7 +479,12 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         database = database,
         repository = repository,
         scope = viewModelScope,
-        showMessage = ::showMessage
+        showMessage = ::showMessage,
+        appPreferences = com.example.utils.AppPreferences(getApplication()),
+        onUndone = { actionType ->
+            // Claims for transactions filed again under the old keyword are logged by the scan
+            if (actionType == UndoCoordinator.CHANGE_OFFICIAL_KEYWORD) companyExpenseCoordinator.scanForCompanyExpenses()
+        }
     )
 
     private val categoryRuleCoordinator: CategoryRuleCoordinator = CategoryRuleCoordinator(
@@ -498,7 +503,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         scope = viewModelScope,
         getCompanyExpensesUseCase = getCompanyExpensesUseCase,
         showMessage = ::showMessage,
-        appPreferences = com.example.utils.AppPreferences(getApplication())
+        appPreferences = com.example.utils.AppPreferences(getApplication()),
+        undoCoordinator = undoCoordinator
     )
 
     private val advanceCoordinator: AdvanceCoordinator = AdvanceCoordinator(
@@ -760,6 +766,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
             val debit = if (pending.transactionType == TransactionType.EXPENSE) pending.amount else 0.0
             val credit = if (pending.transactionType == TransactionType.INCOME) pending.amount else 0.0
+            // The picked category decides the type (e.g. Borrow -> BORROWING), as it does on a transaction
+            val resolvedType = approvedType(pending, if (isCatAssigned) finalCatId else null, finalCatName)
 
             val tx = TransactionEntity(
                 accountId = finalAccountId,
@@ -768,7 +776,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 debitAmount = debit,
                 creditAmount = credit,
                 amount = pending.amount,
-                transactionType = pending.transactionType,
+                transactionType = resolvedType,
                 categoryId = finalCatId,
                 categoryName = finalCatName,
                 subcategoryId = if (isCatAssigned) finalSubcatId else null,
@@ -797,6 +805,17 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    /** Type for an approved SMS/notification row filed under category [categoryId] / [categoryName]. */
+    private suspend fun approvedType(pending: PendingTransactionEntity, categoryId: Long?, categoryName: String): TransactionType {
+        if (pending.transactionType != TransactionType.INCOME && pending.transactionType != TransactionType.EXPENSE) return pending.transactionType
+        val category = categoryId?.let { database.categoryDao().getCategoryById(it) }
+            ?: categoryName.takeIf { categoryId != null }?.let { database.categoryDao().getCategoryByName(it) }
+        val root = category?.parentCategoryId?.let { database.categoryDao().getCategoryById(it) } ?: category
+        return com.example.features.transactions.coordinator.CategoryTransactionType.resolve(
+            root, isCredit = pending.transactionType == TransactionType.INCOME
+        )
+    }
+
     fun approveAllPendingTransactions(items: List<PendingTransactionEntity>) {
         viewModelScope.launch(Dispatchers.IO) {
             val approved = items.map { pending ->
@@ -811,7 +830,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                     debitAmount = debit,
                     creditAmount = credit,
                     amount = pending.amount,
-                    transactionType = pending.transactionType,
+                    transactionType = approvedType(pending, if (isCatAssigned) pending.categoryId else null, pending.categoryName),
                     categoryId = if (isCatAssigned) pending.categoryId else null,
                     categoryName = if (isCatAssigned) pending.categoryName else "Uncategorized",
                     subcategoryId = if (isCatAssigned) pending.subcategoryId else null,
@@ -1204,6 +1223,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun deleteCategory(id: Long) = categoryRuleCoordinator.deleteCategory(id)
     fun reassignAndDeleteCategory(id: Long, fallbackCategoryId: Long, fallbackCategoryName: String) = categoryRuleCoordinator.reassignAndDeleteCategory(id, fallbackCategoryId, fallbackCategoryName)
     fun updateCategory(category: CategoryEntity) = categoryRuleCoordinator.updateCategory(category)
+    suspend fun keptTransferCategoryIds(): Set<Long> = categoryRuleCoordinator.keptTransferCategoryIds()
+    fun keepTransferCategories(ids: Collection<Long>) = categoryRuleCoordinator.keepTransferCategories(ids)
+    fun retypeCategories(ids: Collection<Long>, newType: CategoryType) = categoryRuleCoordinator.retypeCategories(ids, newType)
     fun moveSubcategoryAndDelete(id: Long, targetSubId: Long?) = categoryRuleCoordinator.moveSubcategoryAndDelete(id, targetSubId)
 
     // Delegated Undo Methods
@@ -1215,6 +1237,9 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     fun undoLastAction() = undoCoordinator.undoLastAction()
     fun undoAction(actionId: String) = undoCoordinator.undoAction(actionId)
+
+    fun changeOfficialKeyword(userEmail: String?, keyword: String, onDone: (String) -> Unit = {}) =
+        companyExpenseCoordinator.changeOfficialKeyword(userEmail, keyword, onDone)
     fun clearUndoHistory() = undoCoordinator.clearUndoHistory()
 
     // Delegated Statement Import Methods

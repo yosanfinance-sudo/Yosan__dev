@@ -1,5 +1,7 @@
 package com.example.features.official_expenses
 
+import com.example.features.walkthrough.tourAnchor
+import com.example.features.walkthrough.spotlightTarget
 import com.example.features.walkthrough.SpotlightTourManager
 import com.example.features.walkthrough.SpotlightStep
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -150,6 +152,7 @@ fun OfficialExpensesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .tourAnchor("official_summary")
             ) {
                 Text(
                     text = "Track official work expenses, pending & applied claims, reimbursements, and advance money.",
@@ -211,9 +214,8 @@ fun OfficialExpensesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
-                    .onGloballyPositioned { coords ->
-                        SpotlightTourManager.targetBoundsMap[SpotlightStep.OFFICIAL_EXPENSES] = coords.boundsInRoot()
-                    },
+                    .spotlightTarget(SpotlightStep.OFFICIAL_EXPENSES)
+                    .tourAnchor("official_tabs"),
                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
                 contentColor = MaterialTheme.colorScheme.primary,
                 divider = {}

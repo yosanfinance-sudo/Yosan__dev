@@ -1,5 +1,6 @@
 package com.example.features.rules
 
+import com.example.features.walkthrough.tourAnchor
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -50,7 +51,18 @@ private val TYPE_ORDER = listOf(
 /** Colours kept on new categories (charts elsewhere still read colorHex); not shown on this screen. */
 private val CATEGORY_COLORS = listOf("#EF4444", "#F59E0B", "#3B82F6", "#10B981", "#8B5CF6", "#EC4899", "#06B6D4", "#94A3B8")
 
-private fun CategoryType.label(): String = name.lowercase().replaceFirstChar { it.uppercase() }
+// OTHER is the transfer type (Rotational / Transfers); "Other" read like "other spending"
+private fun CategoryType.label(): String =
+    if (this == CategoryType.OTHER) "Transfer" else name.lowercase().replaceFirstChar { it.uppercase() }
+
+private fun CategoryType.hint(): String = when (this) {
+    CategoryType.EXPENSE -> "Spending. Counts in your expenses and budgets."
+    CategoryType.INCOME -> "Money coming in. Counts in your income."
+    CategoryType.INVESTMENT -> "Money you invest. Kept out of spending."
+    CategoryType.LENDING -> "Money you lend. Tracked under Lend, not spending."
+    CategoryType.BORROWING -> "Money you borrow. Tracked under Borrow, not income."
+    CategoryType.OTHER -> "Moves between your own accounts. Shown under Rotational / Transfers, not in income or spending."
+}
 
 private fun transactionTypeFor(type: CategoryType): TransactionType = when (type) {
     CategoryType.INCOME -> TransactionType.INCOME
@@ -114,6 +126,9 @@ fun RulesScreen(
     var ruleEditor by remember { mutableStateOf<RuleEditorRequest?>(null) }
     var categoryEditor by remember { mutableStateOf<CategoryEditorRequest?>(null) }
     var deleteTarget by remember { mutableStateOf<DeleteTarget?>(null) }
+    // Transfer-typed categories already reviewed (null until loaded)
+    var keptTransferIds by remember { mutableStateOf<Set<Long>?>(null) }
+    LaunchedEffect(Unit) { keptTransferIds = viewModel.keptTransferCategoryIds() }
 
     val roots = remember(categories) { categories.filter { it.parentCategoryId == null }.sortedBy { it.name.lowercase() } }
     val rootIds = remember(roots) { roots.map { it.id }.toSet() }
@@ -122,6 +137,9 @@ fun RulesScreen(
     }
     val presentTypes = remember(roots) { TYPE_ORDER.filter { t -> roots.any { it.type == t } } }
     val visibleRoots = remember(roots, typeFilter) { if (typeFilter == null) roots else roots.filter { it.type == typeFilter } }
+    val transferReview = remember(roots, keptTransferIds) {
+        keptTransferIds?.let { com.example.features.transactions.coordinator.TransferCategoryReview.toReview(roots, it) }.orEmpty()
+    }
 
     // Rules per root category; rules whose category is gone go to "Unassigned rules"
     val rulesByRoot = remember(rules, roots) {
@@ -174,7 +192,7 @@ fun RulesScreen(
         ) {
             // 1. Tester
             item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).tourAnchor("rules_tester")) {
                     OutlinedTextField(
                         value = testNarration,
                         onValueChange = { testNarration = it },
@@ -248,6 +266,50 @@ fun RulesScreen(
                                 onClick = { typeFilter = if (typeFilter == t) null else t },
                                 label = { Text(t.label()) }
                             )
+                        }
+                    }
+                }
+            }
+
+            // Categories typed as transfers by mistake before 1.1.59: ask, never change silently
+            if (transferReview.isNotEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 5.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                if (transferReview.size == 1) "1 category counts as transfers" else "${transferReview.size} categories count as transfers",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "${transferReview.joinToString { it.name }}: their transactions show under Rotational / Transfers, not in spending. Move them to Expense?",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                TextButton(onClick = {
+                                    val ids = transferReview.map { it.id }
+                                    keptTransferIds = keptTransferIds.orEmpty() + ids
+                                    viewModel.keepTransferCategories(ids)
+                                }) { Text("Keep as transfers") }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Button(
+                                    onClick = { viewModel.retypeCategories(transferReview.map { it.id }, CategoryType.EXPENSE) },
+                                    shape = RoundedCornerShape(12.dp)
+                                ) { Text("Move to Expense") }
+                            }
                         }
                     }
                 }
@@ -336,6 +398,7 @@ fun RulesScreen(
         ) {
             ExtendedFloatingActionButton(
                 onClick = { fabMenuOpen = true },
+                modifier = Modifier.tourAnchor("rules_add"),
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Add") },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -347,7 +410,7 @@ fun RulesScreen(
                     text = { Text("Category") },
                     onClick = {
                         fabMenuOpen = false
-                        categoryEditor = CategoryEditorRequest(null, null, typeFilter ?: expandedRoot?.type ?: CategoryType.EXPENSE)
+                        categoryEditor = CategoryEditorRequest(null, null, typeFilter ?: CategoryType.EXPENSE)
                     }
                 )
                 DropdownMenuItem(
@@ -926,6 +989,12 @@ private fun CategoryEditorDialog(
                             )
                         }
                     }
+                    Text(
+                        type.hint(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp)
+                    )
                 } else if (parentChoices.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(14.dp))
                     SectionLabel("Inside category")

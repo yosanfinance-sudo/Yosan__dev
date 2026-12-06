@@ -150,6 +150,7 @@ class MainActivity : FragmentActivity() {
             ) { result ->
                 isAuthenticatingScreenLock = false
                 if (result.resultCode == android.app.Activity.RESULT_OK) {
+                    com.example.features.auth.AppLockSession.markUnlocked(com.example.data.local.AppDatabase.getActiveUserKey())
                     isAppLocked = false
                     lockErrorMessage = null
                     isPinUnlockPreferred = false
@@ -165,11 +166,12 @@ class MainActivity : FragmentActivity() {
                 {
                     lockErrorMessage = null
                     isAuthenticatingScreenLock = true
-                    biometricAuthManager.authenticateBiometric(
+                    val started = biometricAuthManager.authenticateBiometric(
                         activity = this@MainActivity,
                         title = "Unlock Yosan",
                         subtitle = "Verify your fingerprint or face to continue",
                         onSuccess = {
+                            com.example.features.auth.AppLockSession.markUnlocked(com.example.data.local.AppDatabase.getActiveUserKey())
                             isAuthenticatingScreenLock = false
                             isAppLocked = false
                             isPinUnlockPreferred = false
@@ -188,6 +190,8 @@ class MainActivity : FragmentActivity() {
                             lockErrorMessage = "Biometric not recognized. Try again or use PIN."
                         }
                     )
+                    // Not resumed yet: no prompt and no callback will come, so don't wait for one
+                    if (!started) isAuthenticatingScreenLock = false
                 }
             }
 
@@ -197,11 +201,12 @@ class MainActivity : FragmentActivity() {
                     lockErrorMessage = null
                     isPinUnlockPreferred = true
                     isAuthenticatingScreenLock = true
-                    biometricAuthManager.authenticatePin(
+                    val started = biometricAuthManager.authenticatePin(
                         activity = this@MainActivity,
                         title = "Unlock Yosan",
                         subtitle = "Enter your phone PIN, pattern, or password",
                         onSuccess = {
+                            com.example.features.auth.AppLockSession.markUnlocked(com.example.data.local.AppDatabase.getActiveUserKey())
                             isAuthenticatingScreenLock = false
                             isAppLocked = false
                             isPinUnlockPreferred = false
@@ -223,12 +228,14 @@ class MainActivity : FragmentActivity() {
                             deviceCredentialLauncher.launch(intent)
                         }
                     )
+                    if (!started) isAuthenticatingScreenLock = false
                 }
             }
 
             // Automatically challenge user with biometric prompt when app is in locked state (unless PIN mode was selected or splash is active)
-            LaunchedEffect(isAppLocked, isBiometricEnabled, isAuthenticated, isPinUnlockPreferred, isSplashActive) {
-                if (!isSplashActive && isAppLocked && isBiometricEnabled && isAuthenticated && !isAuthenticatingScreenLock && !isPinUnlockPreferred) {
+            var isActivityResumed by remember { mutableStateOf(false) }
+            LaunchedEffect(isAppLocked, isBiometricEnabled, isAuthenticated, isPinUnlockPreferred, isSplashActive, isActivityResumed) {
+                if (isActivityResumed && !isSplashActive && isAppLocked && isBiometricEnabled && isAuthenticated && !isAuthenticatingScreenLock && !isPinUnlockPreferred) {
                     kotlinx.coroutines.delay(100)
                     triggerBiometricUnlock()
                 }
@@ -237,16 +244,24 @@ class MainActivity : FragmentActivity() {
             var lastResumeSyncTimestamp by remember { mutableLongStateOf(0L) }
             // Background Auto-lock Watcher with grace period & external intent immunity
             val lifecycleOwner = LocalLifecycleOwner.current
-            DisposableEffect(lifecycleOwner, isBiometricEnabled, isAuthenticated, currentEmail) {
+            val latestBiometricEnabled by rememberUpdatedState(isBiometricEnabled)
+            val latestAuthenticated by rememberUpdatedState(isAuthenticated)
+            val latestEmail by rememberUpdatedState(currentEmail)
+            DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
+                    val isBiometricEnabled = latestBiometricEnabled
+                    val isAuthenticated = latestAuthenticated
+                    val currentEmail = latestEmail
                     when (event) {
+                        Lifecycle.Event.ON_RESUME -> isActivityResumed = true
+                        Lifecycle.Event.ON_PAUSE -> isActivityResumed = false
                         Lifecycle.Event.ON_STOP -> {
-                            if (!isAuthenticatingScreenLock && !appPreferences.isExternalIntentActive) {
+                            if (!isAuthenticatingScreenLock) {
                                 val now = System.currentTimeMillis()
                                 if (now - lastUnlockTimestamp > 3000L) {
                                     lastPauseTimestamp = now
                                     val userTimeout = appPreferences.getAppLockTimeoutForUser(currentEmail)
-                                    if (userTimeout == 0 && isBiometricEnabled && isAuthenticated) {
+                                    if (userTimeout == 0 && isBiometricEnabled && isAuthenticated && !appPreferences.isExternalIntentActive) {
                                         isAppLocked = true
                                         isPinUnlockPreferred = false
                                     }
@@ -322,6 +337,17 @@ class MainActivity : FragmentActivity() {
                             appPreferences.isOfflineMode && appPreferences.isOnboardingCompletedForUser("guest")
                         }
                     )
+
+                    // Signing in, a Drive restore or an account switch must not skip the app lock
+                    LaunchedEffect(isSplashActive, isUserAuthenticated, isUserOnboardingDone, isBiometricEnabled, activeUserKey) {
+                        if (isSplashActive || !isUserAuthenticated || !isUserOnboardingDone) return@LaunchedEffect
+                        if (!isBiometricEnabled) {
+                            com.example.features.auth.AppLockSession.markUnlocked(activeUserKey)
+                        } else if (com.example.features.auth.AppLockSession.mustLock(isBiometricEnabled, isUserAuthenticated, activeUserKey) && !isAppLocked) {
+                            isAppLocked = true
+                            isPinUnlockPreferred = false
+                        }
+                    }
 
                     val targetScreen = when {
                         isSplashActive -> RootScreenState.SPLASH

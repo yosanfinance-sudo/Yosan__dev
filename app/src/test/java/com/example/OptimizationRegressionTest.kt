@@ -50,7 +50,10 @@ class OptimizationRegressionTest {
     @Test
     fun migration15To16KeepsRowsAndAddsIndices() = runBlocking {
         val user = "migration@example.com"
-        AppDatabase.getDatabaseForUser(context, user).transactionDao().insertTransaction(tx("keep me", 1, 12.5))
+        val original = AppDatabase.getDatabaseForUser(context, user)
+        original.transactionDao().insertTransaction(tx("keep me", 1, 12.5))
+        // First-run seeding writes in the background: let it finish before closing the file
+        repeat(100) { if (original.userProfileDao().getUserProfileOnce() == null) Thread.sleep(20) }
         AppDatabase.closeAllDatabases()
 
         // Rewind the file to the version 15 layout: same columns, no indices

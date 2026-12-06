@@ -388,8 +388,9 @@ fun TransactionDetailSheet(
                 val allowedCategories = remember(categories, currentTx.transactionType) {
                     val rootCats = categories.filter { it.parentCategoryId == null }
                     when (currentTx.transactionType) {
-                        TransactionType.EXPENSE -> rootCats.filter { it.type == CategoryType.EXPENSE }
-                        TransactionType.INCOME, TransactionType.REFUND -> rootCats.filter { it.type == CategoryType.INCOME }
+                        // Money in can be borrowed and money out can be lent: offer those too
+                        TransactionType.EXPENSE -> rootCats.filter { it.type == CategoryType.EXPENSE } + rootCats.filter { it.type == CategoryType.LENDING }
+                        TransactionType.INCOME, TransactionType.REFUND -> rootCats.filter { it.type == CategoryType.INCOME } + rootCats.filter { it.type == CategoryType.BORROWING }
                         TransactionType.INVESTMENT -> rootCats.filter { it.type == CategoryType.INVESTMENT }
                         TransactionType.TRANSFER -> rootCats.filter { it.type == CategoryType.OTHER }
                         TransactionType.LENDING -> rootCats.filter { it.type == CategoryType.LENDING }
@@ -1020,8 +1021,8 @@ fun TransactionDetailSheet(
                             val modalAllowedCats = remember(categories, currentTx.transactionType) {
                                 val rootCats = categories.filter { it.parentCategoryId == null }
                                 when (currentTx.transactionType) {
-                                    TransactionType.EXPENSE -> rootCats.filter { it.type == CategoryType.EXPENSE }
-                                    TransactionType.INCOME, TransactionType.REFUND -> rootCats.filter { it.type == CategoryType.INCOME }
+                                    TransactionType.EXPENSE -> rootCats.filter { it.type == CategoryType.EXPENSE } + rootCats.filter { it.type == CategoryType.LENDING }
+                                    TransactionType.INCOME, TransactionType.REFUND -> rootCats.filter { it.type == CategoryType.INCOME } + rootCats.filter { it.type == CategoryType.BORROWING }
                                     TransactionType.INVESTMENT -> rootCats.filter { it.type == CategoryType.INVESTMENT }
                                     TransactionType.TRANSFER -> rootCats.filter { it.type == CategoryType.OTHER }
                                     TransactionType.LENDING -> rootCats.filter { it.type == CategoryType.LENDING }

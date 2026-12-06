@@ -620,6 +620,38 @@ class CategoryRuleCoordinator(
         }
     }
 
+    suspend fun keptTransferCategoryIds(): Set<Long> = TransferCategoryReview(database).keptIds()
+
+    /** The user chose to keep [ids] as transfer categories: stop asking about them. */
+    fun keepTransferCategories(ids: Collection<Long>) {
+        scope.launch { TransferCategoryReview(database).keep(ids) }
+    }
+
+    /** Moves root categories [ids] (with subcategories, rules and transactions) to [newType]; undoable. */
+    fun retypeCategories(ids: Collection<Long>, newType: CategoryType) {
+        if (ids.isEmpty()) return
+        scope.launch {
+            try {
+                val result = TransferCategoryReview(database).retype(ids, newType)
+                result.previous.map { it.accountId }.distinct().forEach { repository.recalculateAccountBalance(it) }
+                val names = result.snapshot.categories.filter { it.parentCategoryId == null }.map { it.name }
+                val typeLabel = newType.name.lowercase().replaceFirstChar { it.uppercase() }
+                undoCoordinator.recordUndoAction(
+                    actionType = "MOVE_CATEGORY",
+                    description = "Changed ${names.joinToString()} to $typeLabel",
+                    previousTxs = result.previous,
+                    newTxs = result.updated,
+                    categorySnapshot = result.snapshot
+                )
+                showMessage(if (names.size == 1) "'${names.first()}' is now an $typeLabel category" else "${names.size} categories are now $typeLabel")
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("YosanDB", "Category type change failed", e)
+                showMessage("Couldn't change the category type")
+            }
+        }
+    }
+
     fun updateCategory(category: CategoryEntity) {
         scope.launch {
             try {

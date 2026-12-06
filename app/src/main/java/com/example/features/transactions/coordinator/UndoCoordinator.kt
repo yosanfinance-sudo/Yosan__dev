@@ -23,8 +23,14 @@ class UndoCoordinator(
     private val database: AppDatabase,
     private val repository: FinanceRepository,
     private val scope: CoroutineScope,
-    private val showMessage: (String) -> Unit
+    private val showMessage: (String) -> Unit,
+    private val appPreferences: com.example.utils.AppPreferences? = null,
+    private val onUndone: ((String) -> Unit)? = null
 ) {
+    companion object {
+        const val CHANGE_OFFICIAL_KEYWORD = "CHANGE_OFFICIAL_KEYWORD"
+    }
+
     val undoHistory: StateFlow<List<UndoHistoryEntity>> = repository.undoHistory
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -39,7 +45,8 @@ class UndoCoordinator(
         affectedIds: List<Long> = emptyList(),
         relatedRuleId: Long? = null,
         ruleSnapshot: CategorizationRuleEntity? = null,
-        categorySnapshot: UndoJsonHelper.CategorySnapshot? = null
+        categorySnapshot: UndoJsonHelper.CategorySnapshot? = null,
+        snapshotJson: String? = null
     ): String {
         val ids = if (affectedIds.isNotEmpty()) affectedIds else (previousTxs.map { it.id } + newTxs.map { it.id }).distinct()
         val action = UndoHistoryEntity(
@@ -52,6 +59,7 @@ class UndoCoordinator(
             relatedRuleId = relatedRuleId,
             ruleSnapshotJson = categorySnapshot?.let { UndoJsonHelper.serializeCategorySnapshot(it) }
                 ?: ruleSnapshot?.let { UndoJsonHelper.serializeRule(it) }
+                ?: snapshotJson
         )
         repository.insertUndoAction(action)
         _undoSnackbarEvent.emit(UndoSnackbarData(description, action.actionId))
@@ -156,6 +164,16 @@ class UndoCoordinator(
                             database.categorizationRuleDao().updateRule(ruleSnapshot)
                         }
                     }
+                    CHANGE_OFFICIAL_KEYWORD -> {
+                        val snapshot = runCatching { org.json.JSONObject(action.ruleSnapshotJson.orEmpty()) }.getOrNull()
+                        val oldKeyword = snapshot?.optString("keyword").orEmpty()
+                        appPreferences?.let { prefs ->
+                            prefs.setOfficialExpenseKeywordForUser(snapshot?.optString("email")?.ifBlank { null }, oldKeyword)
+                            prefs.officialExpenseKeyword = oldKeyword
+                        }
+                        // prevTxs: as filed under the old keyword; newTxs: as the change left them
+                        OfficialKeywordTagger(database).reapply(prevTxs, newTxs)
+                    }
                 }
 
                 val affectedAccountIds = prevTxs.map { it.accountId }.distinct()
@@ -166,6 +184,7 @@ class UndoCoordinator(
                 repository.deleteUndoAction(actionId)
                 withContext(Dispatchers.Main) {
                     showMessage("Undone: ${action.description}")
+                    onUndone?.invoke(action.actionType)
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {

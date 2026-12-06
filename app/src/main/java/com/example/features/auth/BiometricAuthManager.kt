@@ -80,6 +80,15 @@ class BiometricAuthManager(private val context: Context) {
         }
     }
 
+    /**
+     * BiometricPrompt silently does nothing when the activity has saved its state (stopped /
+     * not yet started again). Callers must know, or they wait forever for a callback.
+     */
+    fun canShowPrompt(activity: FragmentActivity): Boolean =
+        !activity.isFinishing &&
+            !activity.supportFragmentManager.isStateSaved &&
+            activity.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+
     fun isBiometricAvailable(): Boolean {
         val cap = checkCapability()
         return cap == BiometricCapability.READY
@@ -157,7 +166,8 @@ class BiometricAuthManager(private val context: Context) {
         onSuccess: () -> Unit,
         onError: (errorCode: Int, errorMessage: String) -> Unit,
         onFailed: () -> Unit = {}
-    ) {
+    ): Boolean {
+        if (!canShowPrompt(activity)) return false
         val executor = ContextCompat.getMainExecutor(activity)
         val promptCallback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -198,8 +208,10 @@ class BiometricAuthManager(private val context: Context) {
                 prompt.authenticate(fallbackPromptInfo)
             } catch (ex: Exception) {
                 onError(BiometricPrompt.ERROR_UNABLE_TO_PROCESS, ex.localizedMessage ?: "Unable to start biometric prompt")
+                return false
             }
         }
+        return true
     }
 
     /**
@@ -216,7 +228,8 @@ class BiometricAuthManager(private val context: Context) {
         onError: (errorCode: Int, errorMessage: String) -> Unit,
         onFailed: () -> Unit = {},
         fallbackLauncher: ((Intent) -> Unit)? = null
-    ) {
+    ): Boolean {
+        if (!canShowPrompt(activity)) return false
         val executor = ContextCompat.getMainExecutor(activity)
         val promptCallback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
@@ -245,7 +258,7 @@ class BiometricAuthManager(private val context: Context) {
                     .setAllowedAuthenticators(Authenticators.DEVICE_CREDENTIAL)
                     .build()
                 prompt.authenticate(promptInfo)
-                return
+                return true
             } catch (e: Exception) {
                 android.util.Log.w("BiometricAuthManager", "DEVICE_CREDENTIAL BiometricPrompt failed: ${e.message}")
             }
@@ -260,8 +273,10 @@ class BiometricAuthManager(private val context: Context) {
             } else {
                 activity.startActivity(intent)
             }
+            return true
         } else {
             onError(BiometricPrompt.ERROR_UNABLE_TO_PROCESS, "Device PIN or pattern is not configured.")
+            return false
         }
     }
 

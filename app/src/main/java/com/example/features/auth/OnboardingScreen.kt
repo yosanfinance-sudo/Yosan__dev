@@ -70,7 +70,7 @@ fun OnboardingScreen(
     var blurTimeoutSeconds by remember { mutableStateOf(5) }
     var selectedStorageMode by remember { mutableStateOf(com.example.features.sync.StorageMode.LOCAL_ONLY) }
     var emailInput by remember { mutableStateOf(if (appPreferences.isLoggedOut) "" else appPreferences.lastUserEmail) }
-    var officialExpenseKeywordInput by remember { mutableStateOf(appPreferences.officialExpenseKeyword.ifBlank { "Company" }) }
+    var officialExpenseKeywordInput by remember { mutableStateOf(appPreferences.officialExpenseKeyword) }
     val rememberedAccounts by authViewModel.rememberedAccounts.collectAsState()
     var showSwitchAccountDialog by remember { mutableStateOf(false) }
     var accountToRemove by remember { mutableStateOf<com.example.utils.RememberedAccount?>(null) }
@@ -1235,6 +1235,11 @@ fun OnboardingScreen(
                                         val fragmentActivity = context.findFragmentActivity()
 
                                         val performSwitch = {
+                                            if (isTargetBioEnabled) {
+                                                com.example.features.auth.AppLockSession.markUnlocked(
+                                                    if (isTargetOffline) "guest" else com.example.data.local.AppDatabase.sanitizeUserKey(acc.email)
+                                                )
+                                            }
                                             showSwitchAccountDialog = false
                                             authViewModel.switchAccount(acc.email) {
                                                 val userKey = if (isTargetOffline) "guest" else com.example.data.local.AppDatabase.sanitizeUserKey(acc.email)

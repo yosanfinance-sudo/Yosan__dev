@@ -102,20 +102,7 @@ class TransactionCoordinator(
     fun updateTransactionCategory(tx: TransactionEntity, newCategory: CategoryEntity, explicitSubcategory: CategoryEntity? = null) {
         scope.launch {
             val isCredit = tx.creditAmount > 0 || (tx.debitAmount == 0.0 && (tx.transactionType == TransactionType.INCOME || tx.transactionType == TransactionType.REFUND || tx.transactionType == TransactionType.BORROWING))
-            val resolvedType = if (isCredit) {
-                when {
-                    newCategory.name.equals("Transfer", ignoreCase = true) || newCategory.type == CategoryType.OTHER -> TransactionType.TRANSFER
-                    newCategory.type == CategoryType.BORROWING || newCategory.name.contains("Borrow", ignoreCase = true) -> TransactionType.BORROWING
-                    else -> TransactionType.INCOME
-                }
-            } else {
-                when {
-                    newCategory.type == CategoryType.INVESTMENT -> TransactionType.INVESTMENT
-                    newCategory.type == CategoryType.LENDING || newCategory.name.contains("Lend", ignoreCase = true) -> TransactionType.LENDING
-                    newCategory.name.equals("Transfer", ignoreCase = true) || newCategory.type == CategoryType.OTHER -> TransactionType.TRANSFER
-                    else -> TransactionType.EXPENSE
-                }
-            }
+            val resolvedType = CategoryTransactionType.resolve(newCategory, isCredit)
             val amount = if (tx.amount > 0) tx.amount else maxOf(tx.debitAmount, tx.creditAmount)
             val newCredit = if (isCredit) amount else 0.0
             val newDebit = if (!isCredit) amount else 0.0
@@ -297,20 +284,7 @@ class TransactionCoordinator(
                 val tx = repository.getTransactionById(id)
                 if (tx != null) {
                     val isCredit = tx.creditAmount > 0 || (tx.debitAmount == 0.0 && (tx.transactionType == TransactionType.INCOME || tx.transactionType == TransactionType.REFUND || tx.transactionType == TransactionType.BORROWING))
-                    val resolvedType = if (isCredit) {
-                        when {
-                            newCategory.name.equals("Transfer", ignoreCase = true) || newCategory.type == CategoryType.OTHER -> TransactionType.TRANSFER
-                            newCategory.type == CategoryType.BORROWING || newCategory.name.contains("Borrow", ignoreCase = true) -> TransactionType.BORROWING
-                            else -> TransactionType.INCOME
-                        }
-                    } else {
-                        when {
-                            newCategory.type == CategoryType.INVESTMENT -> TransactionType.INVESTMENT
-                            newCategory.type == CategoryType.LENDING || newCategory.name.contains("Lend", ignoreCase = true) -> TransactionType.LENDING
-                            newCategory.name.equals("Transfer", ignoreCase = true) || newCategory.type == CategoryType.OTHER -> TransactionType.TRANSFER
-                            else -> TransactionType.EXPENSE
-                        }
-                    }
+                    val resolvedType = CategoryTransactionType.resolve(newCategory, isCredit)
                     val amount = if (tx.amount > 0) tx.amount else maxOf(tx.debitAmount, tx.creditAmount)
                     val newCredit = if (isCredit) amount else 0.0
                     val newDebit = if (!isCredit) amount else 0.0

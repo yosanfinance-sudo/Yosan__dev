@@ -344,6 +344,23 @@ object FinancialCalculationService {
         )
     }
 
+    private val CATEGORY_NAME_SEPARATORS = Regex("""[\s_\-/]+""")
+    private val TRANSFER_CATEGORY_NAMES = setOf(
+        "transfer", "transfers", "self transfer", "self transfers", "rotational", "internal transfer", "own account transfer"
+    )
+
+    /** True when [name] as a whole names a transfer category ("Transfer", "Self-transfer", ...). */
+    fun isTransferCategoryName(name: String): Boolean =
+        name.trim().lowercase().replace(CATEGORY_NAME_SEPARATORS, " ") in TRANSFER_CATEGORY_NAMES
+
+    /**
+     * Money moved between the user's own accounts (Rotational / Transfers). Goes by the transaction
+     * type, or a category that is named as a transfer. A name that merely contains "Self" or
+     * "Transfer" (e.g. "Self care") doesn't count: those are spending and must not show up twice.
+     */
+    fun isRotational(tx: TransactionEntity): Boolean =
+        tx.transactionType == TransactionType.TRANSFER || isTransferCategoryName(tx.categoryName)
+
     fun calculateBorrowingMetrics(transactions: List<TransactionEntity>): BorrowingMetrics {
         val borrowInflows = transactions.filter {
             it.transactionType == TransactionType.BORROWING ||

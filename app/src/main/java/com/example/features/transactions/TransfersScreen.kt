@@ -1,5 +1,6 @@
 package com.example.features.transactions
 
+import com.example.features.walkthrough.tourAnchor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -41,11 +42,7 @@ fun TransfersScreen(
     val privacyEnabled = userProfile?.isPrivacyBlurEnabled ?: true
 
     val transferTxs = remember(allTransactions) {
-        allTransactions.filter {
-            it.transactionType == TransactionType.TRANSFER ||
-                    it.categoryName.contains("Transfer", ignoreCase = true) ||
-                    it.categoryName.contains("Self", ignoreCase = true)
-        }
+        allTransactions.filter { com.example.features.reports.FinancialCalculationService.isRotational(it) }
     }
 
     val transferTotal = remember(transferTxs) {
@@ -78,6 +75,7 @@ fun TransfersScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .tourAnchor("transfers_summary")
             ) {
                 Text(
                     text = "Rotational / Transfers",

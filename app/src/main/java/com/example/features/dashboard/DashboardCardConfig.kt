@@ -42,6 +42,18 @@ object DashboardCardConfigManager {
         DashboardCardItem(DashboardCardType.ROTATIONAL, true)
     )
 
+    /** [cards] with the item at [from] moved to [to] (both clamped to the list). */
+    fun move(cards: List<DashboardCardItem>, from: Int, to: Int): List<DashboardCardItem> {
+        if (from !in cards.indices) return cards
+        val target = to.coerceIn(0, cards.lastIndex)
+        if (target == from) return cards
+        val mutable = cards.toMutableList()
+        mutable.add(target, mutable.removeAt(from))
+        return mutable
+    }
+
+    fun isDefault(cards: List<DashboardCardItem>): Boolean = cards == DEFAULT_CONFIG
+
     fun serialize(cards: List<DashboardCardItem>): String {
         return cards.joinToString(",") { "${it.type.id}:${it.isEnabled}" }
     }

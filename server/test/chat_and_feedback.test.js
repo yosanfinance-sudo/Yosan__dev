@@ -297,6 +297,45 @@ describe('AI Chatbot & Formatted Feedback Test Suite', () => {
     assert.equal(row.sync_id, syncId);
   });
 
+  test('Feedback: Accepts an unrated bug report (rating 0)', async () => {
+    const res = await fetch(`${baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`
+      },
+      body: JSON.stringify({
+        category: 'BUG_REPORT',
+        rating: 0,
+        subject: 'Crash on import',
+        description: 'The app crashed when importing my statement',
+        syncId: `unrated_${Date.now()}`
+      })
+    });
+
+    assert.equal(res.status, 201);
+    const body = await res.json();
+    const row = db.prepare('SELECT * FROM feedbacks WHERE id = ?').get(body.feedbackId);
+    assert.equal(row.rating, 0);
+  });
+
+  test('Feedback: Rejects a negative rating', async () => {
+    const res = await fetch(`${baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify({
+        category: 'GENERAL',
+        rating: -1,
+        subject: 'Nice app',
+        description: 'Works well for me'
+      })
+    });
+
+    assert.equal(res.status, 400);
+    const body = await res.json();
+    assert.equal(body.error, 'INVALID_RATING');
+  });
+
   test('Feedback: Idempotency prevents duplicate rows on retry with same syncId', async () => {
     const syncId = `idempotent_test_${Date.now()}`;
     const payload = {

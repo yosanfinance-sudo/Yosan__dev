@@ -1,0 +1,121 @@
+package com.example
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.example.utils.AppPreferences
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class OfficialExpenseKeywordTest {
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun keywordIsEmptyByDefault() {
+        val prefs = AppPreferences(context)
+        assertEquals("", prefs.officialExpenseKeyword)
+        assertEquals("", prefs.getOfficialExpenseKeywordForUser("someone@example.com"))
+    }
+
+    @Test
+    fun keywordCanBeSetAndCleared() {
+        val prefs = AppPreferences(context)
+        prefs.setOfficialExpenseKeywordForUser("someone@example.com", "  Acme ")
+        assertEquals("Acme", prefs.getOfficialExpenseKeywordForUser("someone@example.com"))
+        prefs.setOfficialExpenseKeywordForUser("someone@example.com", "")
+        prefs.officialExpenseKeyword = ""
+        assertEquals("", prefs.getOfficialExpenseKeywordForUser("someone@example.com"))
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class OfficialKeywordTaggerTest {
+
+    private fun newDb(): com.example.data.local.AppDatabase =
+        androidx.room.Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext<Context>(), com.example.data.local.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+
+    private fun expense(desc: String) = com.example.data.local.entity.TransactionEntity(
+        transactionDate = "2026-12-01", description = desc, debitAmount = 500.0, amount = 500.0
+    )
+
+    @Test
+    fun changingKeywordRevertsItsTagsAndClaimsAndUndoReapplies() = kotlinx.coroutines.runBlocking {
+        val db = newDb()
+        try {
+            val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger(db)
+            val acmeId = db.transactionDao().insertTransaction(expense("ACME travel booking"))
+            val lunchId = db.transactionDao().insertTransaction(expense("Lunch"))
+
+            val before = tagger.tag("Acme")
+            assertEquals(listOf(acmeId), before.map { it.id })
+            assertEquals("Official Expense", db.transactionDao().getTransactionById(acmeId)!!.categoryName)
+            assertEquals("Uncategorized", db.transactionDao().getTransactionById(lunchId)!!.categoryName)
+
+            val claimId = db.companyExpenseDao().insertCompanyExpense(
+                com.example.data.local.entity.CompanyExpenseEntity(date = "2026-12-01", amount = 500.0, reason = "ACME travel booking", category = "Official Expense")
+            )
+            tagger.rememberLoggedClaim(acmeId, claimId)
+
+            // A keyword that still matches keeps the tag
+            assertTrue(tagger.revert("acme", null).official.isEmpty())
+
+            val reverted = tagger.revert("", null)
+            assertEquals(listOf(acmeId), reverted.official.map { it.id })
+            val back = db.transactionDao().getTransactionById(acmeId)!!
+            assertEquals("Uncategorized", back.categoryName)
+            assertNull(back.categoryId)
+            assertFalse(back.isCategorized)
+            assertNull(db.companyExpenseDao().getExpenseById(claimId))
+
+            tagger.reapply(reverted.official, reverted.restored)
+            assertEquals("Official Expense", db.transactionDao().getTransactionById(acmeId)!!.categoryName)
+            // ...and it can be reverted again afterwards
+            assertEquals(1, tagger.revert("", null).official.size)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun revertLeavesTransactionsTheUserMovedAndHandlesLegacyTags() = kotlinx.coroutines.runBlocking {
+        val db = newDb()
+        try {
+            val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger(db)
+            val movedId = db.transactionDao().insertTransaction(expense("Acme hotel"))
+            tagger.tag("Acme")
+            db.transactionDao().updateTransactionCategory(movedId, null, "Travel", com.example.data.local.entity.TransactionType.EXPENSE)
+            assertTrue(tagger.revert("", null).official.isEmpty())
+            assertEquals("Travel", db.transactionDao().getTransactionById(movedId)!!.categoryName)
+
+            // Tagged by the old implicit "Company" keyword before tags were remembered
+            val db2 = newDb()
+            try {
+                val legacyId = db2.transactionDao().insertTransaction(
+                    expense("XYZ COMPANY PVT LTD").copy(categoryName = "Official Expense", isCategorized = true, categorizationConfidence = 1f)
+                )
+                val legacy = com.example.features.transactions.coordinator.OfficialKeywordTagger(db2).revert("", "Company")
+                assertEquals(listOf(legacyId), legacy.official.map { it.id })
+                assertEquals("Uncategorized", db2.transactionDao().getTransactionById(legacyId)!!.categoryName)
+            } finally {
+                db2.close()
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun blankKeywordNeverMatches() {
+        assertFalse(com.example.features.transactions.coordinator.OfficialKeywordTagger.matchesKeyword("", "Company"))
+        assertTrue(com.example.features.transactions.coordinator.OfficialKeywordTagger.matchesKeyword("company", "XYZ Company Ltd"))
+        assertFalse(com.example.features.transactions.coordinator.OfficialKeywordTagger.matchesKeyword("company", "Companyx"))
+    }
+}

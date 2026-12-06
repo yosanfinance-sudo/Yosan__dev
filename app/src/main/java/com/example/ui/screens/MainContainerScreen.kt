@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import com.example.features.walkthrough.tourAnchor
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
@@ -109,6 +110,16 @@ fun MainContainerScreen(
 
     val userProfile by viewModel.userProfile.collectAsState()
 
+    // Google Drive connected but the backup PIN step was interrupted or skipped: ask once per app start
+    LaunchedEffect(Unit) {
+        val connected = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            !com.example.utils.SecureTokenManager(context).getDriveAccessToken().isNullOrBlank()
+        }
+        if (connected) {
+            com.example.utils.BackupPinStore.pinForNewBackup(context, com.example.utils.BackupPinStore.activeUserKey(context), interactive = true)
+        }
+    }
+
     // A tapped notification opens the screen it is about
     val notificationTarget by com.example.features.notifications.NotificationRouter.pendingTarget.collectAsState()
     LaunchedEffect(notificationTarget) {
@@ -167,6 +178,7 @@ fun MainContainerScreen(
 
     // 2. Contextual per-section tour triggering when entering each section
     LaunchedEffect(currentTab, currentSubScreen, userProfile?.email) {
+        if (com.example.features.walkthrough.GuidedTourManager.isActive) return@LaunchedEffect
         val currentEmail = userProfile?.email
         if (currentSubScreen == SubScreen.COMPANY_EXPENSES) {
             if (!appPreferences.isSectionTourCompleted("OFFICIAL_EXPENSES", currentEmail) && SpotlightTourManager.activeStep == null) {
@@ -199,6 +211,45 @@ fun MainContainerScreen(
     }
     var showIntroNoteDialog by remember { mutableStateOf(false) }
     var showUserWalkthroughDialog by remember { mutableStateOf(false) }
+
+    // Narrated guided tour (Help > Tour & privacy > Take the tour)
+    val guidedStop = com.example.features.walkthrough.GuidedTourManager.current
+    var tourVoicePaused by remember { mutableStateOf(false) }
+    var tourVoiceMuted by remember { mutableStateOf(appPreferences.isTourVoiceMuted) }
+    var tourVoiceSpeaking by remember { mutableStateOf(false) }
+    var tourVoiceAvailable by remember { mutableStateOf(true) }
+    var tourVoiceReplay by remember { mutableStateOf(0) }
+    LaunchedEffect(guidedStop?.id) {
+        val stop = guidedStop ?: return@LaunchedEffect
+        tourVoicePaused = false
+        showAddSheet = false
+        selectedTransactionForDetail = null
+        when (stop.screen) {
+            com.example.features.walkthrough.TourScreen.STATEMENTS -> { currentTab = MainTab.TRANSACTIONS; currentSubScreen = SubScreen.NONE }
+            com.example.features.walkthrough.TourScreen.IMPORT,
+            com.example.features.walkthrough.TourScreen.IMPORT_HISTORY -> { currentTab = MainTab.TRANSACTIONS; currentSubScreen = SubScreen.IMPORT_STATEMENT }
+            com.example.features.walkthrough.TourScreen.DASHBOARD -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.NONE }
+            com.example.features.walkthrough.TourScreen.BUDGET -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.BUDGET_PLANNER }
+            com.example.features.walkthrough.TourScreen.PERSONAL_EXPENSES -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.PERSONAL_EXPENSES }
+            com.example.features.walkthrough.TourScreen.OFFICIAL_EXPENSES -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.COMPANY_EXPENSES }
+            com.example.features.walkthrough.TourScreen.LEND -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.LENDING }
+            com.example.features.walkthrough.TourScreen.BORROW -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.BORROWING }
+            com.example.features.walkthrough.TourScreen.INVESTMENTS -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.INVESTMENTS }
+            com.example.features.walkthrough.TourScreen.TRANSFERS -> { currentTab = MainTab.DASHBOARD; currentSubScreen = SubScreen.TRANSFERS }
+            com.example.features.walkthrough.TourScreen.REPORTS -> { currentTab = MainTab.REPORTS; currentSubScreen = SubScreen.NONE }
+            com.example.features.walkthrough.TourScreen.CATEGORIES_RULES -> { currentTab = MainTab.SETTINGS; currentSubScreen = SubScreen.RULES }
+            com.example.features.walkthrough.TourScreen.SETTINGS_FINANCE,
+            com.example.features.walkthrough.TourScreen.SETTINGS_SECURITY,
+            com.example.features.walkthrough.TourScreen.SETTINGS_GENERAL,
+            com.example.features.walkthrough.TourScreen.SETTINGS_HELP -> { currentTab = MainTab.SETTINGS; currentSubScreen = SubScreen.NONE }
+        }
+    }
+    val guidedSettingsTab = when (guidedStop?.screen) {
+        com.example.features.walkthrough.TourScreen.SETTINGS_SECURITY -> com.example.features.settings.SettingsTab.SECURITY
+        com.example.features.walkthrough.TourScreen.SETTINGS_GENERAL -> com.example.features.settings.SettingsTab.GENERAL
+        com.example.features.walkthrough.TourScreen.SETTINGS_HELP -> com.example.features.settings.SettingsTab.ABOUT
+        else -> null
+    }
 
     val smartRulePrompt by viewModel.smartRulePrompt.collectAsState()
     val uiMessage by viewModel.uiMessage.collectAsState()
@@ -255,11 +306,16 @@ fun MainContainerScreen(
         )
     }
 
-    val isBackNavEnabled = SpotlightTourManager.activeStep != null || showIntroNoteDialog || showUserWalkthroughDialog || currentSubScreen != SubScreen.NONE || currentTab != MainTab.DASHBOARD || showAddSheet || selectedTransactionForDetail != null
+    val isBackNavEnabled = com.example.features.walkthrough.GuidedTourManager.isActive || SpotlightTourManager.activeStep != null || showIntroNoteDialog || showUserWalkthroughDialog || currentSubScreen != SubScreen.NONE || currentTab != MainTab.DASHBOARD || showAddSheet || selectedTransactionForDetail != null
 
     BackHandler(enabled = isBackNavEnabled) {
         com.example.utils.HapticHelper.vibrateClick(context)
         when {
+            com.example.features.walkthrough.GuidedTourManager.isActive -> {
+                com.example.features.walkthrough.GuidedTourManager.exit()
+                currentTab = MainTab.DASHBOARD
+                currentSubScreen = SubScreen.NONE
+            }
             SpotlightTourManager.activeStep != null -> {
                 currentTab = MainTab.DASHBOARD
                 currentSubScreen = SubScreen.NONE
@@ -394,7 +450,15 @@ fun MainContainerScreen(
                                             com.example.utils.HapticHelper.vibrateTick(context)
                                             currentTab = tab
                                         }
-                                        .testTag(tab.testTag),
+                                        .testTag(tab.testTag)
+                                        .tourAnchor(
+                                            when (tab) {
+                                                MainTab.TRANSACTIONS -> "tab_statements"
+                                                MainTab.DASHBOARD -> "tab_dashboard"
+                                                MainTab.REPORTS -> "tab_reports"
+                                                MainTab.SETTINGS -> "tab_settings"
+                                            }
+                                        ),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Column(
@@ -475,7 +539,8 @@ fun MainContainerScreen(
                                 currentSubScreen = SubScreen.NONE
                                 currentTab = MainTab.TRANSACTIONS
                             },
-                            initialTab = if (SpotlightTourManager.activeStep == SpotlightStep.IMPORT_HISTORY) 1 else 0
+                            initialTab = if (SpotlightTourManager.activeStep == SpotlightStep.IMPORT_HISTORY ||
+                                guidedStop?.screen == com.example.features.walkthrough.TourScreen.IMPORT_HISTORY) 1 else 0
                         )
                         SubScreen.LENDING -> LendingScreen(
                             viewModel = viewModel,
@@ -600,7 +665,7 @@ fun MainContainerScreen(
                             MainTab.SETTINGS -> SettingsScreen(
                                 viewModel = viewModel,
                                 authViewModel = authViewModel,
-                                initialTab = if (autoOpenGeminiConfig) com.example.features.settings.SettingsTab.FINANCE else if (SpotlightTourManager.activeStep == SpotlightStep.SETTINGS_SECURITY) com.example.features.settings.SettingsTab.SECURITY else com.example.features.settings.SettingsTab.FINANCE,
+                                initialTab = if (autoOpenGeminiConfig) com.example.features.settings.SettingsTab.FINANCE else if (guidedSettingsTab != null) guidedSettingsTab else if (SpotlightTourManager.activeStep == SpotlightStep.SETTINGS_SECURITY) com.example.features.settings.SettingsTab.SECURITY else com.example.features.settings.SettingsTab.FINANCE,
                                 openGeminiConfig = autoOpenGeminiConfig,
                                 onGeminiConfigDismissed = { autoOpenGeminiConfig = false },
                                 onNavigateToRules = { currentSubScreen = SubScreen.RULES },
@@ -610,8 +675,9 @@ fun MainContainerScreen(
                                 onNavigateToLending = { currentSubScreen = SubScreen.LENDING },
                                 onNavigateToExcelSync = { currentSubScreen = SubScreen.EXCEL_SYNC },
                                 onOpenProductTour = {
-                                    currentSubScreen = SubScreen.IMPORT_STATEMENT
-                                    SpotlightTourManager.startTour()
+                                    // The narrated tour: Statements, then Dashboard, Reports and Settings
+                                    val email = userProfile?.email ?: appPreferences.lastUserEmail
+                                    com.example.features.walkthrough.GuidedTourManager.start(aiEnabled = appPreferences.hasGeminiKeyForUser(email))
                                 },
                                 onOpenWalkthrough = { showUserWalkthroughDialog = true },
                                 onOpenIntroNote = { showIntroNoteDialog = true },
@@ -745,8 +811,72 @@ fun MainContainerScreen(
         }
     }
 
+        // Voice-over: the guided tour's narration, or the title and text of a first-run spotlight step
+        val spotlightStepForVoice = SpotlightTourManager.activeStep
+        val voiceKey = guidedStop?.id ?: spotlightStepForVoice?.name
+        if (voiceKey != null) {
+            com.example.features.walkthrough.TourVoice(
+                key = "$voiceKey#$tourVoiceReplay",
+                text = guidedStop?.narration ?: spotlightStepForVoice?.let { "${it.title}. ${it.description}" },
+                muted = tourVoiceMuted,
+                paused = tourVoicePaused,
+                onSpeakingChanged = { tourVoiceSpeaking = it },
+                onAvailability = { tourVoiceAvailable = it },
+                onBackgrounded = { tourVoicePaused = true }
+            )
+        }
+
+        // Narrated guided tour
+        if (guidedStop != null) {
+            val tour = com.example.features.walkthrough.GuidedTourManager
+            fun finishGuidedTour() {
+                val email = userProfile?.email
+                listOf("STATEMENTS", "DASHBOARD", "REPORTS", "SETTINGS").forEach { appPreferences.setSectionTourCompleted(it, email, true) }
+                appPreferences.setProductTourCompletedForUser(email, true)
+            }
+            com.example.features.walkthrough.GuidedTourOverlay(
+                stop = guidedStop,
+                stopNumber = (tour.index ?: 0) + 1,
+                stopCount = tour.stops.size,
+                positionInSection = tour.positionInSection(),
+                targetBounds = com.example.features.walkthrough.rememberTourHighlight(guidedStop),
+                isPlaying = !tourVoicePaused && !tourVoiceMuted && tourVoiceSpeaking,
+                isMuted = tourVoiceMuted,
+                voiceAvailable = tourVoiceAvailable,
+                onTogglePlay = {
+                    // Pause stops the voice; Play reads the current line again from its start
+                    if (tourVoiceSpeaking && !tourVoicePaused) {
+                        tourVoicePaused = true
+                    } else {
+                        tourVoicePaused = false
+                        tourVoiceReplay++
+                    }
+                },
+                onToggleMute = {
+                    tourVoiceMuted = !tourVoiceMuted
+                    appPreferences.isTourVoiceMuted = tourVoiceMuted
+                },
+                onBack = { tour.back() },
+                onNext = {
+                    if ((tour.index ?: 0) + 1 >= tour.stops.size) {
+                        finishGuidedTour()
+                        currentTab = MainTab.DASHBOARD
+                        currentSubScreen = SubScreen.NONE
+                    }
+                    tour.next()
+                },
+                onSkipSection = { tour.skipSection() },
+                onExit = {
+                    finishGuidedTour()
+                    tour.exit()
+                    currentTab = MainTab.DASHBOARD
+                    currentSubScreen = SubScreen.NONE
+                }
+            )
+        }
+
         // Interactive In-App Spotlight Product Tour (OnRent style - rendered at true window root level)
-        SpotlightTourManager.activeStep?.let { tourStep ->
+        if (guidedStop == null) SpotlightTourManager.activeStep?.let { tourStep ->
             val targetBounds = SpotlightTourManager.targetBoundsMap[tourStep]
             SpotlightTourOverlay(
                 step = tourStep,

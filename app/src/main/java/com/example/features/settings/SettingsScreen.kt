@@ -3,6 +3,8 @@ package com.example.features.settings
 import com.example.features.walkthrough.SpotlightTourManager
 import com.example.features.walkthrough.SpotlightStep
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.example.features.walkthrough.tourAnchor
+import com.example.features.walkthrough.spotlightTarget
 import androidx.compose.ui.layout.boundsInRoot
 
 import com.example.features.settings.dialogs.*
@@ -176,6 +178,7 @@ fun SettingsScreen(
     var statusNotificationMsg by remember { mutableStateOf<String?>(null) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var tempName by remember { mutableStateOf("") }
+    var showTourPrivacySheet by remember { mutableStateOf(false) }
     var showEnrollmentDialog by remember { mutableStateOf(false) }
 
     var showGoogleDriveDialog by remember { mutableStateOf(false) }
@@ -384,20 +387,21 @@ fun SettingsScreen(
     }
 
     var showFeedbackDialog by remember { mutableStateOf(false) }
-    var feedbackCategory by remember { mutableStateOf("BUG_REPORT") }
-    var feedbackRating by remember { mutableStateOf(5) }
-    var feedbackSubject by remember { mutableStateOf("") }
-    var feedbackDescription by remember { mutableStateOf("") }
-    var feedbackIncludeMetadata by remember { mutableStateOf(true) }
-    var isFeedbackSubmitting by remember { mutableStateOf(false) }
-    var feedbackErrorMessage by remember { mutableStateOf<String?>(null) }
+    var feedbackCategory by remember { mutableStateOf("GENERAL") }
     var showServerConfigDialog by remember { mutableStateOf(false) }
     var editedServerUrl by remember { mutableStateOf("") }
     var currentServerUrl by remember { mutableStateOf(com.example.data.remote.ApiClient.getBaseUrl(context)) }
 
     val driveStatus by authViewModel?.driveStatus?.collectAsState() ?: remember { mutableStateOf(null) }
 
+    val settingsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.example.features.walkthrough.TourScrollToAnchor(
+        settingsListState,
+        setOf("settings_profile", "settings_tabs", "settings_money", "settings_tracking", "settings_ai", "settings_lock", "settings_backup",
+            "settings_look", "settings_dashboard_sections", "settings_account", "settings_help")
+    )
     LazyColumn(
+        state = settingsListState,
         modifier = modifier
             .fillMaxSize()
             .adaptiveScrollRate()
@@ -410,6 +414,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
+                    .tourAnchor("settings_profile")
                     .clip(RoundedCornerShape(18.dp)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -435,11 +440,33 @@ fun SettingsScreen(
                         }
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = userProfile?.name ?: authUser?.name ?: "User",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
+                            // Tap the name to edit it
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable {
+                                        tempName = userProfile?.name ?: ""
+                                        showEditNameDialog = true
+                                    }
+                                    .testTag("profile_edit_name")
+                            ) {
+                                Text(
+                                    text = userProfile?.name ?: authUser?.name ?: "User",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = "Edit name",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                             val email = userProfile?.email ?: authUser?.email
                             if (!email.isNullOrBlank()) {
                                 Row(
@@ -570,6 +597,20 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        // Switch or add an account right from the profile card
+                        FilledTonalIconButton(
+                            onClick = { showSwitchAccountDialog = true },
+                            modifier = Modifier
+                                .size(40.dp)
+                                .testTag("profile_switch_account")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SwitchAccount,
+                                contentDescription = "Switch account",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -612,6 +653,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .tourAnchor("settings_tabs")
                     .height(44.dp)
             ) {
                 Row(
@@ -627,7 +669,8 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(9.dp),
                             shadowElevation = if (isSelected) 2.dp else 0.dp,
                             modifier = Modifier
-                                .weight(1f)
+                                // Width follows the label so every label fits on one line
+                                .weight(tab.label.length + 6f)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(9.dp))
                                 .clickable {
@@ -640,7 +683,10 @@ fun SettingsScreen(
                                     text = tab.label,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
                                 )
                             }
                         }
@@ -654,8 +700,8 @@ fun SettingsScreen(
             item {
                 val appPrefs = remember { com.example.utils.AppPreferences(context) }
                 val currentEmail = userProfile?.email ?: authUser?.email ?: appPrefs.lastUserEmail
-                val currentKeyword = appPrefs.getOfficialExpenseKeywordForUser(currentEmail).ifBlank { appPrefs.officialExpenseKeyword.ifBlank { "Company" } }
-                AppleSettingsGroup(title = "Money setup") {
+                val currentKeyword = appPrefs.getOfficialExpenseKeywordForUser(currentEmail).ifBlank { "Not set" }
+                AppleSettingsGroup(title = "Money setup", modifier = Modifier.tourAnchor("settings_money")) {
                     AppleSettingsRow(
                         title = "Bank accounts",
                         icon = Icons.Default.AccountBalance,
@@ -690,6 +736,7 @@ fun SettingsScreen(
                 val trackingState = AutoTracking.state(isMessageTrackingEnabled, trackingMode, trackingHasSms, trackingHasNotif)
                 AppleSettingsGroup(
                     title = "Auto tracking",
+                    modifier = Modifier.tourAnchor("settings_tracking"),
                     footer = "Reads bank SMS and payment notifications (GPay, PhonePe, Paytm, CRED) on this phone only. Nothing is added until you approve it."
                 ) {
                     AutoTrackingStatusCard(
@@ -834,6 +881,7 @@ fun SettingsScreen(
                 val currentGeminiKey = appPrefs.getGeminiApiKeyForUser(currentEmail).ifBlank { appPrefs.geminiApiKey }
                 AppleSettingsGroup(
                     title = "AI assistant",
+                    modifier = Modifier.tourAnchor("settings_ai"),
                     footer = "Used for natural language financial queries, smart categorization, and chat assistance."
                 ) {
                     AppleSettingsRow(
@@ -860,7 +908,7 @@ fun SettingsScreen(
                 val currentTimeout by viewModel.appLockTimeoutSeconds.collectAsState()
                 val activity = remember(context) { context.findFragmentActivity() }
 
-                AppleSettingsGroup(title = "App lock & privacy") {
+                AppleSettingsGroup(title = "App lock & privacy", modifier = Modifier.tourAnchor("settings_lock")) {
                     AppleSettingsRow(
                         title = "Biometric & screen lock",
                         subtitle = "Require fingerprint, face, or phone PIN",
@@ -968,9 +1016,7 @@ fun SettingsScreen(
 
                 AppleSettingsGroup(
                     title = "Backup & history",
-                    modifier = Modifier.onGloballyPositioned { coords ->
-                        SpotlightTourManager.targetBoundsMap[SpotlightStep.SETTINGS_SECURITY] = coords.boundsInRoot()
-                    }
+                    modifier = Modifier.spotlightTarget(SpotlightStep.SETTINGS_SECURITY).tourAnchor("settings_backup")
                 ) {
                     AppleSettingsRow(
                         title = "Google Drive backup",
@@ -1030,7 +1076,7 @@ fun SettingsScreen(
             item {
                 val currentThemeMode by viewModel.themeMode.collectAsState()
 
-                AppleSettingsGroup(title = "Look & feel") {
+                AppleSettingsGroup(title = "Look & feel", modifier = Modifier.tourAnchor("settings_look")) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1145,7 +1191,8 @@ fun SettingsScreen(
 
                     AppleSettingsRow(
                         title = "Dashboard sections",
-                        subtitle = "Enable, disable, or reorder cards on your dashboard",
+                        modifier = Modifier.tourAnchor("settings_dashboard_sections"),
+                        subtitle = "Choose and order what your Dashboard shows",
                         icon = Icons.Default.DashboardCustomize,
                         iconBgColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                         iconTint = MaterialTheme.colorScheme.primary,
@@ -1164,26 +1211,8 @@ fun SettingsScreen(
             }
 
             item {
-                AppleSettingsGroup(title = "Account") {
-                    AppleSettingsRow(
-                        title = "Switch / add account",
-                        subtitle = "Manage multiple user profiles on this device",
-                        icon = Icons.Default.SwitchAccount,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        onClick = { showSwitchAccountDialog = true }
-                    )
-                    AppleDivider()
-                    AppleSettingsRow(
-                        title = "Edit user name",
-                        subtitle = userProfile?.name?.ifBlank { "User" } ?: "User",
-                        icon = Icons.Default.Person,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        onClick = {
-                            tempName = userProfile?.name ?: ""
-                            showEditNameDialog = true
-                        }
-                    )
-                    AppleDivider()
+                // Switching account and editing the name are on the profile card at the top
+                AppleSettingsGroup(title = "Account", modifier = Modifier.tourAnchor("settings_account")) {
                     AppleSettingsRow(
                         title = "Log out",
                         icon = Icons.AutoMirrored.Filled.Logout,
@@ -1211,30 +1240,33 @@ fun SettingsScreen(
         // TAB 4: HELP (Tour, Welcome note, Feedback, Updates)
         if (selectedTab == SettingsTab.ABOUT) {
             item {
-                AppleSettingsGroup(title = "Help & about") {
+                AppleSettingsGroup(title = "Help & about", modifier = Modifier.tourAnchor("settings_help")) {
                     AppleSettingsRow(
-                        title = "Product tour",
-                        subtitle = "Interactive guided tour of features and workflows",
+                        title = "Tour & privacy",
+                        subtitle = "Take the guided tour, or read how your data is handled",
                         icon = Icons.Default.Explore,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
-                        onClick = onOpenProductTour
+                        onClick = { showTourPrivacySheet = true }
                     )
                     AppleDivider()
                     AppleSettingsRow(
-                        title = "Welcome & privacy note",
-                        icon = Icons.Default.Info,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        onClick = onOpenIntroNote
-                    )
-                    AppleDivider()
-                    AppleSettingsRow(
-                        title = "Send feedback / report bug",
+                        title = "Send feedback",
+                        subtitle = "Ideas, praise or anything else",
                         icon = Icons.Default.RateReview,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         onClick = {
-                            feedbackSubject = ""
-                            feedbackDescription = ""
-                            feedbackErrorMessage = null
+                            feedbackCategory = "GENERAL"
+                            showFeedbackDialog = true
+                        }
+                    )
+                    AppleDivider()
+                    AppleSettingsRow(
+                        title = "Report a bug",
+                        subtitle = "Something not working as it should",
+                        icon = Icons.Default.BugReport,
+                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                        onClick = {
+                            feedbackCategory = "BUG_REPORT"
                             showFeedbackDialog = true
                         }
                     )
@@ -1687,6 +1719,11 @@ fun SettingsScreen(
                                     val fragmentActivity = context.findFragmentActivity()
 
                                     val performSwitch = {
+                                        if (isTargetBioEnabled) {
+                                            com.example.features.auth.AppLockSession.markUnlocked(
+                                                if (isTargetOffline) "guest" else com.example.data.local.AppDatabase.sanitizeUserKey(acc.email)
+                                            )
+                                        }
                                         showSwitchAccountDialog = false
                                         switchingAccountName = targetName
                                         statusNotificationMsg = null
@@ -2461,8 +2498,8 @@ fun SettingsScreen(
     }
 
     if (showCustomizeDashboard) {
-        CustomizeDashboardDialog(
-            userProfile = userProfile,
+        DashboardSectionsSheet(
+            savedConfig = userProfile?.dashboardCardsConfig,
             onSave = { updatedJson ->
                 viewModel.updateDashboardCardsConfig(updatedJson)
             },
@@ -3231,254 +3268,40 @@ fun SettingsScreen(
 
     // Formatted Feedback / Bug Report Dialog
     if (showFeedbackDialog) {
-        val categoriesList = listOf(
-            "BUG_REPORT" to "Bug Report",
-            "STATEMENT_PARSING" to "Statement Parsing",
-            "FEATURE_REQUEST" to "Feature Request",
-            "GENERAL" to "General Feedback"
-        )
-
-        AlertDialog(
-            onDismissRequest = {
-                if (!isFeedbackSubmitting) {
-                    showFeedbackDialog = false
-                    feedbackErrorMessage = null
+        FeedbackSheet(
+            initialCategory = feedbackCategory,
+            diagnostics = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • ${Build.MANUFACTURER} ${Build.MODEL}",
+            onDismiss = { showFeedbackDialog = false },
+            onSend = { draft ->
+                com.example.utils.HapticHelper.vibrateClick(context)
+                // Also kept on the server (queued while offline); the email is what reaches us
+                viewModel.submitFeedback(
+                    category = draft.category,
+                    rating = draft.rating,
+                    subject = draft.subject,
+                    description = draft.description,
+                    includeMetadata = draft.includeDiagnostics,
+                    onSuccess = {},
+                    onError = {}
+                )
+                val diagnostics = "App: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\nAndroid: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nDevice: ${Build.MANUFACTURER} ${Build.MODEL}"
+                val subjectText = FeedbackEmail.subject(draft)
+                val body = FeedbackEmail.body(draft, diagnostics)
+                val emailIntent = Intent(Intent.ACTION_SENDTO, FeedbackEmail.mailtoUri(draft, diagnostics)).apply {
+                    putExtra(Intent.EXTRA_EMAIL, arrayOf(FeedbackEmail.ADDRESS))
+                    putExtra(Intent.EXTRA_SUBJECT, subjectText)
+                    putExtra(Intent.EXTRA_TEXT, body)
                 }
-            },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.RateReview,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(24.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text("Send Feedback", fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    // 1. Category Selection Chips
-                    Text(
-                        text = "Category",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        categoriesList.forEach { (key, label) ->
-                            FilterChip(
-                                selected = feedbackCategory == key,
-                                onClick = { feedbackCategory = key },
-                                label = { Text(label, style = MaterialTheme.typography.bodySmall) }
-                            )
-                        }
+                try {
+                    viewModel.setExternalIntentActive(true)
+                    val chooser = Intent.createChooser(emailIntent, "Send to ${FeedbackEmail.ADDRESS}").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
-
-                    // 2. Star Rating (1 to 5)
-                    Column {
-                        Text(
-                            text = "Rating",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            (1..5).forEach { starIndex ->
-                                IconButton(
-                                    onClick = { feedbackRating = starIndex },
-                                    modifier = Modifier.size(36.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = if (starIndex <= feedbackRating) Icons.Default.Star else Icons.Outlined.StarOutline,
-                                        contentDescription = "$starIndex Stars",
-                                        tint = if (starIndex <= feedbackRating) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                                        modifier = Modifier.size(26.dp)
-                                    )
-                                }
-                            }
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "$feedbackRating / 5",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    // 3. Subject Field
-                    OutlinedTextField(
-                        value = feedbackSubject,
-                        onValueChange = {
-                            feedbackSubject = it
-                            feedbackErrorMessage = null
-                        },
-                        label = { Text("Subject") },
-                        placeholder = { Text("Brief summary of your feedback") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        isError = feedbackErrorMessage != null && feedbackSubject.trim().length < 3
-                    )
-
-                    // 4. Description Field
-                    OutlinedTextField(
-                        value = feedbackDescription,
-                        onValueChange = {
-                            feedbackDescription = it
-                            feedbackErrorMessage = null
-                        },
-                        label = { Text("Description") },
-                        placeholder = { Text("Please provide detailed feedback or steps to reproduce the issue...") },
-                        modifier = Modifier.fillMaxWidth(),
-                        minLines = 3,
-                        maxLines = 6,
-                        isError = feedbackErrorMessage != null && feedbackDescription.trim().length < 5
-                    )
-
-                    // 5. Technical Diagnostics Checkbox
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Checkbox(
-                                    checked = feedbackIncludeMetadata,
-                                    onCheckedChange = { feedbackIncludeMetadata = it },
-                                    modifier = Modifier.size(24.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    text = "Include device & app diagnostic info",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            if (feedbackIncludeMetadata) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = "v${BuildConfig.VERSION_NAME} • Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}) • ${Build.MANUFACTURER} ${Build.MODEL}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 10.sp,
-                                    modifier = Modifier.padding(start = 32.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    // Error text
-                    feedbackErrorMessage?.let { err ->
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        com.example.utils.HapticHelper.vibrateClick(context)
-                        val sub = feedbackSubject.trim()
-                        val desc = feedbackDescription.trim()
-
-                        if (sub.length < 3) {
-                            feedbackErrorMessage = "Subject must be at least 3 characters."
-                            return@Button
-                        }
-                        if (desc.length < 5) {
-                            feedbackErrorMessage = "Description must be at least 5 characters."
-                            return@Button
-                        }
-
-                        // Fire and forget server logging
-                        viewModel.submitFeedback(
-                            category = feedbackCategory,
-                            rating = feedbackRating,
-                            subject = sub,
-                            description = desc,
-                            includeMetadata = feedbackIncludeMetadata,
-                            onSuccess = {},
-                            onError = {}
-                        )
-
-                        // Launch email draft to yosanfinance@gmail.com with fully URL-encoded parameters for mailto:
-                        val body = buildString {
-                            appendLine("Category: $feedbackCategory")
-                            appendLine("Rating: $feedbackRating / 5")
-                            appendLine("Subject: $sub")
-                            appendLine()
-                            appendLine("Description:")
-                            appendLine(desc)
-                            if (feedbackIncludeMetadata) {
-                                appendLine()
-                                appendLine("--- Device Diagnostic Info ---")
-                                appendLine("App Version: v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
-                                appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
-                                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
-                            }
-                        }
-                        val subjectText = "[Yosan Feedback - $feedbackCategory] $sub"
-                        val mailtoUri = Uri.parse(
-                            "mailto:yosanfinance@gmail.com" +
-                                "?subject=" + Uri.encode(subjectText) +
-                                "&body=" + Uri.encode(body)
-                        )
-                        val emailIntent = Intent(Intent.ACTION_SENDTO, mailtoUri).apply {
-                            putExtra(Intent.EXTRA_EMAIL, arrayOf("yosanfinance@gmail.com"))
-                            putExtra(Intent.EXTRA_SUBJECT, subjectText)
-                            putExtra(Intent.EXTRA_TEXT, body)
-                        }
-
-                        try {
-                            viewModel.setExternalIntentActive(true)
-                            val chooser = Intent.createChooser(emailIntent, "Send Feedback to yosanfinance@gmail.com").apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            context.startActivity(chooser)
-                            showFeedbackDialog = false
-                            feedbackSubject = ""
-                            feedbackDescription = ""
-                            feedbackErrorMessage = null
-                            statusNotificationMsg = "Opening email to yosanfinance@gmail.com..."
-                        } catch (e: Exception) {
-                            feedbackErrorMessage = "Could not open email app. Please send directly to yosanfinance@gmail.com"
-                        }
-                    },
-                    enabled = feedbackSubject.trim().length >= 3 && feedbackDescription.trim().length >= 5
-                ) {
-                    Icon(Icons.Default.Send, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Send Feedback")
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        com.example.utils.HapticHelper.vibrateClick(context)
-                        showFeedbackDialog = false
-                        feedbackErrorMessage = null
-                    }
-                ) {
-                    Text("Cancel")
+                    context.startActivity(chooser)
+                    null
+                } catch (e: Exception) {
+                    viewModel.setExternalIntentActive(false)
+                    "Couldn't open an email app. Please write to ${FeedbackEmail.ADDRESS} directly."
                 }
             }
         )
@@ -3676,6 +3499,20 @@ fun SettingsScreen(
         )
     }
 
+    if (showTourPrivacySheet) {
+        TourAndPrivacySheet(
+            onTakeTour = {
+                showTourPrivacySheet = false
+                onOpenProductTour()
+            },
+            onOpenPrivacyNote = {
+                showTourPrivacySheet = false
+                onOpenIntroNote()
+            },
+            onDismiss = { showTourPrivacySheet = false }
+        )
+    }
+
     // Developer Details Dialog
     if (showDeveloperDetailsDialog) {
         DeveloperDetailsDialog(
@@ -3784,7 +3621,7 @@ fun SettingsScreen(
     if (showOfficialKeywordDialog) {
         val appPrefs = remember { com.example.utils.AppPreferences(context) }
         val currentEmail = userProfile?.email ?: authUser?.email ?: appPrefs.lastUserEmail
-        var keywordInput by remember { mutableStateOf(appPrefs.getOfficialExpenseKeywordForUser(currentEmail).ifBlank { appPrefs.officialExpenseKeyword.ifBlank { "Company" } }) }
+        var keywordInput by remember { mutableStateOf(appPrefs.getOfficialExpenseKeywordForUser(currentEmail)) }
 
         AlertDialog(
             onDismissRequest = { showOfficialKeywordDialog = false },
@@ -3808,11 +3645,10 @@ fun SettingsScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        val trimmed = keywordInput.trim().ifBlank { "Company" }
-                        appPrefs.setOfficialExpenseKeywordForUser(currentEmail, trimmed)
-                        appPrefs.officialExpenseKeyword = trimmed
                         showOfficialKeywordDialog = false
-                        statusNotificationMsg = "Official expense keyword updated to '$trimmed'"
+                        viewModel.changeOfficialKeyword(currentEmail, keywordInput) { message ->
+                            statusNotificationMsg = message
+                        }
                     }
                 ) {
                     Text("Save")
@@ -3846,7 +3682,7 @@ fun AppleSettingsGroup(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 letterSpacing = 0.8.sp,
-                modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp)
             )
         }
         Card(
@@ -3871,7 +3707,7 @@ fun AppleSettingsGroup(
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 fontSize = 12.sp,
                 lineHeight = 16.sp,
-                modifier = Modifier.padding(horizontal = 12.dp)
+                modifier = Modifier.padding(horizontal = 16.dp)
             )
         }
     }
@@ -3887,10 +3723,11 @@ fun AppleSettingsRow(
     valueText: String? = null,
     showChevron: Boolean = true,
     onClick: (() -> Unit)? = null,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(horizontal = 16.dp, vertical = 14.dp),

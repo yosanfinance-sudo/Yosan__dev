@@ -171,9 +171,20 @@ class AppPreferences(private val context: Context) {
             .apply()
     }
 
+    /**
+     * True for a short while after the app opens a picker, share sheet or Google sign-in, so
+     * returning from it doesn't re-lock. Time-limited: a picker that is cancelled without the app
+     * being stopped, or abandoned, must not leave the lock skipped later.
+     */
     var isExternalIntentActive: Boolean
-        get() = prefs.getBoolean(KEY_EXTERNAL_INTENT_ACTIVE, false)
-        set(value) = prefs.edit().putBoolean(KEY_EXTERNAL_INTENT_ACTIVE, value).apply()
+        get() {
+            val startedAt = prefs.getLong(KEY_EXTERNAL_INTENT_STARTED_AT, 0L)
+            return startedAt > 0L && System.currentTimeMillis() - startedAt in 0 until EXTERNAL_INTENT_GRACE_MS
+        }
+        set(value) = prefs.edit()
+            .putLong(KEY_EXTERNAL_INTENT_STARTED_AT, if (value) System.currentTimeMillis() else 0L)
+            .remove(KEY_EXTERNAL_INTENT_ACTIVE)
+            .apply()
 
     var isProductTourCompleted: Boolean
         get() = prefs.getBoolean(KEY_PRODUCT_TOUR_COMPLETED, false)
@@ -820,9 +831,17 @@ class AppPreferences(private val context: Context) {
     /** AI features (chat, AI statement parsing) are shown and called only when this is true. */
     fun hasGeminiKeyForUser(userEmail: String?): Boolean = getGeminiApiKeyForUser(userEmail).isNotBlank()
 
+    /** Empty until the user sets one: nothing is tagged as an official expense by default. */
     var officialExpenseKeyword: String
-        get() = prefs.getString(KEY_OFFICIAL_EXPENSE_KEYWORD, "Company")?.ifBlank { "Company" } ?: "Company"
-        set(value) = prefs.edit().putString(KEY_OFFICIAL_EXPENSE_KEYWORD, value.trim().ifBlank { "Company" }).apply()
+        get() = prefs.getString(KEY_OFFICIAL_EXPENSE_KEYWORD, "")?.trim().orEmpty()
+        set(value) = prefs.edit().putString(KEY_OFFICIAL_EXPENSE_KEYWORD, value.trim()).apply()
+
+    /** The tour's voice-over was muted by the user (remembered across tours). */
+    var isTourVoiceMuted: Boolean
+        get() = prefs.getBoolean("tour_voice_muted", false)
+        set(value) = prefs.edit().putBoolean("tour_voice_muted", value).apply()
+
+    fun hasStoredOfficialExpenseKeyword(): Boolean = prefs.contains(KEY_OFFICIAL_EXPENSE_KEYWORD)
 
     fun getOfficialExpenseKeywordForUser(userEmail: String?): String {
         val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
@@ -835,7 +854,7 @@ class AppPreferences(private val context: Context) {
     }
 
     fun setOfficialExpenseKeywordForUser(userEmail: String?, keyword: String) {
-        val clean = keyword.trim().ifBlank { "Company" }
+        val clean = keyword.trim()
         val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
             "guest"
         } else {
@@ -901,6 +920,8 @@ class AppPreferences(private val context: Context) {
         private const val KEY_BIOMETRIC_ENABLED = "is_biometric_enabled"
         private const val KEY_APP_LOCK_TIMEOUT_SECONDS = "app_lock_timeout_seconds"
         private const val KEY_EXTERNAL_INTENT_ACTIVE = "external_intent_active"
+        private const val KEY_EXTERNAL_INTENT_STARTED_AT = "external_intent_started_at"
+        const val EXTERNAL_INTENT_GRACE_MS = 3 * 60 * 1000L
         private const val KEY_PRODUCT_TOUR_COMPLETED = "is_product_tour_completed"
         private const val KEY_INTRO_NOTE_DISMISSED = "is_intro_note_dismissed"
         private const val KEY_WALKTHROUGH_COMPLETED = "is_walkthrough_completed"
