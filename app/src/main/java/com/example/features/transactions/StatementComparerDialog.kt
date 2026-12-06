@@ -216,7 +216,7 @@ fun StatementComparerDialog(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(discrepancies) { item ->
+                        items(discrepancies, key = { it.transaction.id }) { item ->
                             val tx = item.transaction
                             Card(
                                 modifier = Modifier.fillMaxWidth(),

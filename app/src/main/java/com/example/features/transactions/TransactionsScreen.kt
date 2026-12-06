@@ -117,11 +117,12 @@ fun TransactionsScreen(
                 Button(
                     onClick = {
                         showDeleteAllDialog = false
+                        selectedTxIds.clear()
                         viewModel.deleteAllTransactions()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete All", color = androidx.compose.ui.graphics.Color.White)
+                    Text("Delete All", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {

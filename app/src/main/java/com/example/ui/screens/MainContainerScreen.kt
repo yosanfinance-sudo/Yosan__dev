@@ -80,8 +80,8 @@ fun MainContainerScreen(
     val context = LocalContext.current
     val appPreferences = remember { AppPreferences(context) }
 
-    var currentTab by remember { mutableStateOf(MainTab.DASHBOARD) }
-    var currentSubScreen by remember { mutableStateOf(SubScreen.NONE) }
+    var currentTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(MainTab.DASHBOARD) }
+    var currentSubScreen by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(SubScreen.NONE) }
 
     // Dialog & Sheet States
     var showAddSheet by remember { mutableStateOf(false) }
