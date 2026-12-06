@@ -116,7 +116,7 @@ class FinanceRepository(private val database: AppDatabase) {
     suspend fun deleteTransaction(id: Long) {
         val tx = transactionDao.getTransactionById(id)
         transactionDao.deleteTransaction(id)
-        tx?.let { recalculateAccountBalance(it.accountId) }
+        if (tx != null) recalculateAllAccountBalances()
     }
 
     // Loans & Repayments
@@ -184,6 +184,12 @@ class FinanceRepository(private val database: AppDatabase) {
     suspend fun recalculateAccountBalance(accountId: Long) {
         try {
             transactionRepo.recalculateAccountBalance(accountId)
+        } catch (_: Exception) {}
+    }
+
+    suspend fun recalculateAllAccountBalances() {
+        try {
+            transactionRepo.recalculateAllAccountBalances()
         } catch (_: Exception) {}
     }
 }

@@ -41,7 +41,7 @@ class TransactionRepository(private val database: AppDatabase) {
     suspend fun deleteTransaction(id: Long) {
         val tx = transactionDao.getTransactionById(id)
         transactionDao.deleteTransaction(id)
-        tx?.let { recalculateAccountBalance(it.accountId) }
+        if (tx != null) recalculateAllAccountBalances()
     }
 
     suspend fun updateTransactionCategory(id: Long, categoryId: Long?, categoryName: String, transactionType: com.example.data.local.entity.TransactionType) {
@@ -64,49 +64,16 @@ class TransactionRepository(private val database: AppDatabase) {
             transactionDao.getTransactionsByAccountList(accountId)
         }
 
-        fun resolveCredit(tx: TransactionEntity): Double = when {
-            tx.creditAmount > 0.0 -> tx.creditAmount
-            tx.transactionType in listOf(
-                com.example.data.local.entity.TransactionType.INCOME,
-                com.example.data.local.entity.TransactionType.REFUND,
-                com.example.data.local.entity.TransactionType.BORROWING
-            ) && tx.amount > 0.0 -> tx.amount
-            else -> 0.0
-        }
-
-        fun resolveDebit(tx: TransactionEntity): Double = when {
-            tx.debitAmount > 0.0 -> tx.debitAmount
-            tx.transactionType in listOf(
-                com.example.data.local.entity.TransactionType.EXPENSE,
-                com.example.data.local.entity.TransactionType.LENDING,
-                com.example.data.local.entity.TransactionType.INVESTMENT
-            ) && tx.amount > 0.0 -> tx.amount
-            else -> 0.0
-        }
-
-        val latestTxWithBalance = txs
-            .filter { it.balanceAfterTransaction != null }
-            .maxWithOrNull(compareBy<TransactionEntity> { it.transactionDate }.thenBy { it.id })
-
-        val computedBalance = if (latestTxWithBalance != null && latestTxWithBalance.balanceAfterTransaction != null) {
-            val snapshotBalance = latestTxWithBalance.balanceAfterTransaction!!
-            val subsequentCredits = txs.filter {
-                (it.transactionDate > latestTxWithBalance.transactionDate) ||
-                (it.transactionDate == latestTxWithBalance.transactionDate && it.id > latestTxWithBalance.id)
-            }.sumOf { resolveCredit(it) }
-
-            val subsequentDebits = txs.filter {
-                (it.transactionDate > latestTxWithBalance.transactionDate) ||
-                (it.transactionDate == latestTxWithBalance.transactionDate && it.id > latestTxWithBalance.id)
-            }.sumOf { resolveDebit(it) }
-
-            snapshotBalance + subsequentCredits - subsequentDebits
-        } else {
-            val totalCredits = txs.sumOf { resolveCredit(it) }
-            val totalDebits = txs.sumOf { resolveDebit(it) }
-            account.openingBalance + totalCredits - totalDebits
-        }
+        val computedBalance = AccountBalanceCalculator.compute(account.openingBalance, txs)
 
         accountDao.updateBalance(accountId, com.example.utils.CurrencyFormatter.roundFinancialAmount(computedBalance))
+    }
+
+    /**
+     * Recomputes every account. Use after deletes: rows with accountId 0 (unassigned) count towards the
+     * primary account, so recalculating only the deleted rows' accountIds can miss it.
+     */
+    suspend fun recalculateAllAccountBalances() {
+        accountDao.getAllAccountsList().forEach { recalculateAccountBalance(it.id) }
     }
 }

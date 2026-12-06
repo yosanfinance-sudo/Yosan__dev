@@ -92,11 +92,13 @@ class UndoCoordinator(
                         }
                     }
                     "DELETE_TRANSACTION", "BULK_DELETE" -> {
-                        for (prev in prevTxs) {
-                            val restored = prev.copy(updatedAt = System.currentTimeMillis())
-                            database.transactionDao().insertTransaction(restored)
-                            if (restored.syncId.isNotBlank()) {
-                                database.syncDao().removeDeletedTransaction(restored.syncId)
+                        database.withTransaction {
+                            for (prev in prevTxs) {
+                                val restored = prev.copy(updatedAt = System.currentTimeMillis())
+                                database.transactionDao().insertTransaction(restored)
+                                if (restored.syncId.isNotBlank()) {
+                                    database.syncDao().removeDeletedTransaction(restored.syncId)
+                                }
                             }
                         }
                     }
@@ -176,10 +178,9 @@ class UndoCoordinator(
                     }
                 }
 
-                val affectedAccountIds = prevTxs.map { it.accountId }.distinct()
-                affectedAccountIds.forEach { accId ->
-                    repository.recalculateAccountBalance(accId)
-                }
+                // Every account, so undoing a delete also restores the balance of the primary account
+                // when the restored rows were unassigned (accountId 0).
+                repository.recalculateAllAccountBalances()
 
                 repository.deleteUndoAction(actionId)
                 withContext(Dispatchers.Main) {

@@ -3,6 +3,7 @@ package com.example.features.transactions.coordinator
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.AccountEntity
 import com.example.data.local.entity.AccountType
@@ -527,11 +528,10 @@ class TransactionCoordinator(
                     }
                 }
 
+                database.withTransaction {
                 txsToDelete.forEach { currentTx ->
                     if (currentTx.syncId.isNotBlank()) {
-                        try {
-                            database.syncDao().insertDeletedTransaction(DeletedTransactionEntity(currentTx.syncId))
-                        } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
+                        database.syncDao().insertDeletedTransaction(DeletedTransactionEntity(currentTx.syncId))
                     }
                     val txAmt = if (currentTx.amount > 0) currentTx.amount else maxOf(currentTx.debitAmount, currentTx.creditAmount)
                     if (currentTx.advanceId != null || currentTx.categoryName.equals("Official Expense", ignoreCase = true)) {
@@ -556,7 +556,9 @@ class TransactionCoordinator(
                 }
 
                 database.transactionDao().deleteTransactions(txsToDelete.map { it.id })
-                affectedAccountIds.forEach { transactionRepository.recalculateAccountBalance(it) }
+                }
+                // All accounts: rows with accountId 0 count towards the primary account.
+                transactionRepository.recalculateAllAccountBalances()
 
                 undoCoordinator.recordUndoAction(
                     actionType = "DELETE_TRANSACTION",
@@ -593,12 +595,13 @@ class TransactionCoordinator(
                 }
             }
 
+            if (deletedList.isEmpty()) return@launch
+
+            database.withTransaction {
+            database.syncDao().insertDeletedTransactions(
+                deletedList.filter { it.syncId.isNotBlank() }.map { DeletedTransactionEntity(it.syncId) }
+            )
             deletedList.forEach { tx ->
-                if (tx.syncId.isNotBlank()) {
-                    try {
-                        database.syncDao().insertDeletedTransaction(DeletedTransactionEntity(tx.syncId))
-                    } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
-                }
                 val txAmt = if (tx.amount > 0) tx.amount else maxOf(tx.debitAmount, tx.creditAmount)
                 if (tx.advanceId != null || tx.categoryName.equals("Official Expense", ignoreCase = true)) {
                     val matchedExp = allExpenses.filter { it.date == tx.transactionDate && kotlin.math.abs(it.amount - txAmt) < 0.01 }
@@ -620,8 +623,10 @@ class TransactionCoordinator(
                 }
             }
 
-            database.transactionDao().deleteTransactions(deletedList.map { it.id })
-            affectedAccountIds.forEach { transactionRepository.recalculateAccountBalance(it) }
+            // Chunked: SQLite on older Android caps bound variables at 999 per statement.
+            deletedList.map { it.id }.chunked(500).forEach { database.transactionDao().deleteTransactions(it) }
+            }
+            transactionRepository.recalculateAllAccountBalances()
 
             undoCoordinator.recordUndoAction(
                 actionType = "BULK_DELETE",
@@ -634,11 +639,18 @@ class TransactionCoordinator(
 
     fun deleteAllTransactions() {
         scope.launch {
-            database.transactionDao().deleteAllTransactions()
-            database.companyExpenseDao().deleteAllCompanyExpenses()
-            database.loanDao().deleteAllLoans()
-            database.loanRepaymentDao().deleteAllRepayments()
-            database.syncDao().clearAllDeletedTransactions()
+            database.withTransaction {
+                // Tombstone every synced row so Excel two-way sync does not bring them back.
+                val syncIds = database.transactionDao().getAllTransactionsList().map { it.syncId }.filter { it.isNotBlank() }
+                database.syncDao().insertDeletedTransactions(syncIds.map { DeletedTransactionEntity(it) })
+                database.transactionDao().deleteAllTransactions()
+                database.statementImportDao().deleteAllImports()
+                database.companyExpenseDao().deleteAllCompanyExpenses()
+                database.loanDao().deleteAllLoans()
+                database.loanRepaymentDao().deleteAllRepayments()
+            }
+            // Leaves every account at its opening balance.
+            transactionRepository.recalculateAllAccountBalances()
             showMessage("All transactions, statements, and lend/borrow records deleted")
             onTransactionMutated()
         }

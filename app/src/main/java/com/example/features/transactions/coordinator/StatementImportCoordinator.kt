@@ -3,6 +3,7 @@ package com.example.features.transactions.coordinator
 import android.content.Context
 import android.net.Uri
 import com.example.BuildConfig
+import androidx.room.withTransaction
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.CategoryEntity
 import com.example.data.local.entity.CategoryType
@@ -386,16 +387,18 @@ class StatementImportCoordinator(
         scope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
             try {
                 _isImporting.value = true
-                val affectedAccountIds = if (accountId != null) {
-                    listOf(accountId)
-                } else {
-                    database.transactionDao().getTransactionsByImportIdList(importId).map { it.accountId }.distinct()
+                database.withTransaction {
+                    val syncIds = database.transactionDao().getTransactionsByImportIdList(importId)
+                        .map { it.syncId }.filter { it.isNotBlank() }
+                    database.syncDao().insertDeletedTransactions(
+                        syncIds.map { com.example.data.local.entity.DeletedTransactionEntity(it) }
+                    )
+                    database.transactionDao().deleteTransactionsByImportId(importId)
+                    database.statementImportDao().deleteImport(importId)
                 }
-                database.transactionDao().deleteTransactionsByImportId(importId)
-                database.statementImportDao().deleteImport(importId)
-                for (accId in affectedAccountIds) {
-                    transactionRepository.recalculateAccountBalance(accId)
-                }
+                // Recalculate every account, not just [accountId]: the statement's rows may sit on another
+                // account or be unassigned (accountId 0, counted towards the primary account).
+                transactionRepository.recalculateAllAccountBalances()
                 showMessage("Statement import and its associated transactions deleted successfully.")
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke()
