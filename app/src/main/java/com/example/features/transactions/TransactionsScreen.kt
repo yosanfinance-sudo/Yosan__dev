@@ -157,7 +157,7 @@ fun TransactionsScreen(
             text = {
                 Column {
                     Text(
-                        text = "Found ${pendingCompanyExpenses.size} transaction${if (pendingCompanyExpenses.size > 1) "s" else ""} with the 'company' keyword. Log them all as Official Expenses?",
+                        text = "Found ${pendingCompanyExpenses.size} transaction${if (pendingCompanyExpenses.size > 1) "s" else ""} matching your official expense keyword or category. Log them all as Official Expenses?",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Spacer(modifier = Modifier.height(12.dp))

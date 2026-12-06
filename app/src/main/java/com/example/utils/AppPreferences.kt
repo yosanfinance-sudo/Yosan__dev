@@ -849,8 +849,11 @@ class AppPreferences(private val context: Context) {
         } else {
             com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
         }
-        val perUser = prefs.getString("${KEY_OFFICIAL_EXPENSE_KEYWORD}_$userKey", "") ?: ""
-        return perUser.ifBlank { officialExpenseKeyword }
+        val perUserKey = "${KEY_OFFICIAL_EXPENSE_KEYWORD}_$userKey"
+        if (prefs.contains(perUserKey)) return prefs.getString(perUserKey, "")?.trim().orEmpty()
+        // The global value is whichever account saved last; only the guest profile (legacy single-user
+        // installs) inherits it, so one account's keyword never tags another account's transactions.
+        return if (userKey == "guest") officialExpenseKeyword else ""
     }
 
     fun setOfficialExpenseKeywordForUser(userEmail: String?, keyword: String) {

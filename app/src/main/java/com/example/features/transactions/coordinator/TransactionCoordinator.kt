@@ -426,28 +426,9 @@ class TransactionCoordinator(
             val tx = repository.getTransactionById(txId)
             if (tx != null) {
                 val oldTx = tx
-                val containsCompany = newDescription.contains("company", ignoreCase = true)
-                var updatedTx = tx.copy(description = newDescription, updatedAt = System.currentTimeMillis())
-                if (containsCompany) {
-                    val catName = "Official Expense"
-                    val existingCat = database.categoryDao().getCategoryByName(catName)
-                    val catId = if (existingCat != null) {
-                        existingCat.id
-                    } else {
-                        database.categoryDao().insertCategory(
-                            CategoryEntity(
-                                name = catName,
-                                type = CategoryType.EXPENSE,
-                                colorHex = "#06B6D4"
-                            )
-                        )
-                    }
-                    updatedTx = updatedTx.copy(
-                        categoryId = catId,
-                        categoryName = catName,
-                        transactionType = TransactionType.EXPENSE
-                    )
-                }
+                // Official Expense is applied only by the user's own keyword (scanForCompanyExpenses
+                // runs after this via onTransactionMutated) or by the user; never by a built-in word.
+                val updatedTx = tx.copy(description = newDescription, updatedAt = System.currentTimeMillis())
                 repository.updateTransaction(updatedTx)
                 undoCoordinator.recordUndoAction(
                     actionType = "CHANGE_DESCRIPTION",

@@ -39,8 +39,11 @@ class CompanyExpenseCoordinator(
     fun scanForCompanyExpenses() {
         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
             try {
-                // No keyword until the user sets one, so Official Expenses start empty
-                val customKeyword = appPreferences?.officialExpenseKeyword.orEmpty()
+                // No keyword until the user sets one, so Official Expenses start empty.
+                // Read the active user's own keyword: the global one may belong to another account.
+                val customKeyword = appPreferences
+                    ?.getOfficialExpenseKeywordForUser(com.example.data.local.AppDatabase.getActiveUserKey())
+                    .orEmpty()
                 val hasCustomKeyword = customKeyword.isNotBlank()
                 fun hasKeyword(text: String): Boolean = OfficialKeywordTagger.matchesKeyword(customKeyword, text)
 
@@ -80,18 +83,9 @@ class CompanyExpenseCoordinator(
                     }
                 }
 
-                val debits = transactions.filter {
-                    (it.debitAmount > 0.0 || (it.amount > 0.0 && it.transactionType == TransactionType.EXPENSE)) &&
-                    (it.categoryName.equals("Official Expense", ignoreCase = true) ||
-                     it.categoryName.contains("official", ignoreCase = true) ||
-                     (hasCustomKeyword && it.categoryName.contains(customKeyword, ignoreCase = true)) ||
-                     (hasCustomKeyword && it.description.contains(customKeyword, ignoreCase = true)) ||
-                     it.description.contains("official", ignoreCase = true) ||
-                     it.description.contains("reimbursement", ignoreCase = true) ||
-                     it.description.contains("corp claim", ignoreCase = true) ||
-                     it.description.contains("company", ignoreCase = true) ||
-                     it.description.contains("corporate", ignoreCase = true))
-                }
+                // Only rows the user filed as official, or that their own keyword matches. Built-in
+                // words ("company", "official", ...) used to flag ordinary expenses with no keyword set.
+                val debits = transactions.filter { OfficialKeywordTagger.isOfficialCandidate(it, customKeyword) }
                 val unlogged = debits.filter { debit ->
                     val debitAmt = if (debit.debitAmount > 0.0) debit.debitAmount else debit.amount
                     !expenses.any {
@@ -108,8 +102,8 @@ class CompanyExpenseCoordinator(
                     )
                 }
 
-                // Keyword or Official Expense matches are logged automatically; only the looser
-                // guesses ("company", "corporate", ...) still ask first.
+                // Keyword or Official Expense matches are logged automatically; the rest (e.g. a
+                // custom category holding the keyword) ask first.
                 val autoIds = debits.filter { debit ->
                     debit.categoryName.equals("Official Expense", ignoreCase = true) || hasKeyword(debit.description)
                 }.map { it.id }.toSet()

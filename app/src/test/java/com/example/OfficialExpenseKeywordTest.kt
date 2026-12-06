@@ -118,4 +118,42 @@ class OfficialKeywordTaggerTest {
         assertTrue(com.example.features.transactions.coordinator.OfficialKeywordTagger.matchesKeyword("company", "XYZ Company Ltd"))
         assertFalse(com.example.features.transactions.coordinator.OfficialKeywordTagger.matchesKeyword("company", "Companyx"))
     }
+
+    @Test
+    fun withNoKeywordOnlyUserFiledRowsAreOfficialCandidates() {
+        val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger
+        // Built-in words no longer flag anything while the user has no keyword
+        listOf("XYZ COMPANY PVT LTD", "Official lunch", "Corporate card", "Reimbursement", "corp claim").forEach { desc ->
+            assertFalse(desc, tagger.isOfficialCandidate(expense(desc), ""))
+            assertFalse(desc, tagger.isOfficialCandidate(expense(desc), "   "))
+        }
+        // Filed by the user as official
+        assertTrue(tagger.isOfficialCandidate(expense("Taxi").copy(categoryName = "Official Expense"), ""))
+        // The user's own keyword
+        assertTrue(tagger.isOfficialCandidate(expense("ACME travel"), "Acme"))
+        assertFalse(tagger.isOfficialCandidate(expense("Lunch"), "Acme"))
+        // Credits are never official expenses
+        assertFalse(tagger.isOfficialCandidate(
+            com.example.data.local.entity.TransactionEntity(
+                transactionDate = "2026-12-01", description = "ACME refund", creditAmount = 500.0, amount = 500.0,
+                transactionType = com.example.data.local.entity.TransactionType.INCOME
+            ), "Acme"
+        ))
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class OfficialKeywordPerUserTest {
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun anotherAccountsKeywordDoesNotApply() {
+        val prefs = AppPreferences(context)
+        prefs.setOfficialExpenseKeywordForUser("a@example.com", "Acme")
+        assertEquals("Acme", prefs.getOfficialExpenseKeywordForUser("a@example.com"))
+        // b@ never set one: it must not inherit a@'s keyword through the global value
+        assertEquals("", prefs.getOfficialExpenseKeywordForUser("b@example.com"))
+    }
 }

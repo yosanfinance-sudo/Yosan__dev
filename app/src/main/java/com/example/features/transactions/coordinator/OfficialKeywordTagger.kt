@@ -170,5 +170,19 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
             val k = CategorizationEngine.normalize(keyword)
             return k.isNotBlank() && " ${CategorizationEngine.normalize(text)} ".contains(" $k ")
         }
+
+        /**
+         * A debit is an official-expense candidate only when the user filed it under an official
+         * category or their own (non-blank) keyword matches it. With no keyword, nothing in the
+         * description makes it official.
+         */
+        fun isOfficialCandidate(tx: TransactionEntity, keyword: String): Boolean {
+            val isDebit = tx.debitAmount > 0.0 || (tx.amount > 0.0 && tx.transactionType == TransactionType.EXPENSE)
+            if (!isDebit) return false
+            if (tx.categoryName.contains("official", ignoreCase = true)) return true
+            val k = keyword.trim()
+            if (CategorizationEngine.normalize(k).isBlank()) return false
+            return matchesKeyword(k, tx.description) || tx.categoryName.contains(k, ignoreCase = true)
+        }
     }
 }
