@@ -1,6 +1,10 @@
 package com.example.features.settings
 
+import com.example.features.walkthrough.SpotlightTourManager
+import com.example.features.walkthrough.SpotlightStep
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.example.features.walkthrough.tourAnchor
+import com.example.features.walkthrough.spotlightTarget
 import androidx.compose.ui.layout.boundsInRoot
 
 import com.example.features.settings.dialogs.*
@@ -104,6 +108,8 @@ fun SettingsScreen(
     onNavigateToImport: () -> Unit,
     onNavigateToLending: () -> Unit = {},
     onNavigateToExcelSync: () -> Unit = {},
+    onOpenProductTour: () -> Unit = {},
+    onOpenWalkthrough: () -> Unit = {},
     onOpenIntroNote: () -> Unit = {},
     onAccountSwitched: () -> Unit = {},
     openGeminiConfig: Boolean = false,
@@ -172,7 +178,7 @@ fun SettingsScreen(
     var statusNotificationMsg by remember { mutableStateOf<String?>(null) }
     var showEditNameDialog by remember { mutableStateOf(false) }
     var tempName by remember { mutableStateOf("") }
-    var showPrivacySheet by remember { mutableStateOf(false) }
+    var showTourPrivacySheet by remember { mutableStateOf(false) }
     var showEnrollmentDialog by remember { mutableStateOf(false) }
 
     var showGoogleDriveDialog by remember { mutableStateOf(false) }
@@ -389,6 +395,11 @@ fun SettingsScreen(
     val driveStatus by authViewModel?.driveStatus?.collectAsState() ?: remember { mutableStateOf(null) }
 
     val settingsListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.example.features.walkthrough.TourScrollToAnchor(
+        settingsListState,
+        setOf("settings_profile", "settings_tabs", "settings_money", "settings_tracking", "settings_ai", "settings_lock", "settings_backup",
+            "settings_look", "settings_dashboard_sections", "settings_account", "settings_help")
+    )
     LazyColumn(
         state = settingsListState,
         modifier = modifier
@@ -403,6 +414,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp)
+                    .tourAnchor("settings_profile")
                     .clip(RoundedCornerShape(18.dp)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -641,6 +653,7 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .tourAnchor("settings_tabs")
                     .height(44.dp)
             ) {
                 Row(
@@ -688,7 +701,7 @@ fun SettingsScreen(
                 val appPrefs = remember { com.example.utils.AppPreferences(context) }
                 val currentEmail = userProfile?.email ?: authUser?.email ?: appPrefs.lastUserEmail
                 val currentKeyword = appPrefs.getOfficialExpenseKeywordForUser(currentEmail).ifBlank { "Not set" }
-                AppleSettingsGroup(title = "Money setup", modifier = Modifier) {
+                AppleSettingsGroup(title = "Money setup", modifier = Modifier.tourAnchor("settings_money")) {
                     AppleSettingsRow(
                         title = "Bank accounts",
                         icon = Icons.Default.AccountBalance,
@@ -723,7 +736,7 @@ fun SettingsScreen(
                 val trackingState = AutoTracking.state(isMessageTrackingEnabled, trackingMode, trackingHasSms, trackingHasNotif)
                 AppleSettingsGroup(
                     title = "Auto tracking",
-                    modifier = Modifier,
+                    modifier = Modifier.tourAnchor("settings_tracking"),
                     footer = "Reads bank SMS and payment notifications (GPay, PhonePe, Paytm, CRED) on this phone only. Nothing is added until you approve it."
                 ) {
                     AutoTrackingStatusCard(
@@ -868,7 +881,7 @@ fun SettingsScreen(
                 val currentGeminiKey = appPrefs.getGeminiApiKeyForUser(currentEmail).ifBlank { appPrefs.geminiApiKey }
                 AppleSettingsGroup(
                     title = "AI assistant",
-                    modifier = Modifier,
+                    modifier = Modifier.tourAnchor("settings_ai"),
                     footer = "Used for natural language financial queries, smart categorization, and chat assistance."
                 ) {
                     AppleSettingsRow(
@@ -895,7 +908,7 @@ fun SettingsScreen(
                 val currentTimeout by viewModel.appLockTimeoutSeconds.collectAsState()
                 val activity = remember(context) { context.findFragmentActivity() }
 
-                AppleSettingsGroup(title = "App lock & privacy", modifier = Modifier) {
+                AppleSettingsGroup(title = "App lock & privacy", modifier = Modifier.tourAnchor("settings_lock")) {
                     AppleSettingsRow(
                         title = "Biometric & screen lock",
                         subtitle = "Require fingerprint, face, or phone PIN",
@@ -1003,7 +1016,7 @@ fun SettingsScreen(
 
                 AppleSettingsGroup(
                     title = "Backup & history",
-                    modifier = Modifier
+                    modifier = Modifier.spotlightTarget(SpotlightStep.SETTINGS_SECURITY).tourAnchor("settings_backup")
                 ) {
                     AppleSettingsRow(
                         title = "Google Drive backup",
@@ -1063,7 +1076,7 @@ fun SettingsScreen(
             item {
                 val currentThemeMode by viewModel.themeMode.collectAsState()
 
-                AppleSettingsGroup(title = "Look & feel", modifier = Modifier) {
+                AppleSettingsGroup(title = "Look & feel", modifier = Modifier.tourAnchor("settings_look")) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1178,7 +1191,7 @@ fun SettingsScreen(
 
                     AppleSettingsRow(
                         title = "Dashboard sections",
-                        modifier = Modifier,
+                        modifier = Modifier.tourAnchor("settings_dashboard_sections"),
                         subtitle = "Choose and order what your Dashboard shows",
                         icon = Icons.Default.DashboardCustomize,
                         iconBgColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
@@ -1199,7 +1212,7 @@ fun SettingsScreen(
 
             item {
                 // Switching account and editing the name are on the profile card at the top
-                AppleSettingsGroup(title = "Account", modifier = Modifier) {
+                AppleSettingsGroup(title = "Account", modifier = Modifier.tourAnchor("settings_account")) {
                     AppleSettingsRow(
                         title = "Log out",
                         icon = Icons.AutoMirrored.Filled.Logout,
@@ -1224,16 +1237,16 @@ fun SettingsScreen(
             }
         }
 
-        // TAB 4: HELP (Privacy, Welcome note, Feedback, Updates)
+        // TAB 4: HELP (Tour, Welcome note, Feedback, Updates)
         if (selectedTab == SettingsTab.ABOUT) {
             item {
-                AppleSettingsGroup(title = "Help & about", modifier = Modifier) {
+                AppleSettingsGroup(title = "Help & about", modifier = Modifier.tourAnchor("settings_help")) {
                     AppleSettingsRow(
-                        title = "Privacy",
-                        subtitle = "Read how your data is handled",
-                        icon = Icons.Default.Shield,
+                        title = "Tour & privacy",
+                        subtitle = "Take the guided tour, or read how your data is handled",
+                        icon = Icons.Default.Explore,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
-                        onClick = { showPrivacySheet = true }
+                        onClick = { showTourPrivacySheet = true }
                     )
                     AppleDivider()
                     AppleSettingsRow(
@@ -3486,19 +3499,27 @@ fun SettingsScreen(
         )
     }
 
-    if (showPrivacySheet) {
-        PrivacySheet(
+    if (showTourPrivacySheet) {
+        TourAndPrivacySheet(
+            onTakeTour = {
+                showTourPrivacySheet = false
+                onOpenProductTour()
+            },
             onOpenPrivacyNote = {
-                showPrivacySheet = false
+                showTourPrivacySheet = false
                 onOpenIntroNote()
             },
-            onDismiss = { showPrivacySheet = false }
+            onDismiss = { showTourPrivacySheet = false }
         )
     }
 
     // Developer Details Dialog
     if (showDeveloperDetailsDialog) {
         DeveloperDetailsDialog(
+            onOpenWalkthrough = {
+                showDeveloperDetailsDialog = false
+                onOpenWalkthrough()
+            },
             onOpenIntroNote = {
                 showDeveloperDetailsDialog = false
                 onOpenIntroNote()

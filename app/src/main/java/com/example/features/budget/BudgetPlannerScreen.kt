@@ -1,5 +1,6 @@
 package com.example.features.budget
 
+import com.example.features.walkthrough.tourAnchor
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -132,6 +133,7 @@ fun BudgetPlannerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp)
+                        .tourAnchor("budget_summary")
                 ) {
                     Text(
                         text = "Track monthly spending limits, category targets, and budget health.",

@@ -1,5 +1,9 @@
 package com.example.features.import
 
+import com.example.features.walkthrough.tourAnchor
+import com.example.features.walkthrough.spotlightTarget
+import com.example.features.walkthrough.SpotlightTourManager
+import com.example.features.walkthrough.SpotlightStep
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 
@@ -315,6 +319,8 @@ fun ImportStatementScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .spotlightTarget(SpotlightStep.IMPORT_STATEMENT)
+                            .tourAnchor("import_upload")
                             .clip(RoundedCornerShape(16.dp)),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                     ) {
@@ -765,7 +771,9 @@ fun ImportStatementScreen(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 24.dp),
+                                .padding(vertical = 24.dp)
+                                .spotlightTarget(SpotlightStep.IMPORT_HISTORY)
+                                .tourAnchor("import_history"),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
                         ) {
                             Column(
@@ -802,7 +810,7 @@ fun ImportStatementScreen(
                             item = item,
                             onDeleteClick = { importToDelete = item },
                             modifier = if (item == statementImports.firstOrNull()) {
-                                Modifier
+                                Modifier.spotlightTarget(SpotlightStep.IMPORT_HISTORY).tourAnchor("import_history")
                             } else Modifier
                         )
                     }

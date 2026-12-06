@@ -1,8 +1,12 @@
 package com.example.features.dashboard
 
+import com.example.features.walkthrough.tourAnchor
+import com.example.features.walkthrough.spotlightTarget
 import com.example.utils.CurrencyFormatter
 import com.example.utils.adaptiveScrollRate
 
+import com.example.features.walkthrough.SpotlightTourManager
+import com.example.features.walkthrough.SpotlightStep
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 
@@ -184,6 +188,7 @@ fun DashboardScreen(
     }
 
     val dashboardListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    com.example.features.walkthrough.TourScrollToAnchor(dashboardListState, setOf("dashboard_balances", "dashboard_budget_card", "dashboard_categories"))
     LazyColumn(
         state = dashboardListState,
         modifier = modifier
@@ -227,7 +232,7 @@ fun DashboardScreen(
                         if (isGeminiConfigured) {
                             FilledTonalIconButton(
                                 onClick = onOpenAiChat,
-                                modifier = Modifier.size(40.dp)
+                                modifier = Modifier.size(40.dp).tourAnchor("dashboard_ai")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.AutoAwesome,
@@ -244,7 +249,7 @@ fun DashboardScreen(
                                 HapticHelper.vibrateClick(context)
                                 showSpendingCalendar = true
                             },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(40.dp).tourAnchor("dashboard_calendar")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
@@ -258,6 +263,8 @@ fun DashboardScreen(
                             onClick = onOpenAddSheet,
                             modifier = Modifier
                                 .size(40.dp)
+                                .spotlightTarget(SpotlightStep.DASHBOARD_CASHFLOW)
+                                .tourAnchor("dashboard_add")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AddCircleOutline,
@@ -281,6 +288,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .tourAnchor("dashboard_balances")
                     .clip(RoundedCornerShape(20.dp)),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -433,6 +441,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .tourAnchor("dashboard_budget_card")
                     .clip(RoundedCornerShape(20.dp))
                     .clickable {
                         com.example.utils.HapticHelper.vibrateClick(context)
@@ -1381,7 +1390,7 @@ fun DashboardScreen(
                                             typeMatches && it.categoryName.equals(catName, ignoreCase = true)
                                         }
                                     },
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp).tourAnchor("dashboard_categories")
                                 )
                             }
                         }

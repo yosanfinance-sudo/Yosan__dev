@@ -1,8 +1,12 @@
 package com.example.features.transactions
 
+import com.example.features.walkthrough.tourAnchor
+import com.example.features.walkthrough.spotlightTarget
 import com.example.ui.components.FilterSheet
 import com.example.utils.adaptiveScrollRate
 
+import com.example.features.walkthrough.SpotlightTourManager
+import com.example.features.walkthrough.SpotlightStep
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 
@@ -588,6 +592,8 @@ fun TransactionsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
+                .spotlightTarget(SpotlightStep.STATEMENTS_LEDGER)
+                .tourAnchor("statements_search")
                 .testTag("transaction_search_input"),
             singleLine = true,
             colors = OutlinedTextFieldDefaults.colors(
@@ -613,6 +619,8 @@ fun TransactionsScreen(
                 shadowElevation = if (txActiveCount > 0) 1.dp else 0.dp,
                 modifier = Modifier
                     .clip(RoundedCornerShape(12.dp))
+                    .spotlightTarget(SpotlightStep.STATEMENTS_FILTER)
+                    .tourAnchor("statements_filters")
                     .clickable {
                         HapticHelper.vibrateClick(context)
                         showTxFlipkartFilterSheet = true
@@ -850,6 +858,7 @@ fun TransactionsScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .tourAnchor("statements_pending")
                     .clickable { showPendingReviewSheet = true }
             ) {
                 Row(
@@ -952,11 +961,14 @@ fun TransactionsScreen(
                     statementListState.animateScrollToItem(0)
                 }
             }
+            com.example.features.walkthrough.TourScrollToAnchor(statementListState, setOf("statements_first_record"))
+            val firstTxId = transactions.firstOrNull()?.id
             LazyColumn(
                 state = statementListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .adaptiveScrollRate()
+                    .tourAnchor("statements_list")
                     .padding(horizontal = 16.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1022,6 +1034,7 @@ fun TransactionsScreen(
                         items(unselectedTxList, key = { it.id }, contentType = { "transaction_card" }) { tx ->
                             val isSelected = selectedTxIds.contains(tx.id)
                             TransactionItemCard(
+                                modifier = if (tx.id == firstTxId) Modifier.tourAnchor("statements_first_record") else Modifier,
                                 transaction = tx,
                                 isSelected = isSelected,
                                 isRevealed = isRevealed,
