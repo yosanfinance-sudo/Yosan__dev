@@ -236,7 +236,6 @@ fun UndoHistoryDialog(
 
 @Composable
 fun DeveloperDetailsDialog(
-    onOpenWalkthrough: () -> Unit,
     onOpenIntroNote: () -> Unit,
     onDismiss: () -> Unit
 ) {

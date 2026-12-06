@@ -1,12 +1,8 @@
 package com.example.features.reports
 
-import com.example.features.walkthrough.tourAnchor
-import com.example.features.walkthrough.spotlightTarget
 import com.example.ui.components.FilterSheet
 import com.example.utils.adaptiveScrollRate
 
-import com.example.features.walkthrough.SpotlightTourManager
-import com.example.features.walkthrough.SpotlightStep
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
 
@@ -468,8 +464,7 @@ fun ReportsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .tourAnchor("reports_filters"),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -614,9 +609,7 @@ fun ReportsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
-                .spotlightTarget(SpotlightStep.REPORTS_PDF)
-                .tourAnchor("reports_export"),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Button(
@@ -683,7 +676,6 @@ fun ReportsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .tourAnchor("reports_preview")
                 .adaptiveScrollRate()
                 .weight(1f),
             contentPadding = PaddingValues(16.dp)

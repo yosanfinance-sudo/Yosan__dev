@@ -1,6 +1,5 @@
 package com.example.features.lending
 
-import com.example.features.walkthrough.tourAnchor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -189,7 +188,6 @@ fun BorrowingScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .tourAnchor("borrow_summary")
             ) {
                 Text(
                     text = "Money Borrowed & Debts",

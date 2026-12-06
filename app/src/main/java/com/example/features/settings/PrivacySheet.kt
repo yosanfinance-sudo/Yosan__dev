@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -17,21 +16,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-/**
- * Help > "Tour & privacy": one place for the guided spotlight tour and the privacy note.
- * The tour itself and the full welcome & privacy note are the existing ones.
- */
+/** Help > "Privacy": how data is handled, with a link to the full welcome & privacy note. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TourAndPrivacySheet(
-    onTakeTour: () -> Unit,
+fun PrivacySheet(
     onOpenPrivacyNote: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        modifier = Modifier.testTag("tour_privacy_sheet")
+        modifier = Modifier.testTag("privacy_sheet")
     ) {
         Column(
             modifier = Modifier
@@ -39,31 +34,13 @@ fun TourAndPrivacySheet(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
         ) {
-            Text("Tour & privacy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Text("Privacy", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
-                "See how Yosan works, and what happens to your data.",
+                "What happens to your data.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(16.dp))
-
-            SheetSection(icon = Icons.Default.Explore, title = "Product tour") {
-                Text(
-                    "A short guided walk-through: importing a statement, categories and rules, and where your totals show up.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = onTakeTour,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("take_tour_button")
-                ) { Text("Take the tour", fontWeight = FontWeight.SemiBold) }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
 
             SheetSection(icon = Icons.Default.Shield, title = "Privacy") {
                 listOf(

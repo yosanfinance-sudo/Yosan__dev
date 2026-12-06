@@ -26,7 +26,6 @@ import com.example.ui.theme.LendingIndigo
 @Composable
 fun IntroductionNoteDialog(
     onGetStarted: () -> Unit,
-    onOpenWalkthrough: () -> Unit,
     onSkip: () -> Unit,
     onDismissRequest: () -> Unit = onSkip
 ) {

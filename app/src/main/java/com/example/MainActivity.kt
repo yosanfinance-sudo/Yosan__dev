@@ -60,6 +60,7 @@ class MainActivity : FragmentActivity() {
         com.example.features.notifications.NotificationRouter.handle(intent)
 
         val appPreferences = AppPreferences(applicationContext)
+        appPreferences.clearLegacyTourFlags()
         val tokenManager = SecureTokenManager(applicationContext)
         val biometricAuthManager = BiometricAuthManager(applicationContext)
 

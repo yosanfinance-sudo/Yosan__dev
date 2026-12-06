@@ -43,7 +43,6 @@ import com.example.features.auth.AuthViewModel
 import com.example.features.transactions.FinanceViewModel
 import com.example.data.remote.LatestBackupResponse
 import com.example.data.remote.ApiClient
-import com.example.features.walkthrough.UserWalkthroughDialog
 import com.example.utils.HapticHelper
 import kotlinx.coroutines.launch
 
@@ -168,14 +167,12 @@ fun OnboardingScreen(
         googleAccountLauncher.launch(GoogleAuthManager(context).createAccountPickerIntent())
     }
 
-    var showWalkthroughDialog by remember { mutableStateOf(false) }
 
     androidx.activity.compose.BackHandler(
         enabled = showSwitchAccountDialog || (accountToRemove != null) || showDriveVersionsDialog ||
-                showBackupFoundDialog || showRestoreSourceDialog || showWalkthroughDialog || isRegistrationConfirmed
+                showBackupFoundDialog || showRestoreSourceDialog || isRegistrationConfirmed
     ) {
         when {
-            showWalkthroughDialog -> showWalkthroughDialog = false
             accountToRemove != null -> accountToRemove = null
             showSwitchAccountDialog -> showSwitchAccountDialog = false
             showDriveVersionsDialog -> showDriveVersionsDialog = false
@@ -845,10 +842,6 @@ fun OnboardingScreen(
                 }
             }
         )
-    }
-
-    if (showWalkthroughDialog) {
-        UserWalkthroughDialog(onDismissRequest = { showWalkthroughDialog = false })
     }
 
     // 1. Source Dialog (Google Drive vs Local File)

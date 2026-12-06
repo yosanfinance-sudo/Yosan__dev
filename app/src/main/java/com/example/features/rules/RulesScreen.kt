@@ -1,6 +1,5 @@
 package com.example.features.rules
 
-import com.example.features.walkthrough.tourAnchor
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -192,7 +191,7 @@ fun RulesScreen(
         ) {
             // 1. Tester
             item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).tourAnchor("rules_tester")) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     OutlinedTextField(
                         value = testNarration,
                         onValueChange = { testNarration = it },
@@ -398,7 +397,7 @@ fun RulesScreen(
         ) {
             ExtendedFloatingActionButton(
                 onClick = { fabMenuOpen = true },
-                modifier = Modifier.tourAnchor("rules_add"),
+                modifier = Modifier,
                 icon = { Icon(Icons.Default.Add, contentDescription = null) },
                 text = { Text("Add") },
                 containerColor = MaterialTheme.colorScheme.primary,

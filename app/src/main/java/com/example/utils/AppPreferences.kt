@@ -186,58 +186,19 @@ class AppPreferences(private val context: Context) {
             .remove(KEY_EXTERNAL_INTENT_ACTIVE)
             .apply()
 
-    var isProductTourCompleted: Boolean
-        get() = prefs.getBoolean(KEY_PRODUCT_TOUR_COMPLETED, false)
-        set(value) = prefs.edit().putBoolean(KEY_PRODUCT_TOUR_COMPLETED, value).apply()
-
-    fun isProductTourCompletedForUser(userEmail: String?): Boolean {
-        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
-            "guest"
-        } else {
-            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
+    /**
+     * Drops the flags of the removed product tour / walkthrough (per-user and global). Safe to call on
+     * every start; it only touches keys those features wrote.
+     */
+    fun clearLegacyTourFlags() {
+        val stale = prefs.all.keys.filter { key ->
+            key.startsWith(LEGACY_PRODUCT_TOUR_KEY) || key.startsWith(LEGACY_WALKTHROUGH_KEY) ||
+                key.startsWith("section_tour_") || key == "tour_voice_muted"
         }
-        val perUserKey = "${KEY_PRODUCT_TOUR_COMPLETED}_$userKey"
-        return if (prefs.contains(perUserKey)) {
-            prefs.getBoolean(perUserKey, false)
-        } else {
-            isProductTourCompleted
-        }
-    }
-
-    fun setProductTourCompletedForUser(userEmail: String?, completed: Boolean) {
-        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
-            "guest"
-        } else {
-            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
-        }
-        prefs.edit()
-            .putBoolean("${KEY_PRODUCT_TOUR_COMPLETED}_$userKey", completed)
-            .putBoolean(KEY_PRODUCT_TOUR_COMPLETED, completed)
-            .apply()
-    }
-
-    fun isSectionTourCompleted(section: String, userEmail: String?): Boolean {
-        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
-            "guest"
-        } else {
-            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
-        }
-        val key = "section_tour_${section}_$userKey"
-        return if (prefs.contains(key)) {
-            prefs.getBoolean(key, false)
-        } else {
-            isProductTourCompletedForUser(userEmail)
-        }
-    }
-
-    fun setSectionTourCompleted(section: String, userEmail: String?, completed: Boolean) {
-        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
-            "guest"
-        } else {
-            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
-        }
-        val key = "section_tour_${section}_$userKey"
-        prefs.edit().putBoolean(key, completed).apply()
+        if (stale.isEmpty()) return
+        val editor = prefs.edit()
+        stale.forEach { editor.remove(it) }
+        editor.apply()
     }
 
     var isIntroNoteDismissed: Boolean
@@ -267,36 +228,6 @@ class AppPreferences(private val context: Context) {
         prefs.edit()
             .putBoolean("${KEY_INTRO_NOTE_DISMISSED}_$userKey", dismissed)
             .putBoolean(KEY_INTRO_NOTE_DISMISSED, dismissed)
-            .apply()
-    }
-
-    var isWalkthroughCompleted: Boolean
-        get() = prefs.getBoolean(KEY_WALKTHROUGH_COMPLETED, false)
-        set(value) = prefs.edit().putBoolean(KEY_WALKTHROUGH_COMPLETED, value).apply()
-
-    fun isWalkthroughCompletedForUser(userEmail: String?): Boolean {
-        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
-            "guest"
-        } else {
-            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
-        }
-        val perUserKey = "${KEY_WALKTHROUGH_COMPLETED}_$userKey"
-        return if (prefs.contains(perUserKey)) {
-            prefs.getBoolean(perUserKey, false)
-        } else {
-            isWalkthroughCompleted
-        }
-    }
-
-    fun setWalkthroughCompletedForUser(userEmail: String?, completed: Boolean) {
-        val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
-            "guest"
-        } else {
-            com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)
-        }
-        prefs.edit()
-            .putBoolean("${KEY_WALKTHROUGH_COMPLETED}_$userKey", completed)
-            .putBoolean(KEY_WALKTHROUGH_COMPLETED, completed)
             .apply()
     }
 
@@ -836,11 +767,6 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getString(KEY_OFFICIAL_EXPENSE_KEYWORD, "")?.trim().orEmpty()
         set(value) = prefs.edit().putString(KEY_OFFICIAL_EXPENSE_KEYWORD, value.trim()).apply()
 
-    /** The tour's voice-over was muted by the user (remembered across tours). */
-    var isTourVoiceMuted: Boolean
-        get() = prefs.getBoolean("tour_voice_muted", false)
-        set(value) = prefs.edit().putBoolean("tour_voice_muted", value).apply()
-
     fun hasStoredOfficialExpenseKeyword(): Boolean = prefs.contains(KEY_OFFICIAL_EXPENSE_KEYWORD)
 
     fun getOfficialExpenseKeywordForUser(userEmail: String?): String {
@@ -925,9 +851,9 @@ class AppPreferences(private val context: Context) {
         private const val KEY_EXTERNAL_INTENT_ACTIVE = "external_intent_active"
         private const val KEY_EXTERNAL_INTENT_STARTED_AT = "external_intent_started_at"
         const val EXTERNAL_INTENT_GRACE_MS = 3 * 60 * 1000L
-        private const val KEY_PRODUCT_TOUR_COMPLETED = "is_product_tour_completed"
+        private const val LEGACY_PRODUCT_TOUR_KEY = "is_product_tour_completed"
         private const val KEY_INTRO_NOTE_DISMISSED = "is_intro_note_dismissed"
-        private const val KEY_WALKTHROUGH_COMPLETED = "is_walkthrough_completed"
+        private const val LEGACY_WALKTHROUGH_KEY = "is_walkthrough_completed"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates_enabled"
         private const val KEY_BACKUP_ENCRYPTION_ENABLED = "backup_encryption_enabled"
         private const val KEY_BACKUP_PASSPHRASE = "backup_passphrase"
