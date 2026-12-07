@@ -1,6 +1,33 @@
 const nodemailer = require('nodemailer');
 require('../config');
 
+const BREVO_ERROR_MAX = 200;
+
+/**
+ * Brevo's reason for refusing an email ({ code, message } in its JSON body), safe to log:
+ * the API key and recipient are removed and the text is cut to BREVO_ERROR_MAX characters.
+ */
+function describeBrevoError(bodyText, { apiKey, recipient } = {}) {
+  let code = '';
+  let message = '';
+  try {
+    const body = JSON.parse(bodyText);
+    if (body && typeof body === 'object') {
+      code = typeof body.code === 'string' ? body.code : '';
+      message = typeof body.message === 'string' ? body.message : '';
+    }
+  } catch (_) {
+    // Not JSON: say nothing rather than log an unknown body
+  }
+  let text = [code, message].filter(Boolean).join(': ');
+  for (const secret of [apiKey, recipient]) {
+    if (secret) text = text.split(secret).join('[redacted]');
+  }
+  text = text.replace(/\s+/g, ' ').trim();
+  if (text.length > BREVO_ERROR_MAX) text = `${text.slice(0, BREVO_ERROR_MAX)}...`;
+  return text || 'no details';
+}
+
 class EmailService {
   constructor() {
     this.transporter = null;
@@ -146,7 +173,10 @@ class EmailService {
           console.log('[EMAIL_SERVICE] Delivered email via Brevo HTTP API');
           return { success: true, delivered: true, provider: 'brevo' };
         }
-        console.error('[EMAIL_SERVICE] Brevo API rejected the email: HTTP', res.status);
+        let bodyText = '';
+        try { bodyText = await res.text(); } catch (_) { /* no body */ }
+        console.error('[EMAIL_SERVICE] Brevo API rejected the email: HTTP', res.status, '-',
+          describeBrevoError(bodyText, { apiKey: brevoApiKey, recipient: to }));
       } catch (err) {
         console.error('[EMAIL_SERVICE] Failed to send email via Brevo HTTP API:', err.name || 'Error');
       }
@@ -176,3 +206,4 @@ class EmailService {
 }
 
 module.exports = new EmailService();
+module.exports.describeBrevoError = describeBrevoError;
