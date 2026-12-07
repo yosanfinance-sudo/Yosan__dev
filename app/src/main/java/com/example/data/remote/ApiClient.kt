@@ -48,7 +48,7 @@ object ApiClient {
         // Section 11: Avoid hardcoded third-party production URL
         return when {
             defaultOnlineUrl.isNotBlank() -> if (defaultOnlineUrl.endsWith("/")) defaultOnlineUrl else "$defaultOnlineUrl/"
-            else -> "https://yosan-xgsd.onrender.com/"
+            else -> "https://yosan-dev.onrender.com/"
         }
     }
 

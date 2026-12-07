@@ -13,4 +13,4 @@ jobs:
       - name: Ping Render Health Check
         run: |
           echo "Pinging Render backend at $(date)"
-          curl -s -f -m 60 "https://yosan-xgsd.onrender.com/api/health" || echo "Ping request completed"
+          curl -s -f -m 60 "https://yosan-dev.onrender.com/api/health" || echo "Ping request completed"
