@@ -65,7 +65,6 @@ class EmailService {
 
     const title = purposeTitles[purpose] || 'Verification Code - Yosan';
     const description = purposeDescriptions[purpose] || 'Use the verification code below:';
-    const fromAddress = process.env.SMTP_FROM || '"Yosan Finance" <noreply@yosan.app>';
 
     const htmlContent = `
       <!DOCTYPE html>
@@ -101,9 +100,29 @@ class EmailService {
       </html>
     `;
 
-    // 1. Direct SMTP or Brevo HTTP API (Uses Port 443 HTTPS)
+    const delivery = await this.sendMail({
+      to: toEmail,
+      subject: `Your ${title} verification code`,
+      text: `${title}\n\n${description}\n\nVerification Code: ${otp}\n\nValid for 10 minutes.`,
+      html: htmlContent
+    });
+    if (!delivery.delivered) {
+      // Log without leaking raw OTP (Section 18)
+      console.log(`[EMAIL_SERVICE] No mail provider accepted the OTP (${purpose})`);
+    }
+    return delivery;
+  }
 
-    // 2. Brevo HTTP API (Uses Port 443 HTTPS)
+  /**
+   * Sends one email through Brevo's HTTP API (port 443) when configured, else SMTP.
+   * Never throws; returns { delivered } so callers decide what a failure means. Never logs the recipient or body.
+   */
+  async sendMail({ to, subject, text, html }) {
+    if (!this.transporter) {
+      this.initTransporter();
+    }
+    const fromAddress = process.env.SMTP_FROM || '"Yosan Finance" <noreply@yosan.app>';
+
     const brevoApiKey = process.env.BREVO_API_KEY;
     if (brevoApiKey) {
       try {
@@ -115,48 +134,43 @@ class EmailService {
           },
           body: JSON.stringify({
             sender: { name: 'Yosan Finance', email: process.env.SMTP_USER || 'yosanfinance@gmail.com' },
-            to: [{ email: toEmail }],
-            subject: `Your ${title} verification code`,
-            htmlContent: htmlContent
-          })
+            to: [{ email: to }],
+            subject,
+            htmlContent: html,
+            textContent: text
+          }),
+          signal: AbortSignal.timeout(8000)
         });
 
         if (res.ok) {
-          console.log(`[EMAIL_SERVICE] Delivered OTP email via Brevo HTTP API`);
+          console.log('[EMAIL_SERVICE] Delivered email via Brevo HTTP API');
           return { success: true, delivered: true, provider: 'brevo' };
-        } else {
-          const errData = await res.text();
-          console.error('[EMAIL_SERVICE] Brevo API error response:', errData);
         }
+        console.error('[EMAIL_SERVICE] Brevo API rejected the email: HTTP', res.status);
       } catch (err) {
-        console.error('[EMAIL_SERVICE] Failed to send email via Brevo HTTP API:', err.message);
+        console.error('[EMAIL_SERVICE] Failed to send email via Brevo HTTP API:', err.name || 'Error');
       }
     }
 
-    // 3. Fallback to direct SMTP (With strict timeout so Render Free Tier SMTP block cannot hang the request)
+    // Fallback to direct SMTP (With strict timeout so Render Free Tier SMTP block cannot hang the request)
     if (this.transporter) {
+      let timer;
       try {
         await Promise.race([
-          this.transporter.sendMail({
-            from: fromAddress,
-            to: toEmail,
-            subject: `Your ${title} verification code`,
-            text: `${title}\n\n${description}\n\nVerification Code: ${otp}\n\nValid for 10 minutes.`,
-            html: htmlContent
-          }),
-          new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('SMTP timeout: Render Free Tier blocks outbound SMTP ports (25, 465, 587)')), 6000)
-          )
+          this.transporter.sendMail({ from: fromAddress, to, subject, text, html }),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error('SMTP timeout: Render Free Tier blocks outbound SMTP ports (25, 465, 587)')), 6000);
+          })
         ]);
-        console.log(`[EMAIL_SERVICE] Delivered OTP email via SMTP`);
+        console.log('[EMAIL_SERVICE] Delivered email via SMTP');
         return { success: true, delivered: true, provider: 'smtp' };
       } catch (err) {
         console.error('[EMAIL_SERVICE] SMTP delivery failed or timed out:', err.message);
+      } finally {
+        clearTimeout(timer);
       }
     }
 
-    // Fallback: log notification without leaking raw OTP (Section 18)
-    console.log(`[EMAIL_SERVICE] No mail provider accepted the OTP (${purpose})`);
     return { success: true, delivered: false, simulated: true };
   }
 }

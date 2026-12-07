@@ -1,4 +1,6 @@
 const Database = require('better-sqlite3');
+const crypto = require('crypto');
+const { hashToken } = require('./security');
 const fs = require('fs');
 const path = require('path');
 const config = require('./config');
@@ -212,6 +214,17 @@ function initSchema() {
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     );
 
+    -- Security emails already sent (welcome, new sign-in), so a retried request never sends twice
+    CREATE TABLE IF NOT EXISTS auth_email_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL,
+      event TEXT NOT NULL,
+      dedupe_key TEXT NOT NULL,
+      created_at INTEGER NOT NULL,
+      UNIQUE (user_id, event, dedupe_key),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     CREATE INDEX IF NOT EXISTS idx_feedbacks_user ON feedbacks (user_id);
     CREATE INDEX IF NOT EXISTS idx_feedbacks_sync_id ON feedbacks (sync_id);
 
@@ -236,6 +249,27 @@ function initSchema() {
     }
   } catch (err) {
     console.error('Migration check failed (non-critical):', err.message);
+  }
+
+  // Refresh tokens: stored as SHA-256 hashes and grouped in rotation families (reuse revokes the family)
+  try {
+    const tokenCols = db.pragma('table_info(refresh_tokens)').map(c => c.name);
+    if (!tokenCols.includes('family_id')) {
+      db.exec('ALTER TABLE refresh_tokens ADD COLUMN family_id TEXT');
+    }
+    db.exec('CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family ON refresh_tokens (family_id)');
+    // Older rows hold the raw JWT (it contains dots); replace each with its hash, keeping it usable
+    const raw = db.prepare("SELECT rowid AS rid, token FROM refresh_tokens WHERE token LIKE '%.%'").all();
+    if (raw.length > 0) {
+      const update = db.prepare('UPDATE OR IGNORE refresh_tokens SET token = ?, family_id = COALESCE(family_id, ?) WHERE rowid = ?');
+      db.transaction(() => {
+        for (const row of raw) {
+          update.run(hashToken(row.token), crypto.randomUUID(), row.rid);
+        }
+      })();
+    }
+  } catch (err) {
+    console.error('Refresh token migration failed (non-critical):', err.message);
   }
 }
 

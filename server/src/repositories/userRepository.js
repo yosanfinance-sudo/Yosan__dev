@@ -1,4 +1,6 @@
+const crypto = require('crypto');
 const db = require('../db');
+const { hashToken } = require('../security');
 
 const normalizeEmail = (email) => (email || '').trim().toLowerCase();
 
@@ -44,7 +46,6 @@ class UserRepository {
   }
 
   createUserWithEmail(email, name, now) {
-    const crypto = require('crypto');
     const emailSub = 'email_' + crypto.randomBytes(12).toString('hex');
     return db.prepare(`
       INSERT INTO users (google_sub, email, name, profile_picture_url, email_verified, created_at, updated_at, last_login_at, is_active)
@@ -71,20 +72,37 @@ class UserRepository {
     `).run(userId, now, now);
   }
 
+  // Refresh tokens are looked up and stored by SHA-256 hash only
+
   getRefreshToken(token) {
-    return db.prepare('SELECT * FROM refresh_tokens WHERE token = ? AND revoked = 0').get(token);
+    return db.prepare('SELECT * FROM refresh_tokens WHERE token = ? AND revoked = 0').get(hashToken(token));
   }
 
-  insertRefreshToken(token, userId, expiresAt) {
+  /** The stored row for a token whether or not it was revoked (reuse detection needs both). */
+  findRefreshToken(token) {
+    return db.prepare('SELECT * FROM refresh_tokens WHERE token = ?').get(hashToken(token));
+  }
+
+  insertRefreshToken(token, userId, expiresAt, familyId = null) {
     db.prepare(`
-      INSERT INTO refresh_tokens (token, user_id, expires_at, revoked)
-      VALUES (?, ?, ?, 0)
+      INSERT INTO refresh_tokens (token, user_id, expires_at, revoked, family_id)
+      VALUES (?, ?, ?, 0, ?)
       ON CONFLICT(token) DO UPDATE SET expires_at = excluded.expires_at, revoked = 0
-    `).run(token, userId, expiresAt);
+    `).run(hashToken(token), userId, expiresAt, familyId || crypto.randomUUID());
   }
 
+  /** Marks the token used; returns true only for the one caller that actually revoked it. */
   revokeRefreshToken(token) {
-    db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE token = ?').run(token);
+    return db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE token = ? AND revoked = 0').run(hashToken(token)).changes === 1;
+  }
+
+  revokeRefreshTokenFamily(familyId) {
+    if (!familyId) return 0;
+    return db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE family_id = ?').run(familyId).changes;
+  }
+
+  revokeAllRefreshTokensForUser(userId) {
+    return db.prepare('UPDATE refresh_tokens SET revoked = 1 WHERE user_id = ?').run(userId).changes;
   }
 
   deleteRefreshTokensByUserId(userId) {

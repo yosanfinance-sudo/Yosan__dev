@@ -13,9 +13,21 @@ const statementRoutes = require('./routes/statementRoutes');
 
 const app = express();
 
-// Render (and most hosts) sit behind one proxy: use the client IP for rate limits
-if (config.NODE_ENV === 'production' || process.env.TRUST_PROXY === 'true') {
-  app.set('trust proxy', 1);
+// The account an auth request is about: the email for OTP flows, a hash of the ID token for Google
+function authIdentifier(req) {
+  const body = req.body || {};
+  const email = typeof body.email === 'string' ? body.email : (typeof body.newEmail === 'string' ? body.newEmail : '');
+  if (email) return email.trim().toLowerCase().slice(0, 254);
+  if (typeof body.idToken === 'string' && body.idToken) {
+    return 'g:' + require('crypto').createHash('sha256').update(body.idToken).digest('hex').slice(0, 16);
+  }
+  return '-';
+}
+
+// Render (and most hosts) sit behind one proxy: use the client IP for rate limits.
+// Decided by config (TRUST_PROXY, or any hosted deployment) so a mis-set NODE_ENV cannot pool every user under the proxy IP.
+if (config.TRUST_PROXY) {
+  app.set('trust proxy', config.TRUST_PROXY);
 }
 app.disable('x-powered-by');
 
@@ -63,15 +75,26 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
-// Dedicated stricter rate limiter for Authentication endpoints (Section 21)
+// Dedicated stricter rate limiters for Authentication endpoints (Section 21)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: config.NODE_ENV === 'test' ? 1000 : 30, // 30 requests per 15 min per IP for auth in production
+  max: config.NODE_ENV === 'test' ? 1000 : 60, // per client IP across all auth endpoints
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'TOO_MANY_AUTH_REQUESTS', message: 'Too many authentication attempts, please try again later.' }
 });
 app.use('/api/auth', authLimiter);
+
+// Per client IP + account identifier, so one busy network (or one attacker) cannot use up everyone's attempts
+const authIdentifierLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: config.NODE_ENV === 'test' ? (parseInt(process.env.TEST_AUTH_ID_LIMIT || '', 10) || 1000) : 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => `${req.ip}|${authIdentifier(req)}`,
+  message: { error: 'TOO_MANY_AUTH_REQUESTS', message: 'Too many attempts. Please wait a few minutes and try again.' }
+});
+app.use(['/api/auth/send-otp', '/api/auth/verify-otp', '/api/auth/request-email-change', '/api/auth/verify-email-change', '/api/auth/google'], authIdentifierLimiter);
 
 // Root status check
 app.get('/', (req, res) => {

@@ -2,15 +2,23 @@ const crypto = require('crypto');
 const db = require('../db');
 const config = require('../config');
 const emailService = require('./emailService');
+const { safeEqual } = require('../security');
 
 const COOLDOWN_MS = 60 * 1000; // 60 seconds cooldown
 const EXPIRES_IN_MS = 10 * 60 * 1000; // 10 minutes expiry
 const MAX_ATTEMPTS = 5;
+const HOURLY_CAP = 5; // codes per email address per hour, across purposes
+const HOUR_MS = 60 * 60 * 1000;
 
-function hashOtp(otp) {
-  // Dedicated persistent OTP secret (Section 5)
-  const secret = config.OTP_SECRET;
-  return crypto.createHash('sha256').update(otp + secret).digest('hex');
+// Row states in email_verifications.verified
+const STATE_ACTIVE = 0;
+const STATE_USED = 1;
+const STATE_REPLACED = 2;
+const STATE_LOCKED = 3;
+
+/** HMAC bound to the address and purpose, so a code is useless for any other request. */
+function hashOtp(otp, email, purpose) {
+  return crypto.createHmac('sha256', config.OTP_SECRET).update(`${purpose}:${email}:${otp}`).digest('hex');
 }
 
 function isValidEmail(email) {
@@ -40,15 +48,22 @@ class OtpService {
       throw new Error(`COOLDOWN_ACTIVE: Please wait ${remainingSeconds} seconds before requesting a new code.`);
     }
 
+    const sentThisHour = db.prepare(`
+      SELECT COUNT(*) AS c FROM email_verifications WHERE lower(email) = ? AND created_at > ?
+    `).get(cleanEmail, now - HOUR_MS).c;
+    if (sentThisHour >= HOURLY_CAP) {
+      throw new Error('HOURLY_LIMIT: Too many codes were requested for this address. Please try again later.');
+    }
+
     // Invalidate existing active OTPs for this email and purpose
     db.prepare(`
-      UPDATE email_verifications SET verified = 2
-      WHERE lower(email) = ? AND purpose = ? AND verified = 0
+      UPDATE email_verifications SET verified = ${STATE_REPLACED}
+      WHERE lower(email) = ? AND purpose = ? AND verified = ${STATE_ACTIVE}
     `).run(cleanEmail, purpose);
 
     // Generate 6-digit numeric OTP
     const otp = crypto.randomInt(100000, 1000000).toString();
-    const otpHash = hashOtp(otp);
+    const otpHash = hashOtp(otp, cleanEmail, purpose);
     const expiresAt = now + EXPIRES_IN_MS;
 
     const inserted = db.prepare(`
@@ -71,7 +86,7 @@ class OtpService {
 
     return {
       success: true,
-      message: `Verification code sent to ${cleanEmail}`,
+      message: 'If this address can receive email, a verification code is on its way.',
       cooldownSeconds: 60,
       expiresInSeconds: 600,
       ...(config.NODE_ENV === 'test' && config.ALLOW_TEST_OTP_RESPONSE ? { devOtp: otp } : {})
@@ -94,19 +109,21 @@ class OtpService {
 
     const record = db.prepare(`
       SELECT * FROM email_verifications
-      WHERE lower(email) = ? AND purpose = ? AND verified = 0
+      WHERE lower(email) = ? AND purpose = ? AND verified = ${STATE_ACTIVE}
       ORDER BY id DESC LIMIT 1
     `).get(cleanEmail, purpose);
 
+    // One message for "no code", "expired" and "used up", so a caller learns nothing about the address
     if (!record) {
-      throw new Error('OTP_NOT_FOUND: No active verification code found for this email. Please request a new code.');
+      throw new Error('OTP_NOT_FOUND: This code is invalid or has expired. Please request a new code.');
     }
 
     if (record.expires_at < now) {
-      throw new Error('OTP_EXPIRED: Verification code has expired. Please request a new code.');
+      throw new Error('OTP_EXPIRED: This code is invalid or has expired. Please request a new code.');
     }
 
     if (record.attempts >= MAX_ATTEMPTS) {
+      db.prepare(`UPDATE email_verifications SET verified = ${STATE_LOCKED} WHERE id = ?`).run(record.id);
       throw new Error('MAX_ATTEMPTS_EXCEEDED: Too many incorrect attempts. Please request a new code.');
     }
 
@@ -114,16 +131,29 @@ class OtpService {
       throw new Error('UNAUTHORIZED_USER: Verification code does not match this user session.');
     }
 
-    const inputHash = hashOtp(cleanOtp);
-    if (inputHash !== record.otp_hash) {
-      const newAttempts = record.attempts + 1;
-      db.prepare('UPDATE email_verifications SET attempts = ? WHERE id = ?').run(newAttempts, record.id);
-      const remainingAttempts = Math.max(0, MAX_ATTEMPTS - newAttempts);
+    const inputHash = hashOtp(cleanOtp, cleanEmail, purpose);
+    if (!safeEqual(inputHash, record.otp_hash)) {
+      // Count the attempt atomically; the last allowed miss locks the code for good
+      db.prepare(`
+        UPDATE email_verifications
+        SET attempts = attempts + 1,
+            verified = CASE WHEN attempts + 1 >= ? THEN ${STATE_LOCKED} ELSE verified END
+        WHERE id = ?
+      `).run(MAX_ATTEMPTS, record.id);
+      const remainingAttempts = Math.max(0, MAX_ATTEMPTS - (record.attempts + 1));
+      if (remainingAttempts === 0) {
+        throw new Error('MAX_ATTEMPTS_EXCEEDED: Too many incorrect attempts. Please request a new code.');
+      }
       throw new Error(`INVALID_OTP: Incorrect code. ${remainingAttempts} attempts remaining.`);
     }
 
-    // Success: mark verified
-    db.prepare('UPDATE email_verifications SET verified = 1 WHERE id = ?').run(record.id);
+    // Single use: only the request that flips the row from active to used succeeds
+    const consumed = db.prepare(`
+      UPDATE email_verifications SET verified = ${STATE_USED} WHERE id = ? AND verified = ${STATE_ACTIVE}
+    `).run(record.id);
+    if (consumed.changes !== 1) {
+      throw new Error('OTP_NOT_FOUND: This code is invalid or has expired. Please request a new code.');
+    }
 
     return {
       success: true,

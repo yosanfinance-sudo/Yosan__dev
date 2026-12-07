@@ -12,7 +12,8 @@ function authMiddleware(req, res, next) {
 
   try {
     const decoded = jwt.verify(token, config.JWT_SECRET, { algorithms: ['HS256'] });
-    if (!decoded || !decoded.userId) {
+    // Only access tokens open the API (older tokens have no type; refresh tokens use another secret)
+    if (!decoded || !decoded.userId || (decoded.typ && decoded.typ !== 'access')) {
       return res.status(401).json({ error: 'INVALID_TOKEN', message: 'Token content is invalid' });
     }
 

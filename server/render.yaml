@@ -24,6 +24,12 @@ services:
         generateValue: true
       - key: GOOGLE_WEB_CLIENT_ID
         sync: false
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+      - key: BREVO_API_KEY
+        sync: false
       - key: SMTP_SERVICE
         value: gmail
       - key: SMTP_USER

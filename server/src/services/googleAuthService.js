@@ -5,10 +5,46 @@ const db = require('../db');
 const userRepository = require('../repositories/userRepository');
 const driveRepository = require('../repositories/driveRepository');
 
-const client = new OAuth2Client(config.GOOGLE_WEB_CLIENT_ID);
+const crypto = require('crypto');
+const { safeEqual } = require('../security');
 
-async function verifyGoogleToken(idToken) {
-  if (!idToken) {
+const GOOGLE_ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
+const client = new OAuth2Client();
+
+// Checks the signature (Google's published keys), aud and exp; tests can replace it with a fake
+let verifyIdTokenSignature = async (idToken, audience) => {
+  const ticket = await client.verifyIdToken({ idToken, audience });
+  return ticket.getPayload();
+};
+
+function setIdTokenVerifierForTests(fn) {
+  if (config.NODE_ENV !== 'test') throw new Error('Only available in tests');
+  verifyIdTokenSignature = fn;
+}
+
+/**
+ * The claims Yosan relies on, checked again after the library's signature check:
+ * issuer, audience (one of our OAuth clients), expiry, a verified email and, when the app sent one, the nonce.
+ */
+function validateGooglePayload(payload, { audiences, nonce, now = Date.now() } = {}) {
+  if (!payload || typeof payload.sub !== 'string' || !payload.sub) throw new Error('INVALID_GOOGLE_PAYLOAD');
+  if (!GOOGLE_ISSUERS.includes(payload.iss)) throw new Error('INVALID_GOOGLE_TOKEN');
+  const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!aud.some(a => audiences.includes(a))) throw new Error('INVALID_GOOGLE_TOKEN');
+  if (typeof payload.exp !== 'number' || payload.exp * 1000 <= now) throw new Error('INVALID_GOOGLE_TOKEN');
+  if (payload.email_verified !== true || !payload.email) throw new Error('GOOGLE_EMAIL_NOT_VERIFIED');
+  if (nonce && !safeEqual(payload.nonce || '', nonce)) throw new Error('INVALID_GOOGLE_TOKEN');
+  return {
+    sub: payload.sub,
+    email: String(payload.email).trim().toLowerCase(),
+    name: payload.name || [payload.given_name, payload.family_name].filter(Boolean).join(' ') || payload.preferred_username || (payload.email ? payload.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'User'),
+    picture: payload.picture || '',
+    emailVerified: true
+  };
+}
+
+async function verifyGoogleToken(idToken, { nonce } = {}) {
+  if (!idToken || typeof idToken !== 'string') {
     throw new Error('ID_TOKEN_REQUIRED');
   }
 
@@ -29,49 +65,47 @@ async function verifyGoogleToken(idToken) {
     };
   }
 
-  try {
-    const ticket = await client.verifyIdToken({
-      idToken,
-      audience: [
-        config.GOOGLE_WEB_CLIENT_ID,
-        config.GOOGLE_ANDROID_CLIENT_ID,
-        config.GOOGLE_IOS_CLIENT_ID
-      ].filter(Boolean)
-    });
-    const payload = ticket.getPayload();
-    
-    if (!payload || !payload.sub) {
-      throw new Error('INVALID_GOOGLE_PAYLOAD');
-    }
+  const audiences = config.GOOGLE_CLIENT_IDS;
+  if (audiences.length === 0) {
+    throw new Error('GOOGLE_NOT_CONFIGURED');
+  }
 
-    return {
-      sub: payload.sub,
-      email: payload.email || '',
-      name: payload.name || [payload.given_name, payload.family_name].filter(Boolean).join(' ') || payload.preferred_username || (payload.email ? payload.email.split('@')[0].replace(/[._]/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) : 'User'),
-      picture: payload.picture || '',
-      emailVerified: payload.email_verified === true
-    };
+  let payload;
+  try {
+    payload = await verifyIdTokenSignature(idToken, audiences);
   } catch (err) {
     throw new Error('INVALID_GOOGLE_TOKEN');
   }
+  return validateGooglePayload(payload, { audiences, nonce });
 }
 
-function generateTokens(user) {
+function generateTokens(user, familyId = crypto.randomUUID()) {
   const payload = {
     userId: user.id,
     googleSub: user.google_sub,
     email: user.email
   };
 
-  const accessToken = jwt.sign(payload, config.JWT_SECRET, {
-    expiresIn: config.JWT_ACCESS_EXPIRES_IN
+  const accessToken = jwt.sign({ ...payload, typ: 'access' }, config.JWT_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: config.JWT_ACCESS_EXPIRES_IN,
+    jwtid: crypto.randomUUID()
   });
 
-  const refreshToken = jwt.sign(payload, config.JWT_REFRESH_SECRET, {
-    expiresIn: config.JWT_REFRESH_EXPIRES_IN
+  const refreshToken = jwt.sign({ ...payload, typ: 'refresh', fam: familyId }, config.JWT_REFRESH_SECRET, {
+    algorithm: 'HS256',
+    expiresIn: config.JWT_REFRESH_EXPIRES_IN,
+    jwtid: crypto.randomUUID()
   });
 
-  return { accessToken, refreshToken };
+  return { accessToken, refreshToken, familyId, expiresIn: config.ACCESS_TOKEN_TTL_SECONDS };
+}
+
+/** Issues a new token pair and stores the refresh token (hashed). A new sign-in starts a new family. */
+function issueSession(user, familyId) {
+  const tokens = generateTokens(user, familyId);
+  userRepository.insertRefreshToken(tokens.refreshToken, user.id, Date.now() + config.REFRESH_TOKEN_TTL_MS, tokens.familyId);
+  return tokens;
 }
 
 /**
@@ -101,8 +135,8 @@ function findOrLinkGoogleUser(claims, now) {
   return userRepository.getUserById(emailOnly[0].id);
 }
 
-async function handleGoogleAuth(idToken) {
-  const claims = await verifyGoogleToken(idToken);
+async function handleGoogleAuth(idToken, { nonce } = {}) {
+  const claims = await verifyGoogleToken(idToken, { nonce });
   const now = Date.now();
 
   let user = findOrLinkGoogleUser(claims, now);
@@ -138,9 +172,7 @@ async function handleGoogleAuth(idToken) {
     seedDefaultCategories(userId, now);
   }
 
-  const tokens = generateTokens(user);
-  const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
-  userRepository.insertRefreshToken(tokens.refreshToken, user.id, expiresAt);
+  const tokens = issueSession(user);
 
   const profile = userRepository.getUserProfile(user.id);
 
@@ -159,7 +191,8 @@ async function handleGoogleAuth(idToken) {
       theme: profile?.theme || 'SYSTEM'
     },
     accessToken: tokens.accessToken,
-    refreshToken: tokens.refreshToken
+    refreshToken: tokens.refreshToken,
+    expiresIn: tokens.expiresIn
   };
 }
 
@@ -197,6 +230,9 @@ function seedDefaultCategories(userId, now) {
 
 module.exports = {
   verifyGoogleToken,
+  validateGooglePayload,
+  setIdTokenVerifierForTests,
+  issueSession,
   handleGoogleAuth,
   findOrLinkGoogleUser,
   generateTokens,

@@ -61,7 +61,7 @@ test('Email OTP and Google Drive Email Validation Test Suite', async (t) => {
       method: 'POST',
       body: JSON.stringify({ email: testUserEmail, purpose: 'LOGIN' })
     });
-    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.status, 429);
     assert.strictEqual(res.body.error, 'COOLDOWN_ACTIVE');
   });
 

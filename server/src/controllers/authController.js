@@ -3,20 +3,30 @@ const driveBackupService = require('../services/driveBackupService');
 const userRepository = require('../repositories/userRepository');
 const driveRepository = require('../repositories/driveRepository');
 const otpService = require('../services/otpService');
+const authEmailService = require('../services/authEmailService');
 const jwt = require('jsonwebtoken');
 const config = require('../config');
+const db = require('../db');
+const { hashToken } = require('../security');
 
 class AuthController {
   async sendOtp(req, res) {
     try {
-      const { email, purpose } = req.body;
-      if (!email) {
+      const { email, purpose } = req.body || {};
+      if (!email || typeof email !== 'string') {
         return res.status(400).json({ error: 'MISSING_EMAIL', message: 'Email address is required' });
       }
-      const result = await otpService.generateAndSendOtp(email, purpose || 'LOGIN');
+      const cleanPurpose = purpose || 'LOGIN';
+      if (!['LOGIN', 'REGISTER'].includes(cleanPurpose)) {
+        return res.status(400).json({ error: 'INVALID_PURPOSE', message: 'Unsupported verification purpose' });
+      }
+      const result = await otpService.generateAndSendOtp(email, cleanPurpose);
       return res.status(200).json(result);
     } catch (err) {
-      const isExpected = err.message.startsWith('COOLDOWN_ACTIVE') || err.message.startsWith('INVALID_EMAIL');
+      if (err.message.startsWith('COOLDOWN_ACTIVE') || err.message.startsWith('HOURLY_LIMIT')) {
+        return res.status(429).json({ error: err.message.split(':')[0], message: err.message.split(': ').slice(1).join(': ') });
+      }
+      const isExpected = err.message.startsWith('INVALID_EMAIL');
       if (err.message.startsWith('OTP_DELIVERY_FAILED')) {
         return res.status(503).json({ error: 'OTP_DELIVERY_FAILED', message: 'The verification email could not be sent. Please try again later.' });
       }
@@ -30,12 +40,16 @@ class AuthController {
 
   async verifyOtp(req, res) {
     try {
-      const { email, otp, purpose, name } = req.body;
-      if (!email || !otp) {
+      const { email, otp, purpose, name } = req.body || {};
+      if (!email || !otp || typeof email !== 'string' || typeof otp !== 'string') {
         return res.status(400).json({ error: 'MISSING_CREDENTIALS', message: 'Both email and otp are required' });
       }
 
-      otpService.verifyOtp(email, otp, purpose || 'LOGIN');
+      const cleanPurpose = purpose || 'LOGIN';
+      if (!['LOGIN', 'REGISTER'].includes(cleanPurpose)) {
+        return res.status(400).json({ error: 'INVALID_PURPOSE', message: 'Unsupported verification purpose' });
+      }
+      otpService.verifyOtp(email, otp, cleanPurpose);
 
       const now = Date.now();
       let user = userRepository.getUserByEmail(email);
@@ -46,7 +60,7 @@ class AuthController {
         user = userRepository.getUserById(user.id);
       } else {
         isNewUser = true;
-        const result = userRepository.createUserWithEmail(email, name, now);
+        const result = userRepository.createUserWithEmail(email, typeof name === 'string' ? name.trim().slice(0, 100) : '', now);
         const userId = result.lastInsertRowid;
         user = userRepository.getUserById(userId);
 
@@ -54,9 +68,7 @@ class AuthController {
         googleAuthService.seedDefaultCategories(userId, now);
       }
 
-      const tokens = googleAuthService.generateTokens(user);
-      const expiresAt = now + 30 * 24 * 60 * 60 * 1000;
-      userRepository.insertRefreshToken(tokens.refreshToken, user.id, expiresAt);
+      const tokens = googleAuthService.issueSession(user);
 
       const profile = userRepository.getUserProfile(user.id);
       const driveConn = driveRepository.getDriveConnection(user.id);
@@ -78,7 +90,8 @@ class AuthController {
           lastBackupAt: driveConn?.last_backup_at || null
         },
         accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken
+        refreshToken: tokens.refreshToken,
+        expiresIn: tokens.expiresIn
       });
     } catch (err) {
       const isExpected = err.message.startsWith('INVALID_OTP') ||
@@ -95,8 +108,8 @@ class AuthController {
 
   async requestEmailChange(req, res) {
     try {
-      const { newEmail } = req.body;
-      if (!newEmail) {
+      const { newEmail } = req.body || {};
+      if (!newEmail || typeof newEmail !== 'string') {
         return res.status(400).json({ error: 'MISSING_NEW_EMAIL', message: 'newEmail parameter is required' });
       }
 
@@ -108,15 +121,14 @@ class AuthController {
         return res.status(400).json({ error: 'SAME_EMAIL', message: 'New email cannot be identical to current email' });
       }
 
-      const existing = userRepository.getUserByEmail(cleanNewEmail);
-      if (existing && currentUserId && existing.id !== currentUserId) {
-        return res.status(409).json({ error: 'EMAIL_ALREADY_IN_USE', message: 'This email is already associated with another account' });
-      }
-
+      // Whether the address is taken is only revealed after its inbox proved ownership (verify step)
       const result = await otpService.generateAndSendOtp(cleanNewEmail, 'CHANGE_EMAIL', currentUserId);
       return res.status(200).json(result);
     } catch (err) {
-      const isExpected = err.message.startsWith('COOLDOWN_ACTIVE') || err.message.startsWith('INVALID_EMAIL');
+      if (err.message.startsWith('COOLDOWN_ACTIVE') || err.message.startsWith('HOURLY_LIMIT')) {
+        return res.status(429).json({ error: err.message.split(':')[0], message: err.message.split(': ').slice(1).join(': ') });
+      }
+      const isExpected = err.message.startsWith('INVALID_EMAIL');
       if (err.message.startsWith('OTP_DELIVERY_FAILED')) {
         return res.status(503).json({ error: 'OTP_DELIVERY_FAILED', message: 'The verification email could not be sent. Please try again later.' });
       }
@@ -130,8 +142,8 @@ class AuthController {
 
   async verifyEmailChange(req, res) {
     try {
-      const { newEmail, otp } = req.body;
-      if (!newEmail || !otp) {
+      const { newEmail, otp } = req.body || {};
+      if (!newEmail || !otp || typeof newEmail !== 'string' || typeof otp !== 'string') {
         return res.status(400).json({ error: 'MISSING_CREDENTIALS', message: 'Both newEmail and otp are required' });
       }
 
@@ -161,8 +173,7 @@ class AuthController {
         updatedUser = user;
       }
 
-      const tokens = googleAuthService.generateTokens(updatedUser);
-      userRepository.insertRefreshToken(tokens.refreshToken, updatedUser.id, now + 30 * 24 * 60 * 60 * 1000);
+      const tokens = googleAuthService.issueSession(updatedUser);
       return res.status(200).json({
         success: true,
         message: 'Email successfully verified and updated',
@@ -186,54 +197,100 @@ class AuthController {
 
   async loginGoogle(req, res) {
     try {
-      const { idToken } = req.body;
-      if (!idToken) {
+      const { idToken, nonce } = req.body || {};
+      if (!idToken || typeof idToken !== 'string') {
         return res.status(400).json({ error: 'MISSING_ID_TOKEN', message: 'idToken parameter is required' });
       }
+      if (nonce !== undefined && (typeof nonce !== 'string' || nonce.length > 256)) {
+        return res.status(400).json({ error: 'INVALID_NONCE', message: 'nonce must be a string' });
+      }
 
-      const authResult = await googleAuthService.handleGoogleAuth(idToken);
+      const authResult = await googleAuthService.handleGoogleAuth(idToken, { nonce });
+
+      // Fire-and-forget: a mail problem must never delay or fail the sign-in
+      authEmailService.notifyGoogleSignIn({
+        user: authResult.user,
+        isNewUser: authResult.isNewUser,
+        dedupeKey: hashToken(idToken),
+        device: req.body.device
+      });
+
       return res.status(200).json(authResult);
     } catch (err) {
       if (err.message === 'INVALID_GOOGLE_TOKEN' || err.message === 'INVALID_GOOGLE_PAYLOAD') {
-        return res.status(401).json({ error: 'INVALID_GOOGLE_TOKEN', message: 'Google ID token verification failed' });
+        return res.status(401).json({ error: 'INVALID_GOOGLE_TOKEN', message: 'Google could not verify this sign-in. Please try again.' });
+      }
+      if (err.message === 'GOOGLE_EMAIL_NOT_VERIFIED') {
+        return res.status(401).json({ error: 'GOOGLE_EMAIL_NOT_VERIFIED', message: 'This Google account has no verified email address.' });
       }
       if (err.message === 'EMAIL_LINKED_TO_ANOTHER_ACCOUNT') {
         return res.status(409).json({ error: err.message, message: 'This email is already associated with another account' });
       }
+      if (err.message === 'GOOGLE_NOT_CONFIGURED') {
+        console.error('[AUTH] Google sign-in rejected: no Google client IDs configured');
+        return res.status(503).json({ error: 'GOOGLE_NOT_CONFIGURED', message: 'Google sign-in is not available right now.' });
+      }
+      console.error('[AUTH] Google sign-in failed:', err && err.name ? err.name : 'Error');
       return res.status(500).json({ error: 'AUTH_FAILED', message: 'Internal server error during authentication' });
     }
   }
 
   async refreshToken(req, res) {
-    const { refreshToken } = req.body;
-    if (!refreshToken) {
+    const { refreshToken } = req.body || {};
+    if (!refreshToken || typeof refreshToken !== 'string') {
       return res.status(400).json({ error: 'MISSING_REFRESH_TOKEN', message: 'refreshToken parameter is required' });
     }
 
     try {
-      const storedToken = userRepository.getRefreshToken(refreshToken);
-      if (!storedToken || storedToken.expires_at < Date.now()) {
+      let decoded;
+      try {
+        decoded = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
+      } catch (_) {
+        return res.status(401).json({ error: 'INVALID_REFRESH_TOKEN', message: 'Refresh token is expired or revoked' });
+      }
+      // Older refresh tokens carry no type; an access token is never accepted here
+      if (!decoded || !decoded.userId || (decoded.typ && decoded.typ !== 'refresh')) {
         return res.status(401).json({ error: 'INVALID_REFRESH_TOKEN', message: 'Refresh token is expired or revoked' });
       }
 
-      const decoded = jwt.verify(refreshToken, config.JWT_REFRESH_SECRET, { algorithms: ['HS256'] });
+      const stored = userRepository.findRefreshToken(refreshToken);
+      if (!stored || stored.user_id !== decoded.userId) {
+        return res.status(401).json({ error: 'INVALID_REFRESH_TOKEN', message: 'Refresh token is expired or revoked' });
+      }
+      if (stored.revoked) {
+        // A rotated token came back: someone holds a copy. End every session of this rotation family.
+        if (stored.family_id) {
+          userRepository.revokeRefreshTokenFamily(stored.family_id);
+        } else {
+          userRepository.revokeAllRefreshTokensForUser(stored.user_id);
+        }
+        console.warn('[AUTH] Refresh token reuse detected; session family revoked');
+        return res.status(401).json({ error: 'REFRESH_TOKEN_REUSED', message: 'This session has ended. Please sign in again.' });
+      }
+      if (stored.expires_at < Date.now()) {
+        return res.status(401).json({ error: 'INVALID_REFRESH_TOKEN', message: 'Refresh token is expired or revoked' });
+      }
+
       const user = userRepository.getActiveUserById(decoded.userId);
       if (!user) {
         return res.status(401).json({ error: 'USER_NOT_FOUND', message: 'Associated user account not found or inactive' });
       }
 
-      // Revoke old token and store new one atomically to prevent race conditions
-      const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
-      const newTokens = googleAuthService.generateTokens(user);
-      const rotateTokens = require('../db').transaction(() => {
-        userRepository.revokeRefreshToken(refreshToken);
-        userRepository.insertRefreshToken(newTokens.refreshToken, user.id, expiresAt);
-      });
-      rotateTokens();
+      // Rotate atomically: only the request that revokes the old token gets a new one
+      const familyId = stored.family_id || decoded.fam;
+      const rotated = db.transaction(() => {
+        if (!userRepository.revokeRefreshToken(refreshToken)) return null;
+        return googleAuthService.issueSession(user, familyId);
+      })();
+      if (!rotated) {
+        userRepository.revokeRefreshTokenFamily(familyId);
+        return res.status(401).json({ error: 'REFRESH_TOKEN_REUSED', message: 'This session has ended. Please sign in again.' });
+      }
 
       return res.status(200).json({
-        accessToken: newTokens.accessToken,
-        refreshToken: newTokens.refreshToken
+        accessToken: rotated.accessToken,
+        refreshToken: rotated.refreshToken,
+        expiresIn: rotated.expiresIn
       });
     } catch (err) {
       return res.status(401).json({ error: 'INVALID_REFRESH_TOKEN', message: 'Refresh token verification failed' });
@@ -241,9 +298,15 @@ class AuthController {
   }
 
   async logout(req, res) {
-    const { refreshToken } = req.body;
-    if (refreshToken) {
-      userRepository.revokeRefreshToken(refreshToken);
+    const { refreshToken } = req.body || {};
+    if (refreshToken && typeof refreshToken === 'string') {
+      // Signing out ends this device's whole rotation family, not just the latest token
+      const stored = userRepository.findRefreshToken(refreshToken);
+      if (stored && stored.family_id) {
+        userRepository.revokeRefreshTokenFamily(stored.family_id);
+      } else if (stored) {
+        userRepository.revokeRefreshToken(refreshToken);
+      }
     }
     return res.status(200).json({ success: true, message: 'Successfully logged out' });
   }

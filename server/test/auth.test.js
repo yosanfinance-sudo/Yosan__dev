@@ -100,12 +100,30 @@ test('Backend Auth & Security Test Suite', async (t) => {
   });
 
   await t.test('3. Invalid Google token throws exception / returns unauthorized', async () => {
-    await assert.rejects(
-      async () => {
-        await googleAuthService.verifyGoogleToken('invalid_garbage_token_string');
-      },
-      { message: 'INVALID_GOOGLE_TOKEN' }
-    );
+    const config = require('../src/config');
+    const saved = config.GOOGLE_CLIENT_IDS;
+    config.GOOGLE_CLIENT_IDS = ['test-web-client.apps.googleusercontent.com'];
+    try {
+      await assert.rejects(
+        async () => {
+          await googleAuthService.verifyGoogleToken('invalid_garbage_token_string');
+        },
+        { message: 'INVALID_GOOGLE_TOKEN' }
+      );
+    } finally {
+      config.GOOGLE_CLIENT_IDS = saved;
+    }
+  });
+
+  await t.test('3b. With no Google client IDs configured, sign-in is refused instead of trusting any audience', async () => {
+    const config = require('../src/config');
+    const saved = config.GOOGLE_CLIENT_IDS;
+    config.GOOGLE_CLIENT_IDS = [];
+    try {
+      await assert.rejects(() => googleAuthService.verifyGoogleToken('a.b.c'), { message: 'GOOGLE_NOT_CONFIGURED' });
+    } finally {
+      config.GOOGLE_CLIENT_IDS = saved;
+    }
   });
 
   await t.test('4. Data isolation: User A cannot query User B financial data', async () => {
