@@ -10,6 +10,7 @@ import com.example.data.local.dao.*
 import com.example.data.local.entity.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
 @Database(
@@ -53,6 +54,9 @@ abstract class AppDatabase : RoomDatabase() {
         private val instances = java.util.concurrent.ConcurrentHashMap<String, AppDatabase>()
         @Volatile
         private var currentActiveUserKey: String = "guest"
+
+        // One long-lived scope for database callbacks (seeding), instead of a new scope per lookup
+        private val databaseScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val lock = Any()
 
         val MIGRATION_5_6 = object : Migration(5, 6) {
@@ -290,7 +294,8 @@ abstract class AppDatabase : RoomDatabase() {
                 dbName
             )
                 .addMigrations(MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
-                .addCallback(AppDatabaseCallback(context.applicationContext, scope, dbName))
+                // Seeding must outlive the caller (often a ViewModel scope), so it runs in the shared database scope
+                .addCallback(AppDatabaseCallback(context.applicationContext, databaseScope, dbName))
 
             // Only allow destructive migration in debug builds; release builds preserve data and trigger emergency backup
             if (com.example.BuildConfig.DEBUG) {
@@ -300,7 +305,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         fun getDatabaseForUser(context: Context, userKey: String): AppDatabase {
-            return getDatabaseForUser(context, CoroutineScope(Dispatchers.IO), userKey)
+            return getDatabaseForUser(context, databaseScope, userKey)
         }
 
         fun getDatabaseForUser(context: Context, scope: CoroutineScope, userKey: String): AppDatabase {
@@ -322,7 +327,7 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         fun getActiveDatabase(context: Context): AppDatabase {
-            return getActiveDatabase(context, CoroutineScope(Dispatchers.IO))
+            return getActiveDatabase(context, databaseScope)
         }
 
         fun getActiveDatabase(context: Context, scope: CoroutineScope): AppDatabase {
@@ -338,7 +343,9 @@ abstract class AppDatabase : RoomDatabase() {
         }
 
         fun setActiveUserKey(userKey: String) {
-            currentActiveUserKey = sanitizeUserKey(userKey)
+            synchronized(lock) {
+                currentActiveUserKey = sanitizeUserKey(userKey)
+            }
         }
 
         fun getActiveUserKey(): String = currentActiveUserKey

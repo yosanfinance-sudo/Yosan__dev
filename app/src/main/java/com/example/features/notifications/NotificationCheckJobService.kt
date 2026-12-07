@@ -52,5 +52,14 @@ class NotificationCheckJobService : JobService() {
                 Log.w(TAG, "Could not schedule notification checks: ${e.message}")
             }
         }
+
+        /** Stops the checks when nobody is signed in; [schedule] starts them again on the next sign-in. */
+        fun cancel(context: Context) {
+            try {
+                (context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler)?.cancel(JOB_ID)
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not cancel notification checks: ${e.message}")
+            }
+        }
     }
 }

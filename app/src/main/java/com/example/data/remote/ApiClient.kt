@@ -109,27 +109,17 @@ object ApiClient {
 
             // Automatic Session Refresh on HTTP 401 Unauthorized
             if (response.code == 401 && !original.url.encodedPath.contains("/auth/refresh") && !original.url.encodedPath.contains("/auth/google")) {
-                val refreshToken = tokenManager.getRefreshToken()
-                if (!refreshToken.isNullOrBlank() && !refreshToken.startsWith("offline_")) {
-                    val newToken = synchronized(this) {
-                        val currentToken = tokenManager.getAccessToken()
-                        if (currentToken != accessToken && !currentToken.isNullOrBlank()) {
-                            currentToken
-                        } else {
-                            refreshAccessTokenSync(appContext, refreshToken)
-                        }
+                val usedRefreshToken = tokenManager.getRefreshToken()
+                val outcome = refreshSession(appContext, usedRefreshToken)
+                if (outcome is RefreshOutcome.Refreshed) {
+                    response.close()
+                    val retryRequestBuilder = original.newBuilder()
+                        .header("Authorization", "Bearer ${outcome.accessToken}")
+                    val currentSession = tokenManager.getSessionToken()
+                    if (!currentSession.isNullOrBlank()) {
+                        retryRequestBuilder.header("X-Session-Token", currentSession)
                     }
-
-                    if (!newToken.isNullOrBlank()) {
-                        response.close()
-                        val retryRequestBuilder = original.newBuilder()
-                            .header("Authorization", "Bearer $newToken")
-                        val currentSession = tokenManager.getSessionToken()
-                        if (!currentSession.isNullOrBlank()) {
-                            retryRequestBuilder.header("X-Session-Token", currentSession)
-                        }
-                        return@Interceptor chain.proceed(retryRequestBuilder.build())
-                    }
+                    return@Interceptor chain.proceed(retryRequestBuilder.build())
                 }
             }
             response
@@ -175,13 +165,37 @@ object ApiClient {
         }
     }
 
-    private fun refreshAccessTokenSync(context: Context, refreshToken: String): String? {
-        return try {
-            val tokenManager = SecureTokenManager(context)
-            val refreshUrl = getBaseUrl(context) + "api/auth/refresh"
+    /** Result of one attempt to renew the server session. */
+    sealed class RefreshOutcome {
+        data class Refreshed(val accessToken: String) : RefreshOutcome()
+        /** The server refused the refresh token (expired, revoked or reused); local data stays usable. */
+        object Rejected : RefreshOutcome()
+        /** No answer from the server (offline, timeout, 5xx): keep the session and try later. */
+        object Unavailable : RefreshOutcome()
+        /** This device has no server session to refresh (local-only sign-in). */
+        object NoSession : RefreshOutcome()
+    }
+
+    // Refresh tokens are single use on the server: two refreshes with the same token would end the session
+    private val refreshLock = Any()
+
+    /**
+     * Renews the server session, one caller at a time. [usedRefreshToken] is the token the caller saw;
+     * if another caller has already rotated it, the newer access token is returned instead of refreshing again.
+     */
+    fun refreshSession(context: Context, usedRefreshToken: String? = null): RefreshOutcome = synchronized(refreshLock) {
+        val appContext = context.applicationContext
+        val tokenManager = SecureTokenManager(appContext)
+        val refreshToken = tokenManager.getRefreshToken()
+        if (!SecureTokenManager.isServerToken(refreshToken)) return@synchronized RefreshOutcome.NoSession
+        if (usedRefreshToken != null && usedRefreshToken != refreshToken) {
+            val current = tokenManager.getAccessToken()
+            if (SecureTokenManager.isServerToken(current)) return@synchronized RefreshOutcome.Refreshed(current!!)
+        }
+        try {
+            val refreshUrl = getBaseUrl(appContext) + "api/auth/refresh"
             val jsonBody = org.json.JSONObject().put("refreshToken", refreshToken).toString()
-            val mediaType = "application/json; charset=utf-8".toMediaTypeOrNull()
-            val requestBody = jsonBody.toRequestBody(mediaType)
+            val requestBody = jsonBody.toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
             val request = okhttp3.Request.Builder()
                 .url(refreshUrl)
                 .post(requestBody)
@@ -192,25 +206,34 @@ object ApiClient {
                 .readTimeout(15, TimeUnit.SECONDS)
                 .build()
 
-            val res = rawClient.newCall(request).execute()
-            if (res.isSuccessful) {
-                val resBody = res.body?.string() ?: ""
-                val jsonObj = org.json.JSONObject(resBody)
-                val newAccess = jsonObj.optString("accessToken", "")
-                val newRefresh = jsonObj.optString("refreshToken", refreshToken)
-                if (newAccess.isNotBlank()) {
-                    tokenManager.saveTokens(newAccess, newRefresh)
-                    return newAccess
+            rawClient.newCall(request).execute().use { res ->
+                when {
+                    res.isSuccessful -> {
+                        val jsonObj = org.json.JSONObject(res.body?.string() ?: "")
+                        val newAccess = jsonObj.optString("accessToken", "")
+                        val newRefresh = jsonObj.optString("refreshToken", "")
+                        val expiresIn = jsonObj.optLong("expiresIn", DEFAULT_ACCESS_TTL_SECONDS)
+                        if (newAccess.isNotBlank() && newRefresh.isNotBlank()) {
+                            tokenManager.saveTokens(newAccess, newRefresh, expiresIn)
+                            RefreshOutcome.Refreshed(newAccess)
+                        } else {
+                            RefreshOutcome.Unavailable
+                        }
+                    }
+                    res.code == 401 || res.code == 403 -> {
+                        // Server access ended, but local data stays usable until the user signs in again
+                        tokenManager.saveTokens(SecureTokenManager.LOCAL_ONLY_TOKEN, SecureTokenManager.LOCAL_ONLY_TOKEN)
+                        RefreshOutcome.Rejected
+                    }
+                    else -> RefreshOutcome.Unavailable
                 }
-            } else if ((res.code == 401 || res.code == 403) && !refreshToken.startsWith("offline_")) {
-                // Cloud access ended, but local data stays usable until the user signs in again
-                tokenManager.saveTokens(SecureTokenManager.LOCAL_ONLY_TOKEN, SecureTokenManager.LOCAL_ONLY_TOKEN)
             }
-            null
         } catch (_: Exception) {
-            null
+            RefreshOutcome.Unavailable
         }
     }
+
+    const val DEFAULT_ACCESS_TTL_SECONDS = 900L
 
     @Volatile
     private var googleDriveApi: GoogleDriveApi? = null

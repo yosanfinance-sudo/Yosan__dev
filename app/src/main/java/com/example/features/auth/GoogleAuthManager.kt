@@ -3,9 +3,29 @@ package com.example.features.auth
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
 import java.util.Locale
+
+/** Outcome of asking Google (Credential Manager) for an ID token. */
+sealed class GoogleIdTokenResult {
+    data class Success(val idToken: String, val nonce: String, val claims: GoogleClaims) : GoogleIdTokenResult()
+    /** The user closed the sheet: say nothing. */
+    object Cancelled : GoogleIdTokenResult()
+    /** This build has no web client ID, or Google rejected the app's configuration. */
+    data class Unavailable(val reason: String) : GoogleIdTokenResult()
+    /** No Google account on the device. */
+    object NoAccount : GoogleIdTokenResult()
+}
 
 class GoogleAuthManager(private val context: Context) {
 
@@ -31,7 +51,57 @@ class GoogleAuthManager(private val context: Context) {
         }
     }
 
-    /** The system's Google account chooser: the one and only step of signing in. */
+    /**
+     * Shows "Sign in with Google" and returns an ID token for the backend to verify. [activityContext] must be
+     * an Activity context. The token's audience is the web client ID ([BuildConfig.GOOGLE_WEB_CLIENT_ID]);
+     * the token itself is never logged.
+     */
+    suspend fun requestIdToken(activityContext: Context): GoogleIdTokenResult {
+        val webClientId = com.example.BuildConfig.GOOGLE_WEB_CLIENT_ID
+        if (webClientId.isBlank()) return GoogleIdTokenResult.Unavailable("not_configured")
+        val nonce = GoogleSignInPolicy.newNonce()
+        val option = GetSignInWithGoogleOption.Builder(webClientId)
+            .setNonce(nonce)
+            .build()
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(option)
+            .build()
+        return try {
+            val credential = CredentialManager.create(activityContext).getCredential(activityContext, request).credential
+            if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                val google = GoogleIdTokenCredential.createFrom(credential.data)
+                val email = google.id.trim().lowercase()
+                val decoded = AuthViewModel.decodeGoogleIdTokenLocally(google.idToken)
+                GoogleIdTokenResult.Success(
+                    idToken = google.idToken,
+                    nonce = nonce,
+                    claims = GoogleClaims(
+                        sub = decoded?.sub?.takeIf { it.isNotBlank() } ?: "",
+                        email = decoded?.email?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: email,
+                        name = google.displayName?.trim()?.takeIf { it.isNotBlank() && !it.contains("@") }
+                            ?: formatEmailAsReadableName(email),
+                        picture = google.profilePictureUri?.toString() ?: "",
+                        idToken = google.idToken
+                    )
+                )
+            } else {
+                GoogleIdTokenResult.Unavailable("unexpected_credential")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            GoogleIdTokenResult.Cancelled
+        } catch (e: NoCredentialException) {
+            GoogleIdTokenResult.NoAccount
+        } catch (e: GoogleIdTokenParsingException) {
+            Log.w(TAG, "Google ID token could not be read")
+            GoogleIdTokenResult.Unavailable("parse_error")
+        } catch (e: GetCredentialException) {
+            // e.g. "Developer console is not set up correctly" when the Android OAuth client / SHA-1 is missing
+            Log.w(TAG, "Google sign-in unavailable: ${e.type}")
+            GoogleIdTokenResult.Unavailable(e.type)
+        }
+    }
+
+    /** The system's Google account chooser: used when ID-token sign-in is unavailable (local-only session). */
     fun createAccountPickerIntent(): Intent = android.accounts.AccountManager.newChooseAccountIntent(
         null, null, arrayOf("com.google"), null, null, null, null
     )

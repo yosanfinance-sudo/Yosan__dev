@@ -111,6 +111,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val _errorMessage = MutableStateFlow<String?>(null)
     val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
 
+    // Non-error information for the user, e.g. that a sign-in is local to this device
+    private val _notice = MutableStateFlow<String?>(null)
+    val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    // One Google sign-in at a time: repeated taps or duplicate picker callbacks are ignored
+    private val googleSignInFlight = GoogleSignInPolicy.SingleFlight()
+
     private val _driveStatus = MutableStateFlow<DriveStatusResponse?>(null)
     val driveStatus: StateFlow<DriveStatusResponse?> = _driveStatus.asStateFlow()
 
@@ -198,36 +205,26 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
-                // 3. User is logged in: Check token expiration and refresh with backend if needed
-                if (tokenManager.isSessionExpired() && !storedRefreshToken.isNullOrBlank() && !storedRefreshToken.startsWith("offline_")) {
-                    Log.i(TAG, "Access token expired. Refreshing OAuth 2.0 session...")
-                    try {
-                        val authApi = ApiClient.getAuthApi(app)
-                        val refreshRes = authApi.refreshSession(RefreshTokenRequest(refreshToken = storedRefreshToken))
-                        if (refreshRes.isSuccessful && refreshRes.body() != null) {
-                            val auth = refreshRes.body()!!
-                            tokenManager.saveTokens(
-                                accessToken = auth.accessToken,
-                                refreshToken = auth.refreshToken.ifBlank { storedRefreshToken },
-                                expiresInSeconds = null
-                            )
-                            Log.i(TAG, "OAuth 2.0 session refreshed successfully")
-                        } else if (refreshRes.code() == 401) {
-                            Log.w(TAG, "Refresh token rejected by server (401). Invalidating session.")
-                            tokenManager.clearSession()
-                            prefs.isLoggedOut = true
-                            _user.value = null
-                            _authState.value = AuthState.Unauthenticated
-                            return@launch
+                // 3. User is logged in: renew an expired server session. A network failure keeps the session;
+                // a refused refresh ends only the server session (ApiClient switches it to local-only), so the
+                // user keeps their on-device data instead of being signed out.
+                if (tokenManager.isSessionExpired() && SecureTokenManager.isServerToken(storedRefreshToken)) {
+                    val outcome = withContext(Dispatchers.IO) { ApiClient.refreshSession(app, storedRefreshToken) }
+                    when (outcome) {
+                        is ApiClient.RefreshOutcome.Refreshed -> Log.i(TAG, "Server session renewed")
+                        ApiClient.RefreshOutcome.Rejected -> {
+                            Log.w(TAG, "Server session ended; continuing with on-device data only")
+                            _notice.value = "Your online session ended. Sign in with Google again to turn online features back on."
                         }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Session refresh network check skipped (offline fallback): ${e.message}")
+                        ApiClient.RefreshOutcome.Unavailable -> Log.i(TAG, "Session refresh skipped (offline)")
+                        ApiClient.RefreshOutcome.NoSession -> Unit
                     }
                 }
 
-                // 4. Load authenticated user profile
+                // 4. Load authenticated user profile (from this user's own database)
                 AppDatabase.setActiveUserKey(userEmail)
-                val savedProfile = authRepository.getProfileOnce()
+                val userRepo = com.example.features.auth.data.AuthRepository(AppDatabase.getDatabaseForUser(app, userEmail))
+                val savedProfile = userRepo.getProfileOnce()
                 val resolvedName = tokenManager.getUserName() ?: savedProfile?.name ?: prefs.lastUserName.ifBlank { "User" }
                 val resolvedPic = tokenManager.getProfilePic() ?: savedProfile?.profilePictureUrl ?: prefs.lastUserProfilePic
                 val isVerified = tokenManager.isEmailVerified() || (savedProfile?.emailVerified == true)
@@ -242,7 +239,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     storagePreference = resolvedPref,
                     updatedAt = System.currentTimeMillis()
                 )
-                authRepository.updateProfile(activeProfile)
+                userRepo.updateProfile(activeProfile)
 
                 syncManager.loadInitialStatus()
                 _isEmailVerified.value = isVerified
@@ -259,134 +256,229 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
+     * Signs in with a Google ID token: the server verifies it and issues a session, then this device's
+     * data for that account opens. Offline or with the server unavailable, the same account opens as a
+     * local-only session ([notice] says so). Duplicate calls while one is running are ignored.
+     */
+    fun signInWithGoogleIdToken(
+        result: GoogleIdTokenResult.Success,
+        onComplete: ((GoogleClaims) -> Unit)? = null
+    ) {
+        if (!googleSignInFlight.tryStart()) return
+        viewModelScope.launch {
+            _isLoading.value = true
+            _errorMessage.value = null
+            _notice.value = null
+            try {
+                val app = getApplication<Application>()
+                val (httpCode, auth, errorCode) = authenticateWithServer(app, result)
+                when (val decision = GoogleSignInPolicy.decide(httpCode, errorCode)) {
+                    is GoogleSignInPolicy.ServerDecision.UseServerSession -> {
+                        if (auth == null) {
+                            openGoogleAccountSession(result.claims, null, onComplete)
+                            _notice.value = GoogleSignInPolicy.LOCAL_ONLY_NOTICE
+                        } else {
+                            val claims = result.claims.copy(
+                                sub = auth.user.googleSub,
+                                email = auth.user.email.trim().lowercase(),
+                                name = auth.user.name.trim().takeIf { it.isNotBlank() && !it.contains("@") } ?: result.claims.name,
+                                picture = auth.user.profilePictureUrl?.takeIf { it.isNotBlank() } ?: result.claims.picture
+                            )
+                            openGoogleAccountSession(claims, auth, onComplete)
+                        }
+                    }
+                    is GoogleSignInPolicy.ServerDecision.FallBackToLocal -> {
+                        openGoogleAccountSession(result.claims, null, onComplete)
+                        _notice.value = decision.notice
+                    }
+                    is GoogleSignInPolicy.ServerDecision.Reject -> {
+                        _errorMessage.value = decision.message
+                    }
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Google sign-in failed: ${e.javaClass.simpleName}")
+                _errorMessage.value = "Sign-in failed. Please try again."
+            } finally {
+                _isLoading.value = false
+                googleSignInFlight.finish()
+            }
+        }
+    }
+
+    /** POST /api/auth/google with a time limit. Returns (HTTP code or null when unreachable, body, server error code). */
+    private suspend fun authenticateWithServer(
+        app: Application,
+        result: GoogleIdTokenResult.Success
+    ): Triple<Int?, AuthResponse?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val response = kotlinx.coroutines.withTimeoutOrNull(SERVER_SIGN_IN_TIMEOUT_MS) {
+                ApiClient.getAuthApi(app).authenticateGoogle(
+                    GoogleAuthRequest(idToken = result.idToken, nonce = result.nonce, device = deviceInfo())
+                )
+            } ?: return@withContext Triple(null, null, null)
+            val errorCode = if (response.isSuccessful) null else parseErrorCode(response.errorBody()?.string())
+            Triple(response.code(), response.body(), errorCode)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Sign-in server unreachable: ${e.javaClass.simpleName}")
+            Triple(null, null, null)
+        }
+    }
+
+    private fun deviceInfo(): SignInDeviceInfo = SignInDeviceInfo(
+        model = listOf(android.os.Build.MANUFACTURER, android.os.Build.MODEL)
+            .filter { !it.isNullOrBlank() }.distinct().joinToString(" ").take(60),
+        os = "Android ${android.os.Build.VERSION.RELEASE}",
+        appVersion = com.example.BuildConfig.VERSION_NAME,
+        timezone = java.util.TimeZone.getDefault().id
+    )
+
+    /**
      * Signs in with the Google account the user picked on this device and opens its local data.
-     * This does not create a server session; Google Drive asks Google for its own access token.
+     * Used when ID-token sign-in is unavailable on this build or device: a local-only session.
      */
     fun signInWithGoogleAccount(
         account: GoogleClaims,
         onComplete: ((GoogleClaims) -> Unit)? = null
     ) {
+        if (!googleSignInFlight.tryStart()) return
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
             try {
-                        val app = getApplication<Application>()
-                        val email = account.email
-                        val name = account.name
-                        // Keep what an earlier sign-in of the same account already established
-                        val saved = tokenManager.getUserSession(email)
-                        val hasServerSession = SecureTokenManager.isServerToken(saved?.accessToken)
-                        val photoUrl = saved?.profilePicture ?: ""
-                        val sub = saved?.googleSub?.takeIf { it.isNotBlank() } ?: account.sub
-                        val accessToken = saved?.accessToken?.takeIf { hasServerSession } ?: SecureTokenManager.LOCAL_ONLY_TOKEN
-                        val refreshToken = saved?.refreshToken?.takeIf { hasServerSession && it.isNotBlank() } ?: SecureTokenManager.LOCAL_ONLY_TOKEN
-                        val expiresIn: Long? = null
-                        val previousEmail = tokenManager.getUserEmail()
-                        if (!previousEmail.isNullOrBlank() && !previousEmail.equals(email, ignoreCase = true)) {
-                            tokenManager.clearActiveSession(preserveSavedSession = true)
-                        }
-
-                        val sessionToken = SecureTokenManager.generateSessionToken(email)
-                        tokenManager.saveTokens(accessToken, refreshToken, expiresIn, email = email)
-                        tokenManager.saveUserSession(
-                            userId = 1L,
-                            googleSub = sub,
-                            email = email,
-                            name = name,
-                            profilePicture = photoUrl,
-                            emailVerified = true,
-                            sessionToken = sessionToken,
-                            accessToken = accessToken,
-                            refreshToken = refreshToken,
-                            expiresInSeconds = expiresIn
-                        )
-                        _isEmailVerified.value = true
-
-                        // Switch database to this Google user's isolated partition
-                        AppDatabase.setActiveUserKey(email)
-
-                        val prefs = com.example.utils.AppPreferences(app)
-                        val userDb = com.example.data.local.AppDatabase.getDatabaseForUser(app, email)
-                        var activeAccounts = userDb.accountDao().getAllAccountsList()
-                        if (activeAccounts.isEmpty()) {
-                            userDb.accountDao().insertAccount(
-                                com.example.data.local.entity.AccountEntity(
-                                    accountName = "Cash in Hand",
-                                    bankName = "Hand Cash",
-                                    accountNumberMasked = "CASH-001",
-                                    accountType = com.example.data.local.entity.AccountType.CASH,
-                                    openingBalance = 0.0,
-                                    currentBalance = 0.0,
-                                    isDefault = true
-                                )
-                            )
-                            activeAccounts = userDb.accountDao().getAllAccountsList()
-                        }
-
-                        val primaryBank = activeAccounts.firstOrNull { it.isDefault }?.bankName
-                            ?: activeAccounts.firstOrNull()?.bankName
-                            ?: prefs.lastBankName
-
-                        val rememberedAccount = com.example.utils.RememberedAccount(
-                            email = email,
-                            name = name,
-                            profilePicture = photoUrl,
-                            googleSub = sub,
-                            bankName = primaryBank,
-                            lastUsedTimestamp = System.currentTimeMillis(),
-                            sessionToken = sessionToken
-                        )
-                        prefs.saveRememberedAccount(rememberedAccount)
-                        prefs.isLoggedOut = false
-                        prefs.setLoggedOutForUser(email, false)
-                        prefs.isOfflineMode = false
-
-                        // Update Room profile
-                        val existing = userDb.userProfileDao().getUserProfileOnce()
-                        val hasBankAccount = activeAccounts.any { it.accountType != com.example.data.local.entity.AccountType.CASH }
-                        val isReturningUser = hasBankAccount && (
-                            (existing?.isOnboardingCompleted == true) ||
-                            prefs.isOnboardingCompletedForUser(email)
-                        )
-
-                        val updatedProfile = (existing ?: UserProfileEntity(id = 1)).copy(
-                            googleSub = sub,
-                            name = name,
-                            email = email,
-                            profilePictureUrl = photoUrl,
-                            emailVerified = true,
-                            isOnboardingCompleted = isReturningUser,
-                            updatedAt = System.currentTimeMillis()
-                        )
-                        authRepository.updateProfile(updatedProfile)
-
-                        prefs.isOnboardingCompleted = isReturningUser
-                        prefs.setOnboardingCompletedForUser(email, isReturningUser)
-                        if (isReturningUser) {
-                            withContext(Dispatchers.IO) {
-                                database.userProfileDao().updateOnboardingCompleted(true)
-                            }
-                        }
-
-                        _syncManager = null
-                        syncManager.loadInitialStatus()
-                        _user.value = buildLocalUser(updatedProfile)
-                        _authState.value = AuthState.Authenticated(
-                            isNewUser = !isReturningUser
-                        )
-
-                        onComplete?.invoke(account.copy(sub = sub, picture = photoUrl))
+                openGoogleAccountSession(account, null, onComplete)
             } catch (e: kotlinx.coroutines.CancellationException) {
-                Log.d(TAG, "signInWithGoogle coroutine cancelled")
                 throw e
             } catch (e: Exception) {
-                if (e is kotlinx.coroutines.CancellationException) throw e
-                Log.e(TAG, "Sign-in exception: ${e.message}", e)
+                Log.e(TAG, "Sign-in exception: ${e.javaClass.simpleName}")
                 _errorMessage.value = "Sign-in error: ${e.localizedMessage ?: e.message}"
             } finally {
                 _isLoading.value = false
+                googleSignInFlight.finish()
             }
         }
+    }
+
+    /**
+     * Opens [account]'s partition and records the session. With [serverAuth] the server tokens are kept;
+     * without it the session is local-only (an earlier server session of the same account is kept).
+     * Uses the account's own database explicitly, never the "active" one, so a concurrent switch cannot
+     * write this profile into another user's data.
+     */
+    private suspend fun openGoogleAccountSession(
+        account: GoogleClaims,
+        serverAuth: AuthResponse?,
+        onComplete: ((GoogleClaims) -> Unit)?
+    ) {
+        val app = getApplication<Application>()
+        val email = account.email.trim().lowercase()
+        val name = account.name
+        // Keep what an earlier sign-in of the same account already established
+        val saved = tokenManager.getUserSession(email)
+        val hasServerSession = SecureTokenManager.isServerToken(saved?.accessToken)
+        val photoUrl = account.picture.takeIf { it.isNotBlank() } ?: saved?.profilePicture ?: ""
+        val sub = if (serverAuth != null) account.sub else saved?.googleSub?.takeIf { it.isNotBlank() } ?: account.sub.ifBlank { "google_${AppDatabase.sanitizeUserKey(email)}" }
+        val accessToken = serverAuth?.accessToken ?: saved?.accessToken?.takeIf { hasServerSession } ?: SecureTokenManager.LOCAL_ONLY_TOKEN
+        val refreshToken = serverAuth?.refreshToken ?: saved?.refreshToken?.takeIf { hasServerSession && it.isNotBlank() } ?: SecureTokenManager.LOCAL_ONLY_TOKEN
+        val expiresIn: Long? = if (serverAuth != null) (serverAuth.expiresIn ?: ApiClient.DEFAULT_ACCESS_TTL_SECONDS) else null
+        val previousEmail = tokenManager.getUserEmail()
+        if (!previousEmail.isNullOrBlank() && !previousEmail.equals(email, ignoreCase = true)) {
+            tokenManager.clearActiveSession(preserveSavedSession = true)
+        }
+
+        val sessionToken = SecureTokenManager.generateSessionToken(email)
+        tokenManager.saveTokens(accessToken, refreshToken, expiresIn, email = email)
+        tokenManager.saveUserSession(
+            userId = 1L,
+            googleSub = sub,
+            email = email,
+            name = name,
+            profilePicture = photoUrl,
+            emailVerified = true,
+            sessionToken = sessionToken,
+            accessToken = accessToken,
+            refreshToken = refreshToken,
+            expiresInSeconds = expiresIn
+        )
+        _isEmailVerified.value = true
+
+        // Switch database to this Google user's isolated partition
+        AppDatabase.setActiveUserKey(email)
+
+        val prefs = com.example.utils.AppPreferences(app)
+        val userDb = com.example.data.local.AppDatabase.getDatabaseForUser(app, email)
+        var activeAccounts = userDb.accountDao().getAllAccountsList()
+        if (activeAccounts.isEmpty()) {
+            userDb.accountDao().insertAccount(
+                com.example.data.local.entity.AccountEntity(
+                    accountName = "Cash in Hand",
+                    bankName = "Hand Cash",
+                    accountNumberMasked = "CASH-001",
+                    accountType = com.example.data.local.entity.AccountType.CASH,
+                    openingBalance = 0.0,
+                    currentBalance = 0.0,
+                    isDefault = true
+                )
+            )
+            activeAccounts = userDb.accountDao().getAllAccountsList()
+        }
+
+        val primaryBank = activeAccounts.firstOrNull { it.isDefault }?.bankName
+            ?: activeAccounts.firstOrNull()?.bankName
+            ?: prefs.lastBankName
+
+        val rememberedAccount = com.example.utils.RememberedAccount(
+            email = email,
+            name = name,
+            profilePicture = photoUrl,
+            googleSub = sub,
+            bankName = primaryBank,
+            lastUsedTimestamp = System.currentTimeMillis(),
+            sessionToken = sessionToken
+        )
+        prefs.saveRememberedAccount(rememberedAccount)
+        prefs.isLoggedOut = false
+        prefs.setLoggedOutForUser(email, false)
+        prefs.isOfflineMode = false
+
+        // Update Room profile
+        val existing = userDb.userProfileDao().getUserProfileOnce()
+        val isReturningUser = GoogleSignInPolicy.isReturningUser(
+            profileOnboardingCompleted = existing?.isOnboardingCompleted == true,
+            prefsOnboardingCompleted = prefs.isOnboardingCompletedForUser(email)
+        )
+
+        val updatedProfile = (existing ?: UserProfileEntity(id = 1)).copy(
+            googleSub = sub,
+            name = name,
+            email = email,
+            profilePictureUrl = photoUrl,
+            emailVerified = true,
+            isOnboardingCompleted = isReturningUser,
+            updatedAt = System.currentTimeMillis()
+        )
+        com.example.features.auth.data.AuthRepository(userDb).updateProfile(updatedProfile)
+
+        prefs.isOnboardingCompleted = isReturningUser
+        prefs.setOnboardingCompletedForUser(email, isReturningUser)
+        if (isReturningUser) {
+            withContext(Dispatchers.IO) {
+                userDb.userProfileDao().updateOnboardingCompleted(true)
+            }
+        }
+
+        _syncManager = null
+        syncManager.loadInitialStatus()
+        com.example.features.notifications.NotificationCheckJobService.schedule(app)
+        _user.value = buildLocalUser(updatedProfile)
+        _authState.value = AuthState.Authenticated(
+            isNewUser = !isReturningUser
+        )
+
+        onComplete?.invoke(account.copy(sub = sub, email = email, picture = photoUrl))
     }
 
     // ─── Storage Preferences Management ──────────────────────────────────────
@@ -847,7 +939,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     val effectiveSub = authRes.user.googleSub.takeIf { !it.isNullOrBlank() }
                         ?: "otp_${com.example.data.local.AppDatabase.sanitizeUserKey(authRes.user.email)}"
                     val sessionToken = SecureTokenManager.generateSessionToken(cleanEmail)
-                    tokenManager.saveTokens(authRes.accessToken, authRes.refreshToken, email = authRes.user.email)
+                    tokenManager.saveTokens(authRes.accessToken, authRes.refreshToken, authRes.expiresIn ?: ApiClient.DEFAULT_ACCESS_TTL_SECONDS, email = authRes.user.email)
                     tokenManager.saveUserSession(
                         userId = authRes.user.id,
                         googleSub = effectiveSub,
@@ -1039,7 +1131,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     fun logout(onComplete: (() -> Unit)? = null) {
         viewModelScope.launch {
             val app = getApplication<Application>()
-            val token = tokenManager.getAccessToken()
             val refreshToken = tokenManager.getRefreshToken()
 
             val prefs = com.example.utils.AppPreferences(app)
@@ -1068,8 +1159,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             )
             prefs.saveRememberedAccount(remembered)
 
-            // Revoke Backend server session if online
-            if (!token.isNullOrBlank() || !refreshToken.isNullOrBlank()) {
+            // Revoke the server session if there is one (a local-only token is never sent)
+            if (SecureTokenManager.isServerToken(refreshToken)) {
                 try {
                     val authApi = ApiClient.getAuthApi(app)
                     authApi.logout(LogoutRequest(refreshToken))
@@ -1089,6 +1180,8 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             AppDatabase.setActiveUserKey("guest")
             _syncManager = null
             prefs.isOfflineMode = false
+            // Background checks resolve the signed-in user when they run; with nobody signed in, stop them
+            com.example.features.notifications.NotificationCheckJobService.cancel(app)
 
             // Clear active session slot while keeping remembered user session for account switching
             tokenManager.clearActiveSession(preserveSavedSession = true)
@@ -1514,31 +1607,35 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             _isLoading.value = true
             val app = getApplication<Application>()
             val currentEmail = _user.value?.email?.trim()?.lowercase() ?: ""
+            // Only this account's own database, whatever partition happens to be "active"
+            val userDb = AppDatabase.getDatabaseForUser(app, currentEmail.ifBlank { "guest" })
 
-            // Asynchronously notify backend before local deletion
-            withContext(Dispatchers.IO) {
-                try {
-                    val authApi = ApiClient.getAuthApi(app)
-                    authApi.deleteAccount()
-                } catch (e: Exception) {
-                    android.util.Log.w("YosanDB", "Remote deleteAccount API call failed (offline or network error)", e)
+            // Delete the server account too when this device holds a server session for it
+            if (SecureTokenManager.isServerToken(tokenManager.getAccessToken()) &&
+                tokenManager.getUserEmail()?.trim()?.lowercase() == currentEmail.ifBlank { null }) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        ApiClient.getAuthApi(app).deleteAccount()
+                    } catch (e: Exception) {
+                        android.util.Log.w("YosanDB", "Remote deleteAccount API call failed (offline or network error)")
+                    }
                 }
             }
 
             withContext(Dispatchers.IO) {
                 try {
-                    database.statementImportDao().deleteAllImports()
-                    database.transactionDao().deleteAllTransactions()
-                    database.loanDao().deleteAllLoans()
-                    database.loanRepaymentDao().deleteAllRepayments()
-                    database.companyExpenseDao().deleteAllCompanyExpenses()
-                    database.accountDao().deleteAllAccounts()
-                    database.categorizationRuleDao().deleteAllRules()
-                    database.undoDao().clearUndoHistory()
-                    database.syncDao().clearAllDeletedTransactions()
-                    database.syncDao().deleteAllMetadata()
-                    database.categoryDao().deleteAllCategories()
-                    database.clearAllTables()
+                    userDb.statementImportDao().deleteAllImports()
+                    userDb.transactionDao().deleteAllTransactions()
+                    userDb.loanDao().deleteAllLoans()
+                    userDb.loanRepaymentDao().deleteAllRepayments()
+                    userDb.companyExpenseDao().deleteAllCompanyExpenses()
+                    userDb.accountDao().deleteAllAccounts()
+                    userDb.categorizationRuleDao().deleteAllRules()
+                    userDb.undoDao().clearUndoHistory()
+                    userDb.syncDao().clearAllDeletedTransactions()
+                    userDb.syncDao().deleteAllMetadata()
+                    userDb.categoryDao().deleteAllCategories()
+                    userDb.clearAllTables()
                 } catch (e: Exception) {
                     android.util.Log.w("YosanDB", "Local database cleanup non-fatal failure", e)
                 }
@@ -1579,6 +1676,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 _syncManager = null
                 AppDatabase.setActiveUserKey("guest")
+                com.example.features.notifications.NotificationCheckJobService.cancel(app)
                 prefs.isLoggedOut = true
                 prefs.isOfflineMode = false
                 prefs.isOnboardingCompleted = false
@@ -1609,6 +1707,17 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 _otpCooldown.value = remaining
             }
         }
+    }
+
+    /** The machine-readable "error" field of a server error body, e.g. GOOGLE_EMAIL_NOT_VERIFIED. */
+    private fun parseErrorCode(jsonStr: String?): String? = try {
+        if (jsonStr.isNullOrEmpty()) null else JSONObject(jsonStr).optString("error").takeIf { it.isNotBlank() }
+    } catch (_: Exception) {
+        null
+    }
+
+    fun clearNotice() {
+        _notice.value = null
     }
 
     private fun parseErrorMessage(jsonStr: String?): String? {
@@ -1656,6 +1765,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
+        /** Longest the sign-in screen waits for the server before opening the account locally. */
+        const val SERVER_SIGN_IN_TIMEOUT_MS = 20_000L
+
         fun decodeGoogleIdTokenLocally(idToken: String): GoogleClaims? {
             return try {
                 val parts = idToken.split(".")

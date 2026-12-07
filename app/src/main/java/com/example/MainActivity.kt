@@ -68,6 +68,15 @@ class MainActivity : FragmentActivity() {
 
             val authState by authViewModel.authState.collectAsState()
             val authUser by authViewModel.user.collectAsState()
+
+            // Sign-in information such as "signed in on this device only" or "online session ended"
+            val authNotice by authViewModel.notice.collectAsState()
+            LaunchedEffect(authNotice) {
+                authNotice?.let {
+                    android.widget.Toast.makeText(this@MainActivity, it, android.widget.Toast.LENGTH_LONG).show()
+                    authViewModel.clearNotice()
+                }
+            }
             val isAuthenticated = authState is AuthState.Authenticated
 
             val preloadedEmail = remember {

@@ -7,7 +7,19 @@ import retrofit2.http.*
 
 @JsonClass(generateAdapter = true)
 data class GoogleAuthRequest(
-    @field:Json(name = "idToken") val idToken: String
+    @field:Json(name = "idToken") val idToken: String,
+    // The nonce the app put in the ID token request; the server checks it against the token
+    @field:Json(name = "nonce") val nonce: String? = null,
+    // Shown in the new sign-in email only; never contains personal or financial data
+    @field:Json(name = "device") val device: SignInDeviceInfo? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class SignInDeviceInfo(
+    @field:Json(name = "model") val model: String,
+    @field:Json(name = "os") val os: String,
+    @field:Json(name = "appVersion") val appVersion: String,
+    @field:Json(name = "timezone") val timezone: String
 )
 
 @JsonClass(generateAdapter = true)
@@ -41,7 +53,8 @@ data class AuthResponse(
     @field:Json(name = "isNewUser") val isNewUser: Boolean = false,
     @field:Json(name = "user") val user: UserDto,
     @field:Json(name = "accessToken") val accessToken: String,
-    @field:Json(name = "refreshToken") val refreshToken: String
+    @field:Json(name = "refreshToken") val refreshToken: String,
+    @field:Json(name = "expiresIn") val expiresIn: Long? = null
 )
 
 @JsonClass(generateAdapter = true)

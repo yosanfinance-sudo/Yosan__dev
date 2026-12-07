@@ -3,6 +3,7 @@ package com.example.features.auth
 import android.content.Intent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -141,31 +142,48 @@ fun OnboardingScreen(
         }
     }
 
+    val onGoogleSignedIn: (GoogleClaims) -> Unit = { finalClaims ->
+        val finalName = GoogleAuthManager.formatEmailAsReadableName(finalClaims.email)
+        userName = finalName
+        emailInput = finalClaims.email
+        authViewModel.setStoragePreference(selectedStorageMode)
+        appPreferences.lastUserName = finalName
+        appPreferences.lastUserEmail = finalClaims.email
+
+        confirmedAccountName = finalName
+        confirmedAccountEmail = finalClaims.email
+        isConfirmedOffline = false
+        isRegistrationConfirmed = true
+    }
+
+    // Fallback when ID-token sign-in is unavailable: the system account chooser opens a local-only session
     val googleAccountLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { res ->
         val picked = GoogleAuthManager(context).claimsFromPickerResult(res.data) ?: return@rememberLauncherForActivityResult
-        authViewModel.signInWithGoogleAccount(
-            account = picked,
-            onComplete = { finalClaims ->
-                val finalName = GoogleAuthManager.formatEmailAsReadableName(finalClaims.email)
-                userName = finalName
-                emailInput = finalClaims.email
-                authViewModel.setStoragePreference(selectedStorageMode)
-                appPreferences.lastUserName = finalName
-                appPreferences.lastUserEmail = finalClaims.email
-
-                confirmedAccountName = finalName
-                confirmedAccountEmail = finalClaims.email
-                isConfirmedOffline = false
-                isRegistrationConfirmed = true
-            }
-        )
+        authViewModel.signInWithGoogleAccount(account = picked, onComplete = onGoogleSignedIn)
     }
 
-    val startGoogleSignIn: () -> Unit = {
+    val signInScope = rememberCoroutineScope()
+    var isRequestingGoogleToken by remember { mutableStateOf(false) }
+    val startGoogleSignIn: () -> Unit = startGoogleSignIn@{
+        // Ignore repeated taps while Google's sheet or the server round trip is in progress
+        if (isRequestingGoogleToken || authViewModel.isLoading.value) return@startGoogleSignIn
         authViewModel.clearError()
-        googleAccountLauncher.launch(GoogleAuthManager(context).createAccountPickerIntent())
+        isRequestingGoogleToken = true
+        signInScope.launch {
+            try {
+                when (val result = GoogleAuthManager(context).requestIdToken(context)) {
+                    is GoogleIdTokenResult.Success -> authViewModel.signInWithGoogleIdToken(result, onGoogleSignedIn)
+                    GoogleIdTokenResult.Cancelled -> Unit
+                    GoogleIdTokenResult.NoAccount,
+                    is GoogleIdTokenResult.Unavailable ->
+                        googleAccountLauncher.launch(GoogleAuthManager(context).createAccountPickerIntent())
+                }
+            } finally {
+                isRequestingGoogleToken = false
+            }
+        }
     }
 
     var showWalkthroughDialog by remember { mutableStateOf(false) }
@@ -445,7 +463,7 @@ fun OnboardingScreen(
                                             HapticHelper.vibrateClick(context)
                                             startGoogleSignIn()
                                         },
-                                        enabled = !authLoading,
+                                        enabled = !authLoading && !isRequestingGoogleToken,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp),
