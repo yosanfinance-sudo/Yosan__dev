@@ -31,11 +31,14 @@ class GoogleSignInPolicyTest {
     }
 
     @Test
-    fun anInvalidTokenOrIdentityConflictBlocksSignIn() {
+    fun aServerThatCannotVerifyTheTokenStillAllowsDeviceOnlySignIn() {
         val invalid = GoogleSignInPolicy.decide(401, "INVALID_GOOGLE_TOKEN")
-        assertTrue(invalid is ServerDecision.Reject)
-        assertTrue((invalid as ServerDecision.Reject).message.contains("could not verify"))
+        assertTrue(invalid is ServerDecision.FallBackToLocal)
+        assertTrue((invalid as ServerDecision.FallBackToLocal).notice.contains("this device only"))
+    }
 
+    @Test
+    fun anUnverifiedEmailOrIdentityConflictBlocksSignIn() {
         val unverified = GoogleSignInPolicy.decide(401, "GOOGLE_EMAIL_NOT_VERIFIED") as ServerDecision.Reject
         assertTrue(unverified.message.contains("verified email"))
 

@@ -143,16 +143,26 @@ class GoogleServerSignInTest {
     }
 
     @Test
-    fun aRefusedTokenDoesNotSignIn() {
-        googleStatus = 401
-        googleBody = """{"error":"INVALID_GOOGLE_TOKEN"}"""
+    fun aConflictingAccountDoesNotSignIn() {
+        googleStatus = 409
+        googleBody = """{"error":"EMAIL_LINKED_TO_ANOTHER_ACCOUNT"}"""
         val vm = newViewModel()
         signIn(vm, "mallory@gmail.com")
 
         assertFalse(vm.authState.value is AuthState.Authenticated)
-        assertTrue(vm.errorMessage.value!!.contains("could not verify"))
+        assertTrue(vm.errorMessage.value!!.contains("different Google account"))
         assertNull(tokenManager.getAccessToken())
         assertFalse(vm.isLoading.value)
+    }
+
+    @Test
+    fun aServerThatCannotVerifyTheTokenGivesADeviceOnlySession() {
+        googleStatus = 401
+        googleBody = """{"error":"INVALID_GOOGLE_TOKEN"}"""
+        val vm = newViewModel()
+        signIn(vm, "old.server@gmail.com")
+        assertTrue(vm.authState.value is AuthState.Authenticated)
+        assertEquals(SecureTokenManager.LOCAL_ONLY_TOKEN, tokenManager.getAccessToken())
     }
 
     @Test

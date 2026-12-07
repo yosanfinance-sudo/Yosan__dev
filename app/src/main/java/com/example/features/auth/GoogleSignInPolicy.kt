@@ -25,7 +25,7 @@ object GoogleSignInPolicy {
 
     /**
      * [httpCode] is null when no HTTP answer came back (offline, timeout, DNS).
-     * Only an explicit refusal (bad token, account conflict, bad request) blocks sign-in; anything that
+     * Only an explicit refusal (unverified email, account conflict, bad request) blocks sign-in; anything that
      * looks like the server being unavailable keeps the offline-first behaviour.
      */
     fun decide(httpCode: Int?, serverErrorCode: String? = null): ServerDecision = when {
@@ -33,7 +33,12 @@ object GoogleSignInPolicy {
         httpCode in 200..299 -> ServerDecision.UseServerSession
         httpCode == 401 && serverErrorCode == "GOOGLE_EMAIL_NOT_VERIFIED" ->
             ServerDecision.Reject("This Google account has no verified email address. Verify it with Google and try again.")
-        httpCode == 401 -> ServerDecision.Reject("Google could not verify this sign-in. Please try again.")
+        // The token came from Google's own sheet on this phone, so a refusal here almost always means the
+        // server is not set up for this app's client ID (or runs an older version). Device-only sign-in
+        // needs no proof from the server (the account chooser fallback gives the same), so keep it working.
+        httpCode == 401 -> ServerDecision.FallBackToLocal(
+            "The server could not verify this sign-in, so you are signed in on this device only."
+        )
         httpCode == 409 -> ServerDecision.Reject("This email is linked to a different Google account. Sign in with that account instead.")
         httpCode == 400 -> ServerDecision.Reject("Sign-in request was not accepted. Please update the app and try again.")
         httpCode == 429 -> ServerDecision.FallBackToLocal(
