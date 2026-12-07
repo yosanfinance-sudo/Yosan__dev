@@ -195,6 +195,7 @@ jobs:
           APP_VERSION_NAME: ${{ steps.release_info.outputs.version_name }}
           APP_VERSION_CODE: ${{ steps.release_info.outputs.version_code }}
           BACKEND_URL: ${{ secrets.BACKEND_URL || 'https://yosan-xgsd.onrender.com/' }}
+          GOOGLE_WEB_CLIENT_ID: ${{ vars.GOOGLE_WEB_CLIENT_ID || secrets.GOOGLE_WEB_CLIENT_ID }}
         run: ./gradlew assembleGithubRelease --stacktrace
 
       - name: Locate Generated APK

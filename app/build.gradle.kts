@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -17,6 +18,22 @@ android {
   val vName = System.getenv("APP_VERSION_NAME") ?: (project.findProperty("versionName") as? String) ?: "1.1.60"
   val backendUrl = (System.getenv("BACKEND_URL")?.takeIf { it.isNotBlank() } ?: project.findProperty("backendUrl") as? String)?.takeIf { it.isNotBlank() } ?: "https://yosan-xgsd.onrender.com/"
 
+  // OAuth WEB client ID used as serverClientId for Google ID tokens (not a secret, but kept out of source).
+  // Order: env GOOGLE_WEB_CLIENT_ID, Gradle property googleWebClientId, local.properties google.web.client.id.
+  // A flavor can override it with the property <flavor>GoogleWebClientId (e.g. playstoreGoogleWebClientId).
+  val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+  }
+  fun googleWebClientId(flavor: String? = null): String {
+    val flavorValue = flavor?.let { project.findProperty("${it}GoogleWebClientId") as? String }
+    return (flavorValue
+      ?: System.getenv("GOOGLE_WEB_CLIENT_ID")?.takeIf { it.isNotBlank() }
+      ?: project.findProperty("googleWebClientId") as? String
+      ?: localProps.getProperty("google.web.client.id")
+      ?: "").trim()
+  }
+
   defaultConfig {
     applicationId = "yosan.finance"
     minSdk = 24
@@ -32,9 +49,11 @@ android {
   productFlavors {
     create("github") {
       dimension = "distribution"
+      buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId("github")}\"")
     }
     create("playstore") {
       dimension = "distribution"
+      buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${googleWebClientId("playstore")}\"")
     }
   }
 
@@ -157,6 +176,10 @@ secrets {
   ignoreList.add("PORT")
   ignoreList.add("NODE_ENV")
   ignoreList.add("GOOGLE_CLIENT_SECRET")
+  // .env holds the backend's configuration; none of it belongs in the APK. OTP_SECRET and
+  // TOKEN_ENCRYPTION_KEY used to be copied into BuildConfig, and the example GOOGLE_WEB_CLIENT_ID
+  // would shadow the real one set above. The app reads nothing from .env.
+  ignoreList.add(".*")
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }

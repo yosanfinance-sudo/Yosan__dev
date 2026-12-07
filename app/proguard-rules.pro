@@ -58,3 +58,7 @@
     public static int d(...);
     public static int i(...);
 }
+
+# Credential Manager loads its Play Services provider by reflection (Google sign-in with an ID token)
+-if class androidx.credentials.CredentialManager
+-keep class androidx.credentials.playservices.** { *; }
