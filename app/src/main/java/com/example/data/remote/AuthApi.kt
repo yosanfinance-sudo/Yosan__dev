@@ -11,7 +11,9 @@ data class GoogleAuthRequest(
     // The nonce the app put in the ID token request; the server checks it against the token
     @field:Json(name = "nonce") val nonce: String? = null,
     // Shown in the new sign-in email only; never contains personal or financial data
-    @field:Json(name = "device") val device: SignInDeviceInfo? = null
+    @field:Json(name = "device") val device: SignInDeviceInfo? = null,
+    // "account_upgrade" when a user signed in before server sign-in existed confirms their account once
+    @field:Json(name = "reason") val reason: String? = null
 )
 
 @JsonClass(generateAdapter = true)

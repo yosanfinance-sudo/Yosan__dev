@@ -120,6 +120,19 @@ fun MainContainerScreen(
         }
     }
 
+    // A Google profile signed in before server sign-in existed confirms its account once, so it gets server
+    // protection and a security email. Offered once per profile; it never signs out or touches local data.
+    LaunchedEffect(authViewModel) {
+        val auth = authViewModel ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(1_500) // let the session check at start settle first
+        if (!auth.shouldOfferAccountUpgrade()) return@LaunchedEffect
+        var ctx: android.content.Context? = context
+        while (ctx is android.content.ContextWrapper && ctx !is android.app.Activity) ctx = ctx.baseContext
+        val activity = ctx as? android.app.Activity ?: return@LaunchedEffect
+        val result = com.example.features.auth.GoogleAuthManager(activity).requestIdToken(activity, quickConfirm = true)
+        auth.completeAccountUpgrade(result)
+    }
+
     // A tapped notification opens the screen it is about
     val notificationTarget by com.example.features.notifications.NotificationRouter.pendingTarget.collectAsState()
     LaunchedEffect(notificationTarget) {

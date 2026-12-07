@@ -310,12 +310,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     /** POST /api/auth/google with a time limit. Returns (HTTP code or null when unreachable, body, server error code). */
     private suspend fun authenticateWithServer(
         app: Application,
-        result: GoogleIdTokenResult.Success
+        result: GoogleIdTokenResult.Success,
+        reason: String? = null
     ): Triple<Int?, AuthResponse?, String?> = withContext(Dispatchers.IO) {
         try {
             val response = kotlinx.coroutines.withTimeoutOrNull(SERVER_SIGN_IN_TIMEOUT_MS) {
                 ApiClient.getAuthApi(app).authenticateGoogle(
-                    GoogleAuthRequest(idToken = result.idToken, nonce = result.nonce, device = deviceInfo())
+                    GoogleAuthRequest(idToken = result.idToken, nonce = result.nonce, device = deviceInfo(), reason = reason)
                 )
             } ?: return@withContext Triple(null, null, null)
             val errorCode = if (response.isSuccessful) null else parseErrorCode(response.errorBody()?.string())
@@ -326,6 +327,73 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             Log.w(TAG, "Sign-in server unreachable: ${e.javaClass.simpleName}")
             Triple(null, null, null)
         }
+    }
+
+    /**
+     * Whether to offer the one-time account confirmation now: a Google profile signed in before server
+     * sign-in existed, with no server session yet (see [AccountUpgradePolicy]).
+     */
+    fun shouldOfferAccountUpgrade(): Boolean {
+        val app = getApplication<Application>()
+        val prefs = com.example.utils.AppPreferences(app)
+        val email = tokenManager.getUserEmail()?.trim()?.lowercase()
+        return AccountUpgradePolicy.shouldOffer(
+            profileEmail = email,
+            isOfflineMode = prefs.isOfflineMode,
+            hasServerSession = SecureTokenManager.isServerToken(tokenManager.getAccessToken()) ||
+                SecureTokenManager.isServerToken(tokenManager.getRefreshToken()),
+            clientIdConfigured = com.example.BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
+            online = isOnline(app),
+            alreadyOffered = !email.isNullOrBlank() && prefs.isAccountUpgradePrompted(email)
+        )
+    }
+
+    /**
+     * Finishes the one-time account confirmation with Google's answer [result]. The step counts as offered
+     * whatever happens, so it never nags. It never signs out, switches profile or touches local data; on
+     * success only the session tokens change. Returns true when the profile now has a server session.
+     */
+    suspend fun completeAccountUpgrade(result: GoogleIdTokenResult): Boolean {
+        val app = getApplication<Application>()
+        val prefs = com.example.utils.AppPreferences(app)
+        val email = tokenManager.getUserEmail()?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: return false
+        prefs.setAccountUpgradePrompted(email)
+        if (result !is GoogleIdTokenResult.Success) return false
+        if (!AccountUpgradePolicy.isSameAccount(email, result.claims.email)) {
+            _notice.value = AccountUpgradePolicy.WRONG_ACCOUNT_NOTICE
+            return false
+        }
+        val (httpCode, auth, _) = authenticateWithServer(app, result, AccountUpgradePolicy.REASON)
+        if (httpCode == null || httpCode !in 200..299 || auth == null) return false
+        // The server's account and the open profile must still be this one
+        if (!AccountUpgradePolicy.isSameAccount(email, auth.user.email) ||
+            !AccountUpgradePolicy.isSameAccount(email, tokenManager.getUserEmail())) return false
+
+        val saved = tokenManager.getUserSession(email)
+        val expiresIn = auth.expiresIn ?: ApiClient.DEFAULT_ACCESS_TTL_SECONDS
+        tokenManager.saveTokens(auth.accessToken, auth.refreshToken, expiresIn, email = email)
+        tokenManager.saveUserSession(
+            userId = 1L,
+            googleSub = auth.user.googleSub.ifBlank { saved?.googleSub ?: result.claims.sub },
+            email = email,
+            name = saved?.name?.takeIf { it.isNotBlank() } ?: result.claims.name,
+            profilePicture = saved?.profilePicture?.takeIf { it.isNotBlank() } ?: result.claims.picture,
+            emailVerified = true,
+            sessionToken = saved?.sessionToken,
+            accessToken = auth.accessToken,
+            refreshToken = auth.refreshToken,
+            expiresInSeconds = expiresIn
+        )
+        _notice.value = AccountUpgradePolicy.DONE_NOTICE
+        return true
+    }
+
+    private fun isOnline(app: Application): Boolean = try {
+        val cm = app.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val caps = cm?.activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    } catch (_: Exception) {
+        false
     }
 
     private fun deviceInfo(): SignInDeviceInfo = SignInDeviceInfo(

@@ -197,7 +197,7 @@ class AuthController {
 
   async loginGoogle(req, res) {
     try {
-      const { idToken, nonce } = req.body || {};
+      const { idToken, nonce, reason } = req.body || {};
       if (!idToken || typeof idToken !== 'string') {
         return res.status(400).json({ error: 'MISSING_ID_TOKEN', message: 'idToken parameter is required' });
       }
@@ -212,7 +212,9 @@ class AuthController {
         user: authResult.user,
         isNewUser: authResult.isNewUser,
         dedupeKey: hashToken(idToken),
-        device: req.body.device
+        device: req.body.device,
+        // Only a known value changes which email is sent; anything else is a normal sign-in
+        reason: reason === 'account_upgrade' ? 'account_upgrade' : undefined
       });
 
       return res.status(200).json(authResult);

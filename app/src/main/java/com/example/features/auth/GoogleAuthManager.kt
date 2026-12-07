@@ -11,6 +11,7 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -56,13 +57,24 @@ class GoogleAuthManager(private val context: Context) {
      * an Activity context. The token's audience is the web client ID ([BuildConfig.GOOGLE_WEB_CLIENT_ID]);
      * the token itself is never logged.
      */
-    suspend fun requestIdToken(activityContext: Context): GoogleIdTokenResult {
+    suspend fun requestIdToken(activityContext: Context, quickConfirm: Boolean = false): GoogleIdTokenResult {
         val webClientId = com.example.BuildConfig.GOOGLE_WEB_CLIENT_ID
         if (webClientId.isBlank()) return GoogleIdTokenResult.Unavailable("not_configured")
         val nonce = GoogleSignInPolicy.newNonce()
-        val option = GetSignInWithGoogleOption.Builder(webClientId)
-            .setNonce(nonce)
-            .build()
+        // quickConfirm: the bottom sheet that confirms an account already on this phone (one tap, or
+        // automatic when there is only one); otherwise the full "Sign in with Google" flow.
+        val option = if (quickConfirm) {
+            GetGoogleIdOption.Builder()
+                .setServerClientId(webClientId)
+                .setFilterByAuthorizedAccounts(false)
+                .setAutoSelectEnabled(true)
+                .setNonce(nonce)
+                .build()
+        } else {
+            GetSignInWithGoogleOption.Builder(webClientId)
+                .setNonce(nonce)
+                .build()
+        }
         val request = GetCredentialRequest.Builder()
             .addCredentialOption(option)
             .build()

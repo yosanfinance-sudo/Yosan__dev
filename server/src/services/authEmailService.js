@@ -134,6 +134,31 @@ function buildNewSignInEmail({ email, when, device }) {
   return { subject, text, html };
 }
 
+function buildAccountProtectedEmail({ email, when, device }) {
+  const subject = 'Your Yosan account is now protected';
+  const deviceText = [device.model, device.os].filter(Boolean).join(', ');
+  const lines = [
+    ['Account', email],
+    ['Date and time', when],
+    ['Device', deviceText],
+    ['App version', device.appVersion]
+  ];
+  const text = [
+    'Your Yosan account is now verified with Google and protected by a secure sign-in.',
+    'Nothing changes in how you use the app, and the data on your phone was not touched.',
+    '',
+    ...lines.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`),
+    '',
+    SIGN_IN_WARNING
+  ].join('\n');
+  const html = layout('Your Yosan account is now protected', `
+    <div class="desc">Your Yosan account is now verified with Google and protected by a secure sign-in.
+    Nothing changes in how you use the app, and the data on your phone was not touched.</div>
+    <div class="details">${detailLines(lines)}</div>
+    <div class="warning">${escapeHtml(SIGN_IN_WARNING)}</div>`);
+  return { subject, text, html };
+}
+
 /**
  * Records the event once. Returns false when it was already recorded (a retried request),
  * so the same email is never sent twice.
@@ -150,21 +175,32 @@ function claimEvent(userId, event, dedupeKey, now = Date.now()) {
  * Sends the welcome (first Google sign-in) or new-sign-in email for a successful POST /api/auth/google.
  * Returns a promise for tests; callers do not await it. Never throws, never logs addresses or tokens.
  */
-function notifyGoogleSignIn({ user, isNewUser, dedupeKey, device, now = new Date() }) {
+function notifyGoogleSignIn({ user, isNewUser, dedupeKey, device, reason, now = new Date() }) {
   return new Promise(resolve => setImmediate(resolve)).then(async () => {
     try {
       if (!user || !user.id || !user.email || !dedupeKey) return { sent: false, reason: 'skipped' };
       const info = normalizeDevice(device);
       const when = formatWhen(now, info.timezone);
 
-      // A brand-new account gets one welcome (which covers this sign-in); later sign-ins get an alert each
-      const event = isNewUser ? 'WELCOME' : 'NEW_SIGN_IN';
-      const key = isNewUser ? 'once' : dedupeKey;
-      if (!claimEvent(user.id, event, key, now.getTime())) return { sent: false, reason: 'duplicate' };
-
-      const message = isNewUser
-        ? buildWelcomeEmail({ name: user.name, email: user.email, when })
-        : buildNewSignInEmail({ email: user.email, when, device: info });
+      // An app user who was already signed in before server sign-in existed gets one "now protected" email,
+      // once ever per account, instead of a welcome (they are not new to Yosan) or a sign-in alert.
+      let event = null;
+      let message = null;
+      if (reason === 'account_upgrade' && claimEvent(user.id, 'ACCOUNT_PROTECTED', 'once', now.getTime())) {
+        // This email covers this sign-in: a retry of the same request gets no welcome or alert either
+        if (isNewUser) claimEvent(user.id, 'WELCOME', 'once', now.getTime());
+        claimEvent(user.id, 'NEW_SIGN_IN', dedupeKey, now.getTime());
+        event = 'ACCOUNT_PROTECTED';
+        message = buildAccountProtectedEmail({ email: user.email, when, device: info });
+      } else {
+        // A brand-new account gets one welcome (which covers this sign-in); later sign-ins get an alert each
+        event = isNewUser ? 'WELCOME' : 'NEW_SIGN_IN';
+        const key = isNewUser ? 'once' : dedupeKey;
+        if (!claimEvent(user.id, event, key, now.getTime())) return { sent: false, reason: 'duplicate' };
+        message = isNewUser
+          ? buildWelcomeEmail({ name: user.name, email: user.email, when })
+          : buildNewSignInEmail({ email: user.email, when, device: info });
+      }
       const delivery = await emailService.sendMail({ to: user.email, ...message });
       if (!delivery || !delivery.delivered) {
         console.warn(`[AUTH_EMAIL] ${event} email was not delivered`);
@@ -182,6 +218,7 @@ module.exports = {
   notifyGoogleSignIn,
   buildWelcomeEmail,
   buildNewSignInEmail,
+  buildAccountProtectedEmail,
   normalizeDevice,
   SIGN_IN_WARNING
 };

@@ -65,6 +65,14 @@ class AppPreferences(private val context: Context) {
         editor.apply()
     }
 
+    /** Whether the one-time "confirm your Google account" step was already offered for this profile. */
+    fun isAccountUpgradePrompted(userEmail: String): Boolean =
+        prefs.getBoolean("account_upgrade_prompted_${com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)}", false)
+
+    fun setAccountUpgradePrompted(userEmail: String) {
+        prefs.edit().putBoolean("account_upgrade_prompted_${com.example.data.local.AppDatabase.sanitizeUserKey(userEmail)}", true).apply()
+    }
+
     var isDarkMode: Boolean?
         get() {
             return if (prefs.contains(KEY_DARK_MODE)) {

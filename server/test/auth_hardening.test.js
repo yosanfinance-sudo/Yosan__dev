@@ -250,6 +250,48 @@ test('sign-in emails go out only for POST /api/auth/google, not for refresh or f
   assert.ok(sentMail[1].text.includes('Pixel, Android 14'));
 });
 
+test('an existing app user who upgrades gets one "now protected" email, not a welcome, and only once ever', async () => {
+  googleAuthService.setIdTokenVerifierForTests(async () => googlePayload({ sub: '200000000000000000051', email: 'hardening.upgrade@gmail.com' }));
+  const device = { model: 'Pixel 7', os: 'Android 14', appVersion: '1.1.61', timezone: 'Asia/Kolkata' };
+  const first = await call('/api/auth/google', { body: { idToken: 'upgrade.1', reason: 'account_upgrade', device } });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.isNewUser, true, 'new to this server');
+  await tick();
+  assert.equal(sentMail.length, 1);
+  assert.match(sentMail[0].subject, /now protected/);
+  assert.ok(sentMail[0].text.includes("If this wasn't you, please secure your Google account."));
+  assert.ok(sentMail[0].text.includes('hardening.upgrade@gmail.com'));
+  assert.ok(sentMail[0].text.includes('Pixel 7, Android 14'));
+  assert.ok(!/₹|balance|transaction/i.test(sentMail[0].text), 'no financial information');
+
+  // A retry of the same request sends nothing
+  await call('/api/auth/google', { body: { idToken: 'upgrade.1', reason: 'account_upgrade', device } });
+  await tick();
+  assert.equal(sentMail.length, 1);
+
+  // A second upgrade never repeats the protected email; it is an ordinary sign-in alert, never a welcome
+  await call('/api/auth/google', { body: { idToken: 'upgrade.2', reason: 'account_upgrade', device } });
+  await tick();
+  assert.equal(sentMail.length, 2);
+  assert.match(sentMail[1].subject, /New sign-in/);
+  const events = db.prepare("SELECT event FROM auth_email_events WHERE user_id = ? AND event = 'ACCOUNT_PROTECTED'").all(first.body.user.id);
+  assert.equal(events.length, 1);
+});
+
+test('an unknown reason is an ordinary sign-in, and a failed upgrade email does not block sign-in', async () => {
+  googleAuthService.setIdTokenVerifierForTests(async () => googlePayload({ sub: '200000000000000000052', email: 'hardening.upgrade2@gmail.com' }));
+  const odd = await call('/api/auth/google', { body: { idToken: 'upgrade.odd', reason: 'something_else' } });
+  assert.equal(odd.status, 200);
+  await tick();
+  assert.match(sentMail[0].subject, /Welcome/);
+
+  googleAuthService.setIdTokenVerifierForTests(async () => googlePayload({ sub: '200000000000000000053', email: 'hardening.upgrade3@gmail.com' }));
+  mailBehaviour = 'throw';
+  const res = await call('/api/auth/google', { body: { idToken: 'upgrade.fail', reason: 'account_upgrade' } });
+  assert.equal(res.status, 200);
+  assert.ok(res.body.accessToken);
+});
+
 // ── OTP ──────────────────────────────────────────────────────────────────
 
 function otpRow(email, purpose = 'LOGIN') {
