@@ -170,6 +170,8 @@ fun SettingsScreen(
     var showResetWizard by remember { mutableStateOf(false) }
     var resetWizardStep by remember { mutableStateOf(1) }
     var resetConfirmText by remember { mutableStateOf("") }
+    // The profile the wizard will erase, fixed when it opens; null when the open profile is not certain
+    var resetTarget by remember { mutableStateOf<com.example.features.auth.ProfileDeletionPolicy.Target?>(null) }
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showSwitchAccountDialog by remember { mutableStateOf(false) }
     var showDeveloperDetailsDialog by remember { mutableStateOf(false) }
@@ -1230,6 +1232,7 @@ fun SettingsScreen(
                         onClick = {
                             resetWizardStep = 1
                             resetConfirmText = ""
+                            resetTarget = authViewModel?.profileForDeletion()
                             showResetWizard = true
                         }
                     )
@@ -1546,8 +1549,13 @@ fun SettingsScreen(
             },
             text = {
                 Column {
-                    if (resetWizardStep == 1) {
-                        Text("This will permanently delete all your data from this device, including your bank accounts, transactions, custom categories, and settings. This action cannot be undone.")
+                    val targetLabel = resetTarget?.label
+                    if (targetLabel == null) {
+                        Text(com.example.features.auth.ProfileDeletionPolicy.NOT_SURE_WHICH_PROFILE)
+                    } else if (resetWizardStep == 1) {
+                        Text("Profile to delete: $targetLabel", fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("This will permanently delete all of this profile's data from this device, including its bank accounts, transactions, custom categories, and settings. Other profiles on this device are not affected. This action cannot be undone.")
                         Spacer(modifier = Modifier.height(14.dp))
                         OutlinedButton(
                             onClick = {
@@ -1566,7 +1574,7 @@ fun SettingsScreen(
                             Text("Backup Data First", fontWeight = FontWeight.Bold, color = IncomeGreen)
                         }
                     } else {
-                        Text("To confirm deletion of all data, please type \"DELETE\" in the field below:")
+                        Text("To delete all data of $targetLabel, type \"DELETE\" in the field below:")
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedTextField(
                             value = resetConfirmText,
@@ -1587,8 +1595,18 @@ fun SettingsScreen(
                             resetWizardStep = 2
                         } else {
                             if (resetConfirmText.trim() == "DELETE") {
-                                viewModel.clearAllUserData {
-                                    authViewModel?.deleteAccount()
+                                val target = resetTarget
+                                // Check before anything is cleared; deleteAccount checks again before it erases
+                                val refusal = authViewModel?.deletionRefusal(target)
+                                    ?: if (authViewModel == null) com.example.features.auth.ProfileDeletionPolicy.NOT_SURE_WHICH_PROFILE else null
+                                if (refusal != null) {
+                                    android.widget.Toast.makeText(context, refusal, android.widget.Toast.LENGTH_LONG).show()
+                                } else {
+                                    viewModel.clearAllUserData {
+                                        authViewModel?.deleteAccount(target, onRefused = { message ->
+                                            android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+                                        })
+                                    }
                                 }
                                 showResetWizard = false
                                 resetWizardStep = 1
@@ -1597,7 +1615,7 @@ fun SettingsScreen(
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    enabled = if (resetWizardStep == 1) true else resetConfirmText.trim() == "DELETE"
+                    enabled = resetTarget != null && (if (resetWizardStep == 1) true else resetConfirmText.trim() == "DELETE")
                 ) {
                     Text(if (resetWizardStep == 1) "Proceed" else "Delete Everything")
                 }

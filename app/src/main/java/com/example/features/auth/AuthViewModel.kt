@@ -1602,13 +1602,40 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteAccount(onComplete: (() -> Unit)? = null) {
+    /** The profile "Delete account & wipe data" would erase right now, or null when that is not certain. */
+    fun profileForDeletion(): ProfileDeletionPolicy.Target? = ProfileDeletionPolicy.activeProfile(
+        sessionEmail = tokenManager.getUserEmail(),
+        shownEmail = _user.value?.email,
+        isOfflineMode = com.example.utils.AppPreferences(getApplication<Application>()).isOfflineMode,
+        activeUserKey = AppDatabase.getActiveUserKey()
+    )
+
+    /** Why [confirmedProfile] must not be erased now, or null when it may. */
+    fun deletionRefusal(confirmedProfile: ProfileDeletionPolicy.Target?): String? =
+        ProfileDeletionPolicy.refusal(confirmedProfile, profileForDeletion())
+
+    /**
+     * Erases [confirmedProfile], the profile named on the confirmation dialog. It is re-checked against the open
+     * profile here; if they differ or either is unknown, nothing is deleted and [onRefused] gets the reason.
+     */
+    fun deleteAccount(
+        confirmedProfile: ProfileDeletionPolicy.Target?,
+        onRefused: ((String) -> Unit)? = null,
+        onComplete: (() -> Unit)? = null
+    ) {
         viewModelScope.launch {
+            val refusal = deletionRefusal(confirmedProfile)
+            if (refusal != null || confirmedProfile == null) {
+                Log.w(TAG, "deleteAccount refused: the open profile is unknown or not the confirmed one")
+                _notice.value = refusal ?: ProfileDeletionPolicy.NOT_SURE_WHICH_PROFILE
+                onRefused?.invoke(refusal ?: ProfileDeletionPolicy.NOT_SURE_WHICH_PROFILE)
+                return@launch
+            }
             _isLoading.value = true
             val app = getApplication<Application>()
-            val currentEmail = _user.value?.email?.trim()?.lowercase() ?: ""
-            // Only this account's own database, whatever partition happens to be "active"
-            val userDb = AppDatabase.getDatabaseForUser(app, currentEmail.ifBlank { "guest" })
+            val currentEmail = (confirmedProfile as? ProfileDeletionPolicy.Target.Account)?.email ?: ""
+            // Only the confirmed profile's own database
+            val userDb = AppDatabase.getDatabaseForUser(app, confirmedProfile.partitionKey)
 
             // Delete the server account too when this device holds a server session for it
             if (SecureTokenManager.isServerToken(tokenManager.getAccessToken()) &&
@@ -1653,12 +1680,9 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             }
             tokenManager.clearDriveTokens()
 
-            val targetPartition = currentEmail.ifBlank { "guest" }
-            AppDatabase.closeDatabaseForUser(app, targetPartition)
             withContext(Dispatchers.IO) {
                 try {
-                    val dbFile = AppDatabase.getDatabaseFileName(app, targetPartition)
-                    app.deleteDatabase(dbFile)
+                    ProfileDeletionPolicy.deleteDatabaseFiles(app, confirmedProfile)
                 } catch (e: Exception) {
                     android.util.Log.w("YosanDB", "Failed to delete database file", e)
                 }
