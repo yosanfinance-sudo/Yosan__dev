@@ -166,6 +166,11 @@ class UndoCoordinator(
                             database.categorizationRuleDao().updateRule(ruleSnapshot)
                         }
                     }
+                    in com.example.features.ai.agent.AgentToolbox.AI_ACTION_TYPES -> {
+                        com.example.features.ai.agent.AgentUndo.undo(
+                            database, action.actionType, prevTxs, newTxs, action.relatedRuleId, action.ruleSnapshotJson
+                        )
+                    }
                     CHANGE_OFFICIAL_KEYWORD -> {
                         val snapshot = runCatching { org.json.JSONObject(action.ruleSnapshotJson.orEmpty()) }.getOrNull()
                         val oldKeyword = snapshot?.optString("keyword").orEmpty()

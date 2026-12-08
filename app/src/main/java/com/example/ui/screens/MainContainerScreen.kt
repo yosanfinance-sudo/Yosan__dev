@@ -45,7 +45,6 @@ import com.example.features.lending.BorrowingScreen
 import com.example.features.transactions.PersonalExpensesScreen
 import com.example.features.transactions.InvestmentsScreen
 import com.example.features.transactions.TransfersScreen
-import com.example.features.ai.FinancialChatSheet
 import com.example.features.walkthrough.IntroductionNoteDialog
 import com.example.features.walkthrough.SpotlightTourManager
 import com.example.features.walkthrough.SpotlightTourOverlay
@@ -708,10 +707,21 @@ fun MainContainerScreen(
             }
 
             if (showAiChatSheet) {
-                FinancialChatSheet(
-                    viewModel = viewModel,
-                    onDismiss = { showAiChatSheet = false }
-                )
+                // Bound to the profile that is open now; another profile gets a fresh chat on its own database
+                val aiEmail = userProfile?.email ?: appPreferences.lastUserEmail
+                val aiKey = appPreferences.getGeminiApiKeyForUser(aiEmail)
+                val aiUserKey = com.example.data.local.AppDatabase.getActiveUserKey()
+                val agentChatViewModel: com.example.features.ai.agent.AgentChatViewModel = viewModel()
+                LaunchedEffect(aiUserKey, aiKey) {
+                    if (aiKey.isBlank()) showAiChatSheet = false else agentChatViewModel.bind(aiUserKey, aiKey)
+                }
+                if (aiKey.isNotBlank()) {
+                    com.example.features.ai.agent.YosanAiChatScreen(
+                        chatViewModel = agentChatViewModel,
+                        onUndo = { actionId -> viewModel.undoAction(actionId) },
+                        onDismiss = { showAiChatSheet = false }
+                    )
+                }
             }
 
             if (showAddSheet) {

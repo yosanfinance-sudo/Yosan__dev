@@ -229,20 +229,6 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isGeminiConfigured) {
-                            FilledTonalIconButton(
-                                onClick = onOpenAiChat,
-                                modifier = Modifier.size(40.dp).tourAnchor("dashboard_ai")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AutoAwesome,
-                                    contentDescription = "AI Financial Assistant",
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-
                         // Daily Spending Calendar option next to the + icon
                         IconButton(
                             onClick = {
@@ -275,6 +261,13 @@ fun DashboardScreen(
                         }
                     }
                 }
+
+                // Shown only while the user has their own AI key saved
+                com.example.features.ai.agent.AskYosanAiEntry(
+                    visible = isGeminiConfigured,
+                    onClick = onOpenAiChat,
+                    modifier = Modifier.padding(top = 12.dp).tourAnchor("dashboard_ai")
+                )
             }
         }
 

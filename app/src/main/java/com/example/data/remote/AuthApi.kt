@@ -365,6 +365,10 @@ interface AuthApi {
     @POST("api/chat")
     suspend fun sendChatMessage(@Body req: ChatRequest): Response<ChatResponse>
 
+    /** One Yosan AI agent turn, relayed to Gemini with the user's own key (body built by GeminiWire). */
+    @POST("api/agent")
+    suspend fun agentTurn(@Body body: okhttp3.RequestBody): Response<okhttp3.ResponseBody>
+
     @POST("api/feedback")
     suspend fun submitFeedback(@Body req: FeedbackRequest): Response<FeedbackResponse>
 

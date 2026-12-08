@@ -1,0 +1,311 @@
+package com.example.features.ai.agent
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.example.ui.components.MarkdownContent
+import com.example.ui.theme.AppShapes
+
+/** The Dashboard's "Ask Yosan AI" entry. Renders nothing unless the user saved an AI key. */
+@Composable
+fun AskYosanAiEntry(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    if (!visible) return
+    Surface(
+        onClick = onClick,
+        shape = AppShapes.Card,
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        modifier = modifier.fillMaxWidth().testTag("ask_yosan_ai_entry")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Ask Yosan AI", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    "Questions about your money, or tidy up categories and budgets",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(Icons.Default.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+val YOSAN_AI_SUGGESTIONS = listOf(
+    "Where did my money go this month?",
+    "Am I within my budgets?",
+    "Show my uncategorized transactions",
+    "File all tea payments under Tea",
+    "Who owes me money?",
+    "Any official claims still pending?"
+)
+
+/**
+ * Full-screen agent chat. [onUndo] runs the app's normal undo for an applied change
+ * (FinanceViewModel.undoAction), so it reverses exactly like a manual edit.
+ */
+@Composable
+fun YosanAiChatScreen(
+    chatViewModel: AgentChatViewModel,
+    onUndo: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        val state by chatViewModel.state.collectAsState()
+        var input by rememberSaveable { mutableStateOf("") }
+        val listState = rememberLazyListState()
+        val keyboard = LocalSoftwareKeyboardController.current
+
+        LaunchedEffect(state.items.size, state.isWorking) {
+            val count = state.items.size + if (state.isWorking) 1 else 0
+            if (count > 0) listState.animateScrollToItem(count - 1)
+        }
+
+        fun submit(text: String) {
+            if (text.isBlank() || state.isWorking) return
+            chatViewModel.send(text)
+            input = ""
+            keyboard?.hide()
+        }
+
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .systemBarsPadding()
+                    .imePadding()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close") }
+                    Column(Modifier.weight(1f)) {
+                        Text("Yosan AI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text("Gemini with your key · changes need your OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (state.items.isNotEmpty()) {
+                        IconButton(onClick = { chatViewModel.clear() }, enabled = !state.isWorking) {
+                            Icon(Icons.Default.DeleteSweep, contentDescription = "New chat")
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (state.items.isEmpty()) {
+                        item(key = "welcome") { WelcomeBlock(onPick = { submit(it) }) }
+                    }
+                    items(state.items, key = { it.id }) { item ->
+                        when (item) {
+                            is AgentChatItem.User -> UserBubble(item.text)
+                            is AgentChatItem.Assistant -> AssistantBubble(item.text, item.isError)
+                            is AgentChatItem.Change -> ChangeCard(
+                                item = item,
+                                enabled = !state.isWorking,
+                                onConfirm = { chatViewModel.confirm(item.change.id) },
+                                onCancel = { chatViewModel.cancel(item.change.id) },
+                                onUndo = { id ->
+                                    onUndo(id)
+                                    chatViewModel.markUndone(item.change.id)
+                                }
+                            )
+                        }
+                    }
+                    if (state.isWorking) {
+                        item(key = "working") {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text("Working on it…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+
+                if (state.items.isNotEmpty() && !state.waitingForConfirmation) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(YOSAN_AI_SUGGESTIONS) { s ->
+                            SuggestionChip(onClick = { submit(s) }, label = { Text(s, style = MaterialTheme.typography.labelMedium) }, enabled = !state.isWorking, shape = AppShapes.Card)
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = input,
+                        onValueChange = { if (it.length <= 2000) input = it },
+                        modifier = Modifier.weight(1f).testTag("yosan_ai_input"),
+                        placeholder = { Text("Ask about your money…") },
+                        shape = AppShapes.Card,
+                        maxLines = 4,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                        keyboardActions = KeyboardActions(onSend = { submit(input) })
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    FilledIconButton(
+                        onClick = { submit(input) },
+                        enabled = input.isNotBlank() && !state.isWorking,
+                        shape = AppShapes.Card
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(12.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        "Account and long numbers are masked before AI processing",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomeBlock(onPick: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
+        Text("What can I help with?", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            "I read your Yosan data to answer, and I can re-file transactions, add rules, transactions and budgets. Nothing changes until you tap Confirm, and every change can be undone.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        YOSAN_AI_SUGGESTIONS.forEach { s ->
+            Surface(
+                onClick = { onPick(s) },
+                shape = AppShapes.Card,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(s, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserBubble(text: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Surface(shape = AppShapes.Card, color = MaterialTheme.colorScheme.primary, modifier = Modifier.widthIn(max = 320.dp)) {
+            Text(text, modifier = Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun AssistantBubble(text: String, isError: Boolean) {
+    Surface(
+        shape = AppShapes.Card,
+        color = if (isError) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, if (isError) MaterialTheme.colorScheme.error.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(Modifier.padding(12.dp)) {
+            MarkdownContent(content = text, textColor = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun ChangeCard(
+    item: AgentChatItem.Change,
+    enabled: Boolean,
+    onConfirm: () -> Unit,
+    onCancel: () -> Unit,
+    onUndo: (String) -> Unit
+) {
+    val change = item.change
+    Surface(
+        shape = AppShapes.Card,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth().testTag("ai_change_card")
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(change.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            change.summaryLines.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            if (change.sampleLines.isNotEmpty()) {
+                Text(
+                    if (change.affectedCount > change.sampleLines.size) "Examples (${change.sampleLines.size} of ${change.affectedCount}):" else "Matches:",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                change.sampleLines.forEach {
+                    Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            when (item.state) {
+                AgentChatItem.ChangeState.WAITING -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onConfirm, enabled = enabled, shape = AppShapes.Card) { Text("Confirm") }
+                    OutlinedButton(onClick = onCancel, enabled = enabled, shape = AppShapes.Card) { Text("Cancel") }
+                }
+                AgentChatItem.ChangeState.APPLYING -> Text("Applying…", style = MaterialTheme.typography.labelMedium)
+                AgentChatItem.ChangeState.APPLIED -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Done", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                    item.undoActionId?.let { id -> TextButton(onClick = { onUndo(id) }) { Text("Undo") } }
+                }
+                AgentChatItem.ChangeState.CANCELLED -> Text("Cancelled. Nothing changed.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                AgentChatItem.ChangeState.FAILED -> Text("Not applied. Nothing changed.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                AgentChatItem.ChangeState.UNDONE -> Text("Undone.", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}

@@ -139,7 +139,7 @@ fun UndoHistoryDialog(
                         val icon = when (action.actionType) {
                             "CHANGE_CATEGORY", "BULK_CATEGORIZE" -> Icons.Default.Category
                             "DELETE_TRANSACTION", "BULK_DELETE" -> Icons.Default.DeleteOutline
-                            "ADD_RULE", "EDIT_RULE", "DELETE_RULE", "APPLY_RULE" -> Icons.Default.AutoAwesome
+                            "ADD_RULE", "EDIT_RULE", "DELETE_RULE", "APPLY_RULE", "AI_RECATEGORIZE", "AI_ADD_RULE", "AI_ADD_TRANSACTION", "AI_SET_BUDGET" -> Icons.Default.AutoAwesome
                             "CHANGE_TYPE" -> Icons.Default.SyncAlt
                             else -> Icons.Default.Edit
                         }

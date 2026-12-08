@@ -79,7 +79,7 @@ The source of truth is `app/src/main/java/com/example/features/walkthrough/Guide
    Rotational and transfers shows money moving between your own accounts. Don't worry, it never counts as income or spending.
 
 14. **AI assistant** *(AI only)* (`dashboard_ai`)  
-   And since you've added your own Gemini key, tap the sparkle button to ask the AI assistant about your spending in plain language!
+   And since you've added your own Gemini key, tap Ask Yosan AI to ask about your spending, or have it tidy categories and budgets for you after you confirm!
 
 ## Reports (4 stops)
 

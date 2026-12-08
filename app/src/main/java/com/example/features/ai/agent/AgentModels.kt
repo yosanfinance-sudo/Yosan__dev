@@ -1,0 +1,53 @@
+package com.example.features.ai.agent
+
+/**
+ * Provider-neutral shapes for the agent conversation. Gemini is the only provider today; a Claude
+ * provider can implement [AiProvider] with the same parts (text, tool call, tool result).
+ */
+sealed class AgentPart {
+    /** [signature] is provider data (Gemini thought signature) that must be sent back unchanged. */
+    data class Text(val text: String, val signature: String? = null) : AgentPart()
+    data class ToolCall(val name: String, val args: Map<String, Any?>, val signature: String? = null) : AgentPart()
+    data class ToolResult(val name: String, val response: Map<String, Any?>) : AgentPart()
+}
+
+data class AgentContent(val role: Role, val parts: List<AgentPart>) {
+    enum class Role { USER, MODEL }
+}
+
+/** A tool the model may call. [parameters] is a JSON-schema object (type/properties/required). */
+data class ToolSpec(
+    val name: String,
+    val description: String,
+    val parameters: Map<String, Any?>,
+    val isWrite: Boolean
+)
+
+interface AiProvider {
+    /** Sends the whole conversation and returns the model's next turn. Throws [AiProviderException]. */
+    suspend fun nextTurn(history: List<AgentContent>, tools: List<ToolSpec>): AgentContent
+}
+
+class AiProviderException(message: String) : Exception(message)
+
+/**
+ * A write the model asked for, computed by the app (never by the model) and shown to the user as a
+ * confirmation card. Nothing changes until [AgentToolbox.commit] runs it.
+ */
+data class ProposedChange(
+    val id: String = java.util.UUID.randomUUID().toString(),
+    val toolName: String,
+    val title: String,
+    val summaryLines: List<String>,
+    /** Sample rows (dates, amounts, descriptions) so the user can check what matches. Shown locally only. */
+    val sampleLines: List<String> = emptyList(),
+    val affectedCount: Int = 0,
+    internal val apply: suspend () -> Map<String, Any?>
+)
+
+/** One step of the agent after a user message or a confirmation. */
+sealed class AgentStep {
+    data class Reply(val text: String) : AgentStep()
+    data class NeedsConfirmation(val change: ProposedChange) : AgentStep()
+    data class Failed(val message: String) : AgentStep()
+}

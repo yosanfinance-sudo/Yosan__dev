@@ -158,7 +158,7 @@ object GuidedTourScript {
         ),
         TourStop(
             "dashboard_ai", TourSection.DASHBOARD, "AI assistant",
-            "And since you've added your own Gemini key, tap the sparkle button to ask the AI assistant about your spending in plain language!",
+            "And since you've added your own Gemini key, tap Ask Yosan AI to ask about your spending, or have it tidy categories and budgets for you after you confirm!",
             TourScreen.DASHBOARD, anchor = "dashboard_ai", requiresAi = true
         ),
 
