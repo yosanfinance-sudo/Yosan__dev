@@ -8,6 +8,7 @@ const authRoutes = require('./routes/authRoutes');
 const financeRoutes = require('./routes/financeRoutes');
 const driveRoutes = require('./routes/driveRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const agentRoutes = require('./routes/agentRoutes');
 const feedbackRoutes = require('./routes/feedbackRoutes');
 const statementRoutes = require('./routes/statementRoutes');
 
@@ -115,6 +116,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/drive', driveRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/agent', agentRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/statement', statementRoutes);
 app.use('/api', financeRoutes);
