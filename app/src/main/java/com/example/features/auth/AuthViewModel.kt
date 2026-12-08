@@ -1408,11 +1408,16 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     targetAccounts = listOf(defaultCash)
                 }
 
-                val resolvedName = if (cleanEmail.isNotBlank()) {
-                    GoogleAuthManager.formatEmailAsReadableName(cleanEmail)
-                } else {
-                    tokenManager.getUserName() ?: targetProfile?.name ?: "User"
+                // A real name wins over one made from the address: the profile's (the user's own or
+                // their Google name), then the switched session's Google name, then the remembered one.
+                fun realName(candidate: String?): String? = candidate?.trim()?.takeIf {
+                    it.isNotBlank() && !it.equals("User", ignoreCase = true) &&
+                        !GoogleAuthManager.isNameDerivedFromEmail(it, cleanEmail)
                 }
+                val resolvedName = realName(targetProfile?.name)
+                    ?: realName(tokenManager.getUserName())
+                    ?: realName(rememberedAccounts.value.firstOrNull { it.email.equals(cleanEmail, ignoreCase = true) }?.name)
+                    ?: GoogleAuthManager.formatEmailAsReadableName(cleanEmail)
                 val resolvedPic = tokenManager.getProfilePic()
                     ?: targetProfile?.profilePictureUrl ?: ""
 

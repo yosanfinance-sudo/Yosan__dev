@@ -134,7 +134,7 @@ The source of truth is `app/src/main/java/com/example/features/walkthrough/Guide
    Need to log out, or delete your account and data? You'll find both right here.
 
 13. **Help** (`settings_help`)  
-   Help has this tour with the privacy note, Send feedback, Report a bug, and Check for updates. We'd love to hear from you!
+   Help has this tour with the privacy note, Feedback & bug report, and Check for updates. We'd love to hear from you!
 
 14. **Home screen widget** (no highlight: the widget is on the home screen)  
    One last tip: add the Yosan quick cash widget to your home screen and log a cash spend in seconds. That's the tour. Enjoy Yosan!

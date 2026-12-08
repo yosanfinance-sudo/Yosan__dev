@@ -247,7 +247,7 @@ object GuidedTourScript {
         ),
         TourStop(
             "settings_help", TourSection.SETTINGS, "Help",
-            "Help has this tour with the privacy note, Send feedback, Report a bug, and Check for updates. We'd love to hear from you!",
+            "Help has this tour with the privacy note, Feedback & bug report, and Check for updates. We'd love to hear from you!",
             TourScreen.SETTINGS_HELP, anchor = "settings_help"
         ),
         TourStop(

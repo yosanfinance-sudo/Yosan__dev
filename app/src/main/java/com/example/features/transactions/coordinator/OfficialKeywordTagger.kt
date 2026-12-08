@@ -106,9 +106,40 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
                 logged.remove(current.id.toString())
             }
             database.syncDao().setMetadata(SyncMetadataEntity(TAGGED_KEY, UndoJsonHelper.serializeTransactions(stillTagged)))
+            removeClaimsNoLongerOfficial(newKeyword, logged)
             database.syncDao().setMetadata(SyncMetadataEntity(LOGGED_KEY, logged.toString()))
         }
         return Reverted(official, restored)
+    }
+
+    /**
+     * Deletes the claims that were official only because of a keyword: an untouched claim (pending,
+     * not reimbursed, no notes or advance) logged from a statement row (same date, amount and
+     * description) whose row is no longer official under [newKeyword]. This covers claims logged
+     * for rows the keyword matched but never re-filed (they had a category), claims accepted from
+     * the "Official Expenses Detected" prompt and ones logged before tags were remembered. Claims
+     * the user entered or edited (company, method, notes), and rows they filed under an official category, are kept.
+     */
+    private suspend fun removeClaimsNoLongerOfficial(newKeyword: String, logged: JSONObject) {
+        val claims = database.companyExpenseDao().getAllCompanyExpensesList().filter {
+            !it.isReimbursed && it.claimStatus == ClaimStatus.PENDING && it.notes.isBlank() &&
+                it.advanceId.isNullOrBlank() && it.submittedDate == null &&
+                // The fields the keyword scan and its prompt log claims with
+                it.companyName == "Corporate" && it.paymentMethod == "Corporate Card / UPI"
+        }
+        if (claims.isEmpty()) return
+        fun key(date: String, amount: Double, text: String) =
+            "$date|${Math.round(amount * 100)}|${text.trim().lowercase()}"
+        val rowsByKey = database.transactionDao().getAllTransactionsList().groupBy {
+            key(it.transactionDate, if (it.debitAmount > 0.0) it.debitAmount else it.amount, it.description)
+        }
+        val loggedIds = logged.keys().asSequence().associateBy { logged.optLong(it) }
+        for (claim in claims) {
+            val rows = rowsByKey[key(claim.date, claim.amount, claim.reason)] ?: continue
+            if (rows.any { isOfficialCandidate(it, newKeyword) }) continue
+            database.companyExpenseDao().deleteCompanyExpense(claim.id)
+            loggedIds[claim.id]?.let { logged.remove(it) }
+        }
     }
 
     /** Undo of [revert]: files [official] again and remembers [before] as their earlier state. */

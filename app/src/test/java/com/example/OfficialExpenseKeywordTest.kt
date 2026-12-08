@@ -85,6 +85,36 @@ class OfficialKeywordTaggerTest {
     }
 
     @Test
+    fun removingKeywordDropsEveryClaimItAloneMadeOfficial() = kotlinx.coroutines.runBlocking {
+        val db = newDb()
+        try {
+            val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger(db)
+            // Already categorised, so never re-filed, but the keyword logged a claim for it
+            db.transactionDao().insertTransaction(expense("ACME taxi").copy(categoryName = "Travel", isCategorized = true))
+            // The user filed this one as official themselves
+            db.transactionDao().insertTransaction(expense("Hotel stay").copy(categoryName = "Official Expense", isCategorized = true))
+            fun claim(reason: String, notes: String = "") = com.example.data.local.entity.CompanyExpenseEntity(
+                date = "2026-12-01", amount = 500.0, reason = reason, category = "Official Expense",
+                companyName = "Corporate", paymentMethod = "Corporate Card / UPI", notes = notes
+            )
+            val keywordClaim = db.companyExpenseDao().insertCompanyExpense(claim("ACME taxi"))
+            val userFiledClaim = db.companyExpenseDao().insertCompanyExpense(claim("Hotel stay"))
+            val editedClaim = db.companyExpenseDao().insertCompanyExpense(claim("ACME taxi", notes = "receipt sent"))
+
+            // Still matched by the new keyword list: kept
+            tagger.revert("Globex, Acme", null)
+            assertNotNull(db.companyExpenseDao().getExpenseById(keywordClaim))
+
+            tagger.revert("", null)
+            assertNull(db.companyExpenseDao().getExpenseById(keywordClaim))
+            assertNotNull(db.companyExpenseDao().getExpenseById(userFiledClaim))
+            assertNotNull(db.companyExpenseDao().getExpenseById(editedClaim))
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun revertLeavesTransactionsTheUserMovedAndHandlesLegacyTags() = kotlinx.coroutines.runBlocking {
         val db = newDb()
         try {

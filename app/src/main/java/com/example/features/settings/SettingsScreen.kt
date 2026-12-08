@@ -1252,24 +1252,14 @@ fun SettingsScreen(
                         onClick = { showTourPrivacySheet = true }
                     )
                     AppleDivider()
+                    // One entry for both: the sheet's category chips switch between feedback and bug report
                     AppleSettingsRow(
-                        title = "Send feedback",
-                        subtitle = "Ideas, praise or anything else",
+                        title = "Feedback & bug report",
+                        subtitle = "Ideas, praise, or something not working",
                         icon = Icons.Default.RateReview,
                         iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
                         onClick = {
                             feedbackCategory = "GENERAL"
-                            showFeedbackDialog = true
-                        }
-                    )
-                    AppleDivider()
-                    AppleSettingsRow(
-                        title = "Report a bug",
-                        subtitle = "Something not working as it should",
-                        icon = Icons.Default.BugReport,
-                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                        onClick = {
-                            feedbackCategory = "BUG_REPORT"
                             showFeedbackDialog = true
                         }
                     )
