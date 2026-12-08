@@ -63,6 +63,9 @@ object ApiClient {
         authApi = null
     }
 
+    /** Longer than the server's 100 s wait for the AI provider, so the server's clear error arrives first. */
+    private const val AGENT_READ_TIMEOUT_SECONDS = 130
+
     /** Shared dispatcher, connection pool and thread pool; derive variants with [OkHttpClient.newBuilder]. */
     private val baseHttpClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -125,7 +128,17 @@ object ApiClient {
             response
         }
 
+        // A Yosan AI turn waits for the AI provider, which can take well over a minute
+        val agentTimeoutInterceptor = Interceptor { chain ->
+            if (chain.request().url.encodedPath.endsWith("/api/agent")) {
+                chain.withReadTimeout(AGENT_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS).proceed(chain.request())
+            } else {
+                chain.proceed(chain.request())
+            }
+        }
+
         val okHttpClient = baseHttpClient.newBuilder()
+            .addInterceptor(agentTimeoutInterceptor)
             .addInterceptor(authInterceptor)
             .addInterceptor(logging)
             .build()

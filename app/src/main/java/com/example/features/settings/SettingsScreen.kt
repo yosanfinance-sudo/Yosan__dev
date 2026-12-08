@@ -884,11 +884,16 @@ fun SettingsScreen(
                 AppleSettingsGroup(
                     title = "AI assistant",
                     modifier = Modifier.tourAnchor("settings_ai"),
-                    footer = "Used for natural language financial queries, smart categorization, and chat assistance."
+                    footer = "Yosan AI answers questions about your money and tidies categories and budgets after you confirm. Works with a Google Gemini, Anthropic Claude or OpenAI key. Reading statements with AI needs a Gemini key."
                 ) {
+                    val detectedProvider = com.example.features.ai.agent.AiKeyProvider.detect(currentGeminiKey)
                     AppleSettingsRow(
-                        title = "Gemini API key",
-                        subtitle = if (currentGeminiKey.isNotBlank()) "Configured • Assistant active" else "Tap to set up your API key",
+                        title = "AI API key",
+                        subtitle = when {
+                            currentGeminiKey.isBlank() -> "Tap to add a Gemini, Claude or OpenAI key"
+                            detectedProvider != null -> "${detectedProvider.label} • Assistant active"
+                            else -> "Configured • Assistant active"
+                        },
                         icon = Icons.Default.AutoAwesome,
                         iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                         valueText = if (currentGeminiKey.isNotBlank()) "Active" else "Setup",
@@ -3551,12 +3556,13 @@ fun SettingsScreen(
         )
     }
 
-    // Google Gemini AI Configuration Dialog
+    // AI API key dialog (Gemini, Claude or OpenAI key)
     if (showGeminiConfigDialog) {
         val appPrefs = remember { com.example.utils.AppPreferences(context) }
         val currentEmail = userProfile?.email ?: authUser?.email ?: appPrefs.lastUserEmail
         var keyInput by remember { mutableStateOf(appPrefs.getGeminiApiKeyForUser(currentEmail).ifBlank { appPrefs.geminiApiKey }) }
         var isKeyVisible by remember { mutableStateOf(false) }
+        val detectedProvider = com.example.features.ai.agent.AiKeyProvider.detect(keyInput)
 
         AlertDialog(
             onDismissRequest = {
@@ -3567,13 +3573,13 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Google Gemini AI Key", fontWeight = FontWeight.Bold)
+                    Text("AI API Key", fontWeight = FontWeight.Bold)
                 }
             },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
-                        text = "Enter your Google Gemini API key to activate the AI Financial Advisor. Your key is stored securely on your device.",
+                        text = "Paste an API key from Google Gemini, Anthropic Claude or OpenAI to turn on Yosan AI. Yosan detects which one it is. The key is kept on this phone and sent only to pass your questions to that provider.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 20.sp
@@ -3582,8 +3588,17 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = keyInput,
                         onValueChange = { keyInput = it },
-                        label = { Text("Gemini API Key") },
-                        placeholder = { Text("AIzaSy...") },
+                        label = { Text("API key") },
+                        placeholder = { Text("AIza... / sk-ant-... / sk-...") },
+                        supportingText = {
+                            Text(
+                                when {
+                                    keyInput.isBlank() -> "Gemini keys start with AIza, Claude keys with sk-ant-, OpenAI keys with sk-"
+                                    detectedProvider != null -> "Detected: ${detectedProvider.label}"
+                                    else -> "Unknown key type. It will be tried as a Google Gemini key."
+                                }
+                            )
+                        },
                         singleLine = true,
                         visualTransformation = if (isKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
@@ -3606,7 +3621,7 @@ fun SettingsScreen(
                         appPrefs.geminiApiKey = trimmed
                         showGeminiConfigDialog = false
                         onGeminiConfigDismissed()
-                        statusNotificationMsg = if (trimmed.isNotBlank()) "Gemini API key saved! AI Assistant is now active." else "Gemini API key removed."
+                        statusNotificationMsg = if (trimmed.isNotBlank()) "${com.example.features.ai.agent.AiKeyProvider.of(trimmed).label} key saved. Yosan AI is now active." else "AI API key removed."
                     }
                 ) {
                     Text("Save Key")

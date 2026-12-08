@@ -119,6 +119,7 @@ class StatementImportCoordinator(
 
                 // 3. Fallback to AI-assisted parsing (only with the user's own Gemini key) if local and fallback parser both found no rows
                 val userGeminiKey = com.example.utils.AppPreferences(context).let { it.getGeminiApiKeyForUser(it.lastUserEmail) }
+                    .takeIf { com.example.features.ai.agent.AiKeyProvider.of(it) == com.example.features.ai.agent.AiKeyProvider.GEMINI }.orEmpty()
                 if (preview == null && rawText.isNotBlank() && userGeminiKey.isNotBlank()) {
                     try {
                         withTimeoutOrNull(5000L) {
@@ -228,6 +229,7 @@ class StatementImportCoordinator(
 
                 // 3. Fallback to AI-assisted parsing (only with the user's own Gemini key) if local parser found no rows
                 val userGeminiKey = com.example.utils.AppPreferences(context).let { it.getGeminiApiKeyForUser(it.lastUserEmail) }
+                    .takeIf { com.example.features.ai.agent.AiKeyProvider.of(it) == com.example.features.ai.agent.AiKeyProvider.GEMINI }.orEmpty()
                 if (preview == null && rawText.isNotBlank() && userGeminiKey.isNotBlank()) {
                     try {
                         withTimeoutOrNull(5000L) {

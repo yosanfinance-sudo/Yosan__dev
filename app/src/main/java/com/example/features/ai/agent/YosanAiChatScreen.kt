@@ -81,7 +81,9 @@ val YOSAN_AI_SUGGESTIONS = listOf(
 fun YosanAiChatScreen(
     chatViewModel: AgentChatViewModel,
     onUndo: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** Which provider the user's key belongs to, shown under the title. */
+    providerLabel: String = "AI"
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -118,7 +120,7 @@ fun YosanAiChatScreen(
                     IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close") }
                     Column(Modifier.weight(1f)) {
                         Text("Yosan AI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("Gemini with your key · changes need your OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$providerLabel with your key · changes need your OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (state.items.isNotEmpty()) {
                         IconButton(onClick = { chatViewModel.clear() }, enabled = !state.isWorking) {

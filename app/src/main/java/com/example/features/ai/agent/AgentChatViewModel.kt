@@ -44,7 +44,7 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
     private var boundUserKey: String? = null
     private var boundApiKey: String? = null
 
-    /** [sessionFactory] is for tests; the app builds the Gemini session for the user's database. */
+    /** [sessionFactory] is for tests; the app builds the session (Gemini, Claude or OpenAI, from the key) for the user's database. */
     fun bind(userKey: String, apiKey: String, sessionFactory: ((String, String) -> AgentSession)? = null) {
         if (userKey == boundUserKey && apiKey == boundApiKey && session != null) return
         boundUserKey = userKey
@@ -53,7 +53,7 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
             val app = getApplication<Application>()
             val toolbox = AgentToolbox(AppDatabase.getDatabaseForUser(app, userKey), userKey)
             AgentSession(
-                provider = GeminiAgentProvider(app, apiKey),
+                provider = RelayAgentProvider(app, apiKey),
                 toolbox = toolbox,
                 isStillActiveUser = { AppDatabase.sanitizeUserKey(AppDatabase.getActiveUserKey()) == AppDatabase.sanitizeUserKey(userKey) }
             )

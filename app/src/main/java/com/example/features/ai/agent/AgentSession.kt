@@ -25,6 +25,7 @@ class AgentSession(
         val change: ProposedChange,
         val callIndex: Int,
         val callName: String,
+        val callId: String?,
         val responses: Array<AgentPart.ToolResult?>
     )
 
@@ -65,7 +66,7 @@ class AgentSession(
             else -> toolbox.commit(p.change)
         }
         lastChangeResult = result
-        p.responses[p.callIndex] = AgentPart.ToolResult(p.callName, result)
+        p.responses[p.callIndex] = AgentPart.ToolResult(p.callName, result, p.callId)
         history += AgentContent(AgentContent.Role.USER, p.responses.map { it ?: AgentPart.ToolResult("unknown", mapOf("status" to "skipped")) })
         return if (continueLoop) runLoop() else AgentStep.Reply("")
     }
@@ -100,15 +101,15 @@ class AgentSession(
             calls.forEachIndexed { i, call ->
                 responses[i] = when {
                     !toolbox.isKnown(call.name) ->
-                        AgentPart.ToolResult(call.name, mapOf("status" to "error", "message" to "No such tool."))
+                        AgentPart.ToolResult(call.name, mapOf("status" to "error", "message" to "No such tool."), call.id)
                     !toolbox.isWrite(call.name) ->
-                        AgentPart.ToolResult(call.name, toolbox.runRead(call.name, call.args))
+                        AgentPart.ToolResult(call.name, toolbox.runRead(call.name, call.args), call.id)
                     waiting != null ->
-                        AgentPart.ToolResult(call.name, mapOf("status" to "not_run", "message" to "Only one change can be confirmed at a time. Propose this again after the user answers the first one."))
+                        AgentPart.ToolResult(call.name, mapOf("status" to "not_run", "message" to "Only one change can be confirmed at a time. Propose this again after the user answers the first one."), call.id)
                     else -> when (val prepared = toolbox.prepare(call.name, call.args)) {
-                        is AgentToolbox.Prepared.Immediate -> AgentPart.ToolResult(call.name, prepared.result)
+                        is AgentToolbox.Prepared.Immediate -> AgentPart.ToolResult(call.name, prepared.result, call.id)
                         is AgentToolbox.Prepared.Change -> {
-                            waiting = Pending(prepared.change, i, call.name, responses)
+                            waiting = Pending(prepared.change, i, call.name, call.id, responses)
                             null
                         }
                     }

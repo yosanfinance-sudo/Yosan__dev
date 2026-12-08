@@ -23,6 +23,8 @@ import com.example.features.ai.agent.AgentSession
 import com.example.features.ai.agent.AgentStep
 import com.example.features.ai.agent.AgentToolbox
 import com.example.features.ai.agent.AgentUndo
+import com.example.features.ai.agent.AgentWire
+import com.example.features.ai.agent.AiKeyProvider
 import com.example.features.ai.agent.AiProvider
 import com.example.features.ai.agent.AskYosanAiEntry
 import com.example.features.ai.agent.ToolSpec
@@ -36,6 +38,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.json.JSONObject
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -241,6 +244,55 @@ class YosanAiAgentTest {
         val names = toolbox.specs.map { it.name }
         assertTrue(names.none { it.contains("delete") || it.contains("backup") || it.contains("restore") || it.contains("sign") || it.contains("security") })
         assertEquals(setOf("recategorize_transactions", "create_category_rule", "add_transaction", "set_budget"), toolbox.specs.filter { it.isWrite }.map { it.name }.toSet())
+    }
+
+    @Test
+    fun detectsTheProviderFromTheKeyPrefix() {
+        assertEquals(AiKeyProvider.CLAUDE, AiKeyProvider.detect("sk-ant-api03-abc"))
+        assertEquals(AiKeyProvider.GEMINI, AiKeyProvider.detect(" AIzaSyabc "))
+        assertEquals(AiKeyProvider.OPENAI, AiKeyProvider.detect("sk-proj-abc"))
+        assertEquals(AiKeyProvider.OPENAI, AiKeyProvider.detect("sk-abc"))
+        assertNull(AiKeyProvider.detect("my-key"))
+        assertEquals("unknown keys are tried as Gemini, as before", AiKeyProvider.GEMINI, AiKeyProvider.of("my-key"))
+    }
+
+    @Test
+    fun wireKeepsCallIdsAndRawBlocksAndSendsTheProvider() {
+        val model = AgentWire.parseContent(JSONObject("""{"role":"model","parts":[
+            {"raw":"{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"s\"}"},
+            {"functionCall":{"id":"toolu_1","name":"search_transactions","args":{"query":"tea"}}}]}"""))
+        assertTrue(model.parts[0] is AgentPart.Raw)
+        val call = model.parts[1] as AgentPart.ToolCall
+        assertEquals("toolu_1", call.id)
+
+        val history = listOf(
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.Text("tea?"))),
+            model,
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.ToolResult(call.name, mapOf("count" to 0), call.id)))
+        )
+        val body = AgentWire.request("sk-ant-test", AiKeyProvider.CLAUDE, history, toolbox.specs)
+        assertEquals("claude", body.getString("provider"))
+        val contents = body.getJSONArray("contents")
+        assertEquals(model.parts.let { (it[0] as AgentPart.Raw).json }, contents.getJSONObject(1).getJSONArray("parts").getJSONObject(0).getString("raw"))
+        assertEquals("toolu_1", contents.getJSONObject(1).getJSONArray("parts").getJSONObject(1).getJSONObject("functionCall").getString("id"))
+        assertEquals("toolu_1", contents.getJSONObject(2).getJSONArray("parts").getJSONObject(0).getJSONObject("functionResponse").getString("id"))
+    }
+
+    @Test
+    fun toolResultsCarryTheIdOfTheirCall() = runBlocking {
+        val provider = ScriptedProvider(mutableListOf(
+            AgentContent(AgentContent.Role.MODEL, listOf(
+                AgentPart.Raw("{\"type\":\"thinking\"}"),
+                AgentPart.ToolCall("search_transactions", mapOf("query" to "tea"), id = "toolu_9")
+            )),
+            text("You spent 135 on tea.")
+        ))
+        val step = AgentSession(provider, toolbox).send("tea spend?")
+        assertTrue(step is AgentStep.Reply)
+        val sent = provider.seen.last()
+        assertTrue("raw blocks go back unchanged", sent[1].parts[0] is AgentPart.Raw)
+        val result = sent[2].parts.single() as AgentPart.ToolResult
+        assertEquals("toolu_9", result.id)
     }
 }
 

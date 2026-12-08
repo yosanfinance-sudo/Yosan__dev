@@ -158,7 +158,7 @@ object GuidedTourScript {
         ),
         TourStop(
             "dashboard_ai", TourSection.DASHBOARD, "AI assistant",
-            "And since you've added your own Gemini key, tap Ask Yosan AI to ask about your spending, or have it tidy categories and budgets for you after you confirm!",
+            "And since you've added your own AI key, tap Ask Yosan AI to ask about your spending, or have it tidy categories and budgets for you after you confirm!",
             TourScreen.DASHBOARD, anchor = "dashboard_ai", requiresAi = true
         ),
 
@@ -217,7 +217,7 @@ object GuidedTourScript {
         ),
         TourStop(
             "settings_ai", TourSection.SETTINGS, "AI assistant",
-            "Have a Gemini key? Add it here to switch on the AI assistant.",
+            "Have a Gemini, Claude or OpenAI key? Add it here to switch on the AI assistant.",
             TourScreen.SETTINGS_FINANCE, anchor = "settings_ai"
         ),
         TourStop(
@@ -257,6 +257,6 @@ object GuidedTourScript {
         )
     )
 
-    /** The stops for this user: AI stops only when they have their own Gemini key. */
+    /** The stops for this user: AI stops only when they have their own AI key. */
     fun stopsFor(aiEnabled: Boolean): List<TourStop> = stops.filter { aiEnabled || !it.requiresAi }
 }

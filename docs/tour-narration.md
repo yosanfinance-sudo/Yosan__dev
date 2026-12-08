@@ -5,7 +5,7 @@ The source of truth is `app/src/main/java/com/example/features/walkthrough/Guide
 
 - Voice: the phone's own text-to-speech, Indian English (en-IN) when installed, otherwise another English voice, at media volume, slightly brisk and bright. Nothing is sent off the phone.
 - The tour never reads the user's names, balances or records aloud.
-- Each stop highlights the part of the screen it talks about (the anchor in brackets). Stops marked *AI only* appear only when the user has added their own Gemini key.
+- Each stop highlights the part of the screen it talks about (the anchor in brackets). Stops marked *AI only* appear only when the user has added their own AI key (Gemini, Claude or OpenAI).
 - Not covered: Excel two-way sync (no button reaches it in this version).
 
 ## Statements (9 stops)
@@ -79,7 +79,7 @@ The source of truth is `app/src/main/java/com/example/features/walkthrough/Guide
    Rotational and transfers shows money moving between your own accounts. Don't worry, it never counts as income or spending.
 
 14. **AI assistant** *(AI only)* (`dashboard_ai`)  
-   And since you've added your own Gemini key, tap Ask Yosan AI to ask about your spending, or have it tidy categories and budgets for you after you confirm!
+   And since you've added your own AI key, tap Ask Yosan AI to ask about your spending, or have it tidy categories and budgets for you after you confirm!
 
 ## Reports (4 stops)
 
@@ -116,7 +116,7 @@ The source of truth is `app/src/main/java/com/example/features/walkthrough/Guide
    Auto tracking reads bank SMS or payment notifications, only if you allow it, and can even scan your inbox for recent transactions.
 
 7. **AI assistant** (`settings_ai`)  
-   Have a Gemini key? Add it here to switch on the AI assistant.
+   Have a Gemini, Claude or OpenAI key? Add it here to switch on the AI assistant.
 
 8. **Security and data** (`settings_lock`)  
    Over in Security and data, lock the app with your fingerprint or phone PIN, choose when it locks, and blur amounts until you tap to see them.

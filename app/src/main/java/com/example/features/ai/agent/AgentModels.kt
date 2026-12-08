@@ -1,14 +1,16 @@
 package com.example.features.ai.agent
 
 /**
- * Provider-neutral shapes for the agent conversation. Gemini is the only provider today; a Claude
- * provider can implement [AiProvider] with the same parts (text, tool call, tool result).
+ * Provider-neutral shapes for the agent conversation, used for Gemini, Claude and OpenAI alike.
  */
 sealed class AgentPart {
     /** [signature] is provider data (Gemini thought signature) that must be sent back unchanged. */
     data class Text(val text: String, val signature: String? = null) : AgentPart()
-    data class ToolCall(val name: String, val args: Map<String, Any?>, val signature: String? = null) : AgentPart()
-    data class ToolResult(val name: String, val response: Map<String, Any?>) : AgentPart()
+    /** [id] pairs the call with its result (Claude and OpenAI); Gemini sends none. */
+    data class ToolCall(val name: String, val args: Map<String, Any?>, val signature: String? = null, val id: String? = null) : AgentPart()
+    data class ToolResult(val name: String, val response: Map<String, Any?>, val id: String? = null) : AgentPart()
+    /** Provider data the app never reads or shows (Claude thinking blocks), sent back exactly as received. */
+    data class Raw(val json: String) : AgentPart()
 }
 
 data class AgentContent(val role: Role, val parts: List<AgentPart>) {

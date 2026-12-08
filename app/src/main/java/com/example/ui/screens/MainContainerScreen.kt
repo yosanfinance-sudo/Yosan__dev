@@ -612,7 +612,7 @@ fun MainContainerScreen(
                                 onNavigateToTransfers = { currentSubScreen = SubScreen.TRANSFERS },
                                 onNavigateToBudget = { currentSubScreen = SubScreen.BUDGET_PLANNER },
                                 onOpenAiChat = {
-                                    // AI is used only with the user's own Gemini key (the button is hidden without one)
+                                    // AI is used only with the user's own AI key (the button is hidden without one)
                                     val currentEmail = authViewModel?.user?.value?.email ?: appPreferences.lastUserEmail
                                     if (appPreferences.hasGeminiKeyForUser(currentEmail)) {
                                         showAiChatSheet = true
@@ -677,11 +677,11 @@ fun MainContainerScreen(
                         )
                     },
                     title = {
-                        Text("Add a Gemini API key", fontWeight = FontWeight.Bold)
+                        Text("Add an AI API key", fontWeight = FontWeight.Bold)
                     },
                     text = {
                         Text(
-                            "The AI assistant uses Google Gemini with your own Gemini API key. Add a key in Settings > Finance > AI assistant to turn it on. Everything else works without it.",
+                            "Yosan AI uses your own API key from Google Gemini, Anthropic Claude or OpenAI. Add a key in Settings > Finance > AI assistant to turn it on. Everything else works without it.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -693,7 +693,7 @@ fun MainContainerScreen(
                                 autoOpenGeminiConfig = true
                             }
                         ) {
-                            Text("Set Gemini API Key")
+                            Text("Set AI API Key")
                         }
                     },
                     dismissButton = {
@@ -719,7 +719,8 @@ fun MainContainerScreen(
                     com.example.features.ai.agent.YosanAiChatScreen(
                         chatViewModel = agentChatViewModel,
                         onUndo = { actionId -> viewModel.undoAction(actionId) },
-                        onDismiss = { showAiChatSheet = false }
+                        onDismiss = { showAiChatSheet = false },
+                        providerLabel = com.example.features.ai.agent.AiKeyProvider.of(aiKey).label
                     )
                 }
             }

@@ -9,6 +9,7 @@
     "test": "cross-env NODE_ENV=test ALLOW_MOCK_AUTH=true ALLOW_TEST_OTP_RESPONSE=true node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "better-sqlite3": "^12.11.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
@@ -18,7 +19,8 @@
     "googleapis": "^144.0.0",
     "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^10.0.15"
+    "nodemailer": "^10.0.15",
+    "openai": "^7.71.0"
   },
   "devDependencies": {
     "cross-env": "^7.0.3"
