@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
@@ -131,7 +133,7 @@ fun GPayLockScreen(
                                 isPinModeSelected = true
                                 onTogglePinMode(true)
                             },
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Password,
@@ -190,7 +192,7 @@ fun GPayLockScreen(
                             HapticHelper.vibrateClick(context)
                             onPinPatternClick?.invoke()
                         },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Icon(
                             imageVector = Icons.Default.Password,
@@ -213,7 +215,7 @@ fun GPayLockScreen(
                             onTogglePinMode(false)
                             onFingerprintClick()
                         },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Fingerprint,
@@ -242,7 +244,7 @@ fun GPayLockScreen(
                             modifier = Modifier
                                 .fillMaxWidth(0.85f)
                                 .padding(top = 20.dp),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
                         ) {
                             Text(

@@ -309,7 +309,8 @@ class StatementImportCoordinator(
         _isImporting.value = false
     }
 
-    fun confirmImport(skipDuplicates: Boolean = false, targetAccountId: Long = 1, onComplete: (() -> Unit)? = null) {
+    /** [bankName] is the bank the user picked for the statement; detection is only a fallback. */
+    fun confirmImport(skipDuplicates: Boolean = false, targetAccountId: Long = 1, bankName: String? = null, onComplete: (() -> Unit)? = null) {
         val preview = _importPreview.value ?: return
         scope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
             try {
@@ -320,7 +321,7 @@ class StatementImportCoordinator(
                 val audit = preview.auditReport
                 val importRecord = StatementImportEntity(
                     fileName = preview.fileName,
-                    bankName = preview.detectedBank.displayName,
+                    bankName = bankName?.takeIf { it.isNotBlank() } ?: preview.detectedBank.displayName,
                     importTimestamp = System.currentTimeMillis(),
                     totalParsed = preview.totalRows,
                     importedCount = rowsToImport.size,
@@ -366,7 +367,7 @@ class StatementImportCoordinator(
                 repository.insertTransactions(txEntities) // also recalculates the account balance
                 database.userProfileDao().updateOnboardingCompleted(true)
                 _importPreview.value = null
-                showMessage("${txEntities.size} transactions imported successfully from ${preview.detectedBank.displayName}!")
+                showMessage("${txEntities.size} transactions imported successfully from ${importRecord.bankName}!")
                 onImportSuccess()
                 withContext(Dispatchers.Main) {
                     onComplete?.invoke()

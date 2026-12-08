@@ -237,7 +237,7 @@ fun OfficialExpensesScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Surface(
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = AppShapes.Card
                                 ) {
                                     Text(
                                         text = "${companyExpenses.size}",
@@ -269,7 +269,7 @@ fun OfficialExpensesScreen(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Surface(
                                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = AppShapes.Card
                                 ) {
                                     Text(
                                         text = "${advanceSummaries.size}",
@@ -332,7 +332,7 @@ fun OfficialExpensesScreen(
                                 }
                             },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
@@ -425,7 +425,7 @@ fun OfficialExpensesScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Row(
                         modifier = Modifier
@@ -517,7 +517,7 @@ fun OfficialExpensesScreen(
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                     ),
-                    shape = RoundedCornerShape(16.dp)
+                    shape = AppShapes.Card
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
@@ -739,28 +739,28 @@ fun OfficialExpensesScreen(
                         onValueChange = { reason = it },
                         label = { Text("Reason / Description") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                     OutlinedTextField(
                         value = amountText,
                         onValueChange = { amountText = it },
                         label = { Text("Amount (₹)") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                     OutlinedTextField(
                         value = date,
                         onValueChange = { date = it },
                         label = { Text("Date (YYYY-MM-DD)") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                     OutlinedTextField(
                         value = companyName,
                         onValueChange = { companyName = it },
                         label = { Text("Company / Client Name") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                     Column {
                         Text(
@@ -797,7 +797,7 @@ fun OfficialExpensesScreen(
                         onValueChange = { category = it },
                         label = { Text("Category Name") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                     OutlinedTextField(
                         value = selectedClaimId,
@@ -805,14 +805,14 @@ fun OfficialExpensesScreen(
                         label = { Text("Claim ID (e.g. CLAIM-1, CLAIM-OCT24)") },
                         placeholder = { Text("Optional group claim ID") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                     OutlinedTextField(
                         value = paymentMethod,
                         onValueChange = { paymentMethod = it },
                         label = { Text("Payment Method") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
 
                     // Spend from Advance (Optional)
@@ -942,7 +942,7 @@ fun OfficialExpensesScreen(
                         onValueChange = { notes = it },
                         label = { Text("Notes (Optional)") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                 }
             },
@@ -997,7 +997,7 @@ fun OfficialExpensesScreen(
                             editingExpense = null
                         }
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text("Save")
                 }
@@ -1156,7 +1156,7 @@ fun AdvanceSetCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp)),
+            .clip(AppShapes.Card),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surface
         ),
@@ -1309,7 +1309,7 @@ fun AdvanceSetCard(
 
                 FilledTonalButton(
                     onClick = onAddSpendClick,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AppShapes.Card,
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                     modifier = Modifier.height(34.dp)
                 ) {
@@ -1471,7 +1471,7 @@ fun OfficialExpenseCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(AppShapes.Card)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = { onLongClick?.invoke() }

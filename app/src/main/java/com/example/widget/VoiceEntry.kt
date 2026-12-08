@@ -1,5 +1,7 @@
 package com.example.widget
 
+import com.example.ui.theme.AppShapes
+
 import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -199,7 +201,7 @@ fun VoiceEntryConfirmDialog(
                 items.forEach { item ->
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
@@ -271,7 +273,7 @@ fun QuickEntryField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         placeholder = {
             Text(
                 text = VoiceEntry.PLACEHOLDER,

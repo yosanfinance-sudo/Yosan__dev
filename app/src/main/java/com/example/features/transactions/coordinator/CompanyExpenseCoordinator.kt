@@ -44,7 +44,7 @@ class CompanyExpenseCoordinator(
                 val customKeyword = appPreferences
                     ?.getOfficialExpenseKeywordForUser(com.example.data.local.AppDatabase.getActiveUserKey())
                     .orEmpty()
-                val hasCustomKeyword = customKeyword.isNotBlank()
+                val customKeywords = OfficialKeywordTagger.keywords(customKeyword)
                 fun hasKeyword(text: String): Boolean = OfficialKeywordTagger.matchesKeyword(customKeyword, text)
 
                 // Mark up front: an uncategorized expense whose description holds the user's
@@ -59,7 +59,7 @@ class CompanyExpenseCoordinator(
                 if (expenses.isNotEmpty()) {
                     val credits = transactions.filter {
                         (it.creditAmount > 0.0 || (it.amount > 0.0 && it.transactionType == TransactionType.INCOME)) &&
-                        ((hasCustomKeyword && it.description.contains(customKeyword, ignoreCase = true)) ||
+                        (customKeywords.any { k -> it.description.contains(k, ignoreCase = true) } ||
                          it.description.contains("company", ignoreCase = true) ||
                          it.description.contains("reimbursement", ignoreCase = true) ||
                          it.description.contains("claim", ignoreCase = true))
@@ -192,11 +192,16 @@ class CompanyExpenseCoordinator(
         }
     }
 
-    fun logAllPendingCompanyExpenses() {
+    /**
+     * Logs the pending official expenses; with [onlyTransactionIds] just those (the rest stay
+     * pending). A prompt repeating one already logged, or one earlier in the list, is skipped.
+     */
+    fun logAllPendingCompanyExpenses(onlyTransactionIds: Set<Long>? = null) {
         scope.launch {
             try {
-                val pending = _pendingCompanyExpenses.value
-                val currentExpenses = database.companyExpenseDao().getAllCompanyExpensesList()
+                val all = _pendingCompanyExpenses.value
+                val pending = if (onlyTransactionIds == null) all else all.filter { it.transactionId in onlyTransactionIds }
+                val currentExpenses = database.companyExpenseDao().getAllCompanyExpensesList().toMutableList()
                 var loggedCount = 0
                 pending.forEach { prompt ->
                     val existingExp = currentExpenses.find {
@@ -213,10 +218,12 @@ class CompanyExpenseCoordinator(
                             notes = ""
                         )
                         repository.insertCompanyExpense(expense)
+                        currentExpenses += expense
                         loggedCount++
                     }
                 }
-                _pendingCompanyExpenses.value = emptyList()
+                val handled = pending.map { it.transactionId }.toSet()
+                _pendingCompanyExpenses.value = all.filter { it.transactionId !in handled }
                 if (loggedCount > 0) {
                     showMessage("$loggedCount official expenses logged successfully")
                 }
@@ -226,6 +233,11 @@ class CompanyExpenseCoordinator(
 
     fun dismissPendingCompanyExpenses() {
         _pendingCompanyExpenses.value = emptyList()
+    }
+
+    /** Drops [transactionIds] from the pending official expenses without logging them. */
+    fun dropPendingCompanyExpenses(transactionIds: Set<Long>) {
+        _pendingCompanyExpenses.value = _pendingCompanyExpenses.value.filter { it.transactionId !in transactionIds }
     }
 
     fun acceptCompanyExpensePrompt(prompt: CompanyExpensePrompt) {

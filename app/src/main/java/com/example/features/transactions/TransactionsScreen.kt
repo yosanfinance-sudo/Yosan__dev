@@ -112,21 +112,69 @@ fun TransactionsScreen(
         )
     }
 
+    // "Delete" removes what the current search and filters show; with none applied, everything
+    val isFilterApplied = txActiveCount > 0 || searchQuery.isNotBlank()
+    var showDeleteDuplicatesDialog by remember { mutableStateOf(false) }
+    val duplicateCopies = remember(transactions) { BulkReviewTools.duplicateCopies(transactions) }
+
     if (showDeleteAllDialog) {
+        val targetIds = transactions.map { it.id }
+        val conditions = buildList {
+            if (searchQuery.isNotBlank()) add("Search: \"$searchQuery\"")
+            selectedType?.let { add("Type: ${it.name.lowercase().replaceFirstChar { c -> c.uppercase() }}") }
+            selectedCategory?.let { add("Category: $it") }
+            selectedAccount?.let { id ->
+                val acc = accounts.firstOrNull { it.id == id }
+                add("Bank: ${acc?.let { it.bankName.ifBlank { it.accountName } } ?: if (id == -999L) "Hand Cash" else "Account #$id"}")
+            }
+            selectedMonth?.let { add("Month: $it") }
+        }
         AlertDialog(
             onDismissRequest = { showDeleteAllDialog = false },
-            title = { Text("Delete All Transactions?", fontWeight = FontWeight.Bold) },
-            text = { Text("This will permanently delete all transaction records from the database. This action cannot be undone.") },
+            title = {
+                Text(
+                    if (isFilterApplied) "Delete ${targetIds.size} matching transactions?" else "Delete all ${allTransactions.size} transactions?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isFilterApplied) {
+                        Text("Only the statement records matching the filters you applied will be deleted. You can undo this from the snackbar or Undo history.")
+                        conditions.forEach { c ->
+                            Text("• $c", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    } else {
+                        Text("No filter is applied, so this will permanently delete all transaction records from the database. This action cannot be undone.")
+                    }
+                    if (duplicateCopies.isNotEmpty()) {
+                        HorizontalDivider()
+                        Text(
+                            "${duplicateCopies.size} duplicate copies found in these records.",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                showDeleteAllDialog = false
+                                showDeleteDuplicatesDialog = true
+                            },
+                            shape = AppShapes.Card
+                        ) { Text("Delete duplicates only (${duplicateCopies.size})") }
+                    }
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
                         showDeleteAllDialog = false
                         selectedTxIds.clear()
-                        viewModel.deleteAllTransactions()
+                        if (isFilterApplied) viewModel.deleteTransactions(targetIds) else viewModel.deleteAllTransactions()
                     },
+                    enabled = if (isFilterApplied) targetIds.isNotEmpty() else allTransactions.isNotEmpty(),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete All", color = MaterialTheme.colorScheme.onError)
+                    Text(if (isFilterApplied) "Delete ${targetIds.size}" else "Delete All", color = MaterialTheme.colorScheme.onError)
                 }
             },
             dismissButton = {
@@ -135,8 +183,52 @@ fun TransactionsScreen(
         )
     }
 
+    if (showDeleteDuplicatesDialog) {
+        val dupes = duplicateCopies
+        AlertDialog(
+            onDismissRequest = { showDeleteDuplicatesDialog = false },
+            title = { Text("Delete ${dupes.size} duplicates?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("These records repeat an earlier record with the same bank, date, type, amount, reference/description and balance. The earliest record of each is kept; ${dupes.size} copies are deleted. You can undo this.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDuplicatesDialog = false
+                        selectedTxIds.clear()
+                        viewModel.deleteTransactions(dupes.map { it.id })
+                    },
+                    enabled = dupes.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) { Text("Delete ${dupes.size}", color = MaterialTheme.colorScheme.onError) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDuplicatesDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     // Bulk company expense dialog
     val pendingCompanyExpenses by viewModel.pendingCompanyExpenses.collectAsState()
+    var companyFilter by remember { mutableStateOf(BulkReviewTools.PendingFilter()) }
+    var showCompanyConditions by remember { mutableStateOf(false) }
+    val companyTxById = remember(pendingCompanyExpenses, allTransactions) {
+        val ids = pendingCompanyExpenses.map { it.transactionId }.toSet()
+        allTransactions.filter { it.id in ids }.associateBy { it.id }
+    }
+    val matchingCompanyExpenses = remember(pendingCompanyExpenses, companyFilter, companyTxById, accounts) {
+        pendingCompanyExpenses.filter { p ->
+            val tx = companyTxById[p.transactionId]
+            companyFilter.matches(tx?.accountId, tx?.transactionType, tx?.categoryName, p.date, p.amount, accounts)
+        }
+    }
+    // The same date, amount and description listed twice: only the first is logged
+    val duplicateCompanyExpenses = remember(matchingCompanyExpenses) {
+        val seen = HashSet<String>()
+        matchingCompanyExpenses.filter { p ->
+            !seen.add("${p.date}|${Math.round(p.amount * 100)}|${p.description.trim().lowercase()}")
+        }
+    }
     if (pendingCompanyExpenses.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissPendingCompanyExpenses() },
@@ -156,13 +248,45 @@ fun TransactionsScreen(
                 }
             },
             text = {
-                Column {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
-                        text = "Found ${pendingCompanyExpenses.size} transaction${if (pendingCompanyExpenses.size > 1) "s" else ""} matching your official expense keyword or category. Log them all as Official Expenses?",
+                        text = "Found ${pendingCompanyExpenses.size} transaction${if (pendingCompanyExpenses.size > 1) "s" else ""} matching your official expense keyword or category." +
+                            if (companyFilter.activeCount > 0) " ${matchingCompanyExpenses.size} match your conditions." else " Log them all as Official Expenses?",
                         style = MaterialTheme.typography.bodyMedium
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showCompanyConditions = !showCompanyConditions }) {
+                            Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (companyFilter.activeCount > 0) "Conditions (${companyFilter.activeCount})" else "Conditions")
+                        }
+                        if (duplicateCompanyExpenses.isNotEmpty()) {
+                            TextButton(
+                                onClick = { viewModel.dropPendingCompanyExpenses(duplicateCompanyExpenses.map { it.transactionId }.toSet()) }
+                            ) {
+                                Text("Delete duplicates (${duplicateCompanyExpenses.size})", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                    if (showCompanyConditions) {
+                        val bankAccounts = remember(companyTxById, accounts) {
+                            val ids = companyTxById.values.map { it.accountId }.toSet()
+                            accounts.filter { it.id in ids }
+                        }
+                        val categoryNames = remember(companyTxById) {
+                            companyTxById.values.map { it.categoryName }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sorted()
+                        }
+                        com.example.features.messages.BulkConditionsPanel(
+                            filter = companyFilter,
+                            onFilterChange = { companyFilter = it },
+                            bankAccounts = bankAccounts,
+                            hasUnmatchedBank = companyTxById.values.any { tx -> accounts.none { it.id == tx.accountId } },
+                            categoryNames = categoryNames,
+                            showType = false
+                        )
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
-                    pendingCompanyExpenses.take(5).forEach { p ->
+                    matchingCompanyExpenses.take(5).forEach { p ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -182,9 +306,9 @@ fun TransactionsScreen(
                             )
                         }
                     }
-                    if (pendingCompanyExpenses.size > 5) {
+                    if (matchingCompanyExpenses.size > 5) {
                         Text(
-                            text = "...and ${pendingCompanyExpenses.size - 5} more",
+                            text = "...and ${matchingCompanyExpenses.size - 5} more",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -193,10 +317,17 @@ fun TransactionsScreen(
             },
             confirmButton = {
                 Button(
-                    onClick = { viewModel.logAllPendingCompanyExpenses() },
-                    shape = RoundedCornerShape(12.dp)
+                    onClick = {
+                        if (companyFilter.activeCount > 0) {
+                            viewModel.logAllPendingCompanyExpenses(matchingCompanyExpenses.map { it.transactionId }.toSet())
+                        } else {
+                            viewModel.logAllPendingCompanyExpenses()
+                        }
+                    },
+                    enabled = matchingCompanyExpenses.isNotEmpty(),
+                    shape = AppShapes.Card
                 ) {
-                    Text("Log All (${pendingCompanyExpenses.size})")
+                    Text("Log All (${matchingCompanyExpenses.size - duplicateCompanyExpenses.size})")
                 }
             },
             dismissButton = {
@@ -252,7 +383,7 @@ fun TransactionsScreen(
                         placeholder = { Text("e.g. TCS, Infosys, Client XYZ") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
 
                     if (existingCompanyNames.isNotEmpty()) {
@@ -285,7 +416,7 @@ fun TransactionsScreen(
                         placeholder = { Text("e.g. Travel, Client Meal, Supplies") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
 
                     Row(
@@ -328,7 +459,7 @@ fun TransactionsScreen(
                         }
                     },
                     enabled = batchCompanyName.isNotBlank(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text("Apply to ${selectedTxIds.size} Records")
                 }
@@ -375,14 +506,14 @@ fun TransactionsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(AppShapes.Card)
                                     .clickable {
                                         viewModel.updateTransactionsCategory(selectedTxIds.toList(), cat)
                                         selectedTxIds.clear()
                                         showBatchCategoryPicker = false
                                     },
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -479,7 +610,7 @@ fun TransactionsScreen(
                 ) {
                     Button(
                         onClick = { showBatchCompanyDialog = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AppShapes.Card,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -496,7 +627,7 @@ fun TransactionsScreen(
                     }
                     Button(
                         onClick = { showBatchCategoryPicker = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AppShapes.Card,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Icon(
@@ -567,7 +698,7 @@ fun TransactionsScreen(
                     StatementHeaderAction(
                         icon = Icons.Default.DeleteOutline,
                         label = "Delete",
-                        contentDescription = "Delete All",
+                        contentDescription = if (isFilterApplied) "Delete filtered" else "Delete All",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { showDeleteAllDialog = true }
                     )
@@ -588,7 +719,7 @@ fun TransactionsScreen(
                     }
                 }
             },
-            shape = RoundedCornerShape(16.dp),
+            shape = AppShapes.Card,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -611,14 +742,14 @@ fun TransactionsScreen(
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppShapes.Card,
                 border = BorderStroke(
                     1.dp,
                     if (txActiveCount > 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 ),
                 shadowElevation = if (txActiveCount > 0) 1.dp else 0.dp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(AppShapes.Card)
                     .spotlightTarget(SpotlightStep.STATEMENTS_FILTER)
                     .tourAnchor("statements_filters")
                     .clickable {
@@ -662,9 +793,9 @@ fun TransactionsScreen(
                     item {
                         Surface(
                             color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(AppShapes.Card)
                                 .clickable {
                                     HapticHelper.vibrateTick(context)
                                     viewModel.clearFilters()
@@ -785,7 +916,7 @@ fun TransactionsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp),
-            shape = RoundedCornerShape(10.dp)
+            shape = AppShapes.Card
         ) {
             Row(
                 modifier = Modifier
@@ -853,7 +984,7 @@ fun TransactionsScreen(
         if (pendingCount > 0) {
             Surface(
                 color = OutstandingAmber.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(14.dp),
+                shape = AppShapes.Card,
                 border = BorderStroke(1.dp, OutstandingAmber.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()

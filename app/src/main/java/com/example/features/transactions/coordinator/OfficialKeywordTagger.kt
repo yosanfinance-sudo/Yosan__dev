@@ -23,7 +23,7 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
 
     /** Tags uncategorised expenses matching [keyword]; returns them as they were before. */
     suspend fun tag(keyword: String): List<TransactionEntity> {
-        if (CategorizationEngine.normalize(keyword).isBlank()) return emptyList()
+        if (keywords(keyword).isEmpty()) return emptyList()
         val toMark = database.transactionDao().getUncategorizedTransactions().filter { tx ->
             tx.transactionType == TransactionType.EXPENSE && tx.creditAmount <= 0.0 && matchesKeyword(keyword, tx.description)
         }
@@ -166,9 +166,19 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
         /** The keyword every install used before it became empty by default. */
         const val LEGACY_DEFAULT_KEYWORD = "Company"
 
+        /** Separators between the user's keywords: "Company, Work; Client" is three keywords. */
+        private val KEYWORD_SEPARATORS = Regex("[,;\n]")
+
+        /** The user's keywords, one per comma/semicolon-separated entry, blanks dropped. */
+        fun keywords(raw: String): List<String> =
+            raw.split(KEYWORD_SEPARATORS).map { it.trim() }.filter { CategorizationEngine.normalize(it).isNotBlank() }
+
+        /** True when [text] holds any of the keywords in [keyword] as whole words. */
         fun matchesKeyword(keyword: String, text: String): Boolean {
-            val k = CategorizationEngine.normalize(keyword)
-            return k.isNotBlank() && " ${CategorizationEngine.normalize(text)} ".contains(" $k ")
+            val list = keywords(keyword)
+            if (list.isEmpty()) return false
+            val haystack = " ${CategorizationEngine.normalize(text)} "
+            return list.any { haystack.contains(" ${CategorizationEngine.normalize(it)} ") }
         }
 
         /**
@@ -180,9 +190,9 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
             val isDebit = tx.debitAmount > 0.0 || (tx.amount > 0.0 && tx.transactionType == TransactionType.EXPENSE)
             if (!isDebit) return false
             if (tx.categoryName.contains("official", ignoreCase = true)) return true
-            val k = keyword.trim()
-            if (CategorizationEngine.normalize(k).isBlank()) return false
-            return matchesKeyword(k, tx.description) || tx.categoryName.contains(k, ignoreCase = true)
+            val list = keywords(keyword)
+            if (list.isEmpty()) return false
+            return matchesKeyword(keyword, tx.description) || list.any { tx.categoryName.contains(it, ignoreCase = true) }
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.features.settings
 
+import com.example.ui.theme.AppShapes
+
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.compose.foundation.BorderStroke
@@ -109,12 +111,12 @@ fun AutoTrackingStatusCard(
     val needsFix = state == AutoTrackingState.SMS_PERMISSION_MISSING || state == AutoTrackingState.NOTIFICATION_ACCESS_MISSING
     Surface(
         color = if (needsFix) warn.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.Card,
         border = if (needsFix) BorderStroke(0.5.dp, warn.copy(alpha = 0.3f)) else null,
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(AppShapes.Card)
             .then(if (expanded != null) Modifier.clickable { onToggleExpanded() } else Modifier)
     ) {
         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -126,7 +128,7 @@ fun AutoTrackingStatusCard(
             }
             if (needsFix) {
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = onFix, shape = RoundedCornerShape(10.dp)) { Text("Fix") }
+                Button(onClick = onFix, shape = AppShapes.Card) { Text("Fix") }
             }
             if (expanded != null) {
                 Spacer(Modifier.width(4.dp))
@@ -158,11 +160,11 @@ fun <T> TrackingChoiceDialog(
                     val isSelected = key == selected
                     Surface(
                         color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         border = BorderStroke(if (isSelected) 1.dp else 0.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(AppShapes.Card)
                             .clickable { onSelect(key) }
                     ) {
                         Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -206,7 +208,7 @@ fun PermissionStepsDialog(
                 Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

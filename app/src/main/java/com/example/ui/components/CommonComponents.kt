@@ -72,7 +72,7 @@ fun MetricCard(
     val context = LocalContext.current
     Card(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(AppShapes.Card)
             .then(
                 if (onClick != null) {
                     Modifier.clickable {
@@ -209,7 +209,7 @@ fun TransactionItemCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(AppShapes.Card)
             .combinedClickable(
                 onClick = {
                     HapticHelper.vibrateClick(context)
@@ -244,7 +244,7 @@ fun TransactionItemCard(
             Box(
                 modifier = Modifier
                     .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(AppShapes.Card)
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
@@ -443,7 +443,7 @@ fun SmartRulePromptDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = AppShapes.Card,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
         ) {
@@ -488,7 +488,7 @@ fun SmartRulePromptDialog(
                     onValueChange = { editableKeyword = it },
                     label = { Text("Matching Keyword") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -544,7 +544,7 @@ fun SmartRulePromptDialog(
                                 onAccept(editableKeyword.trim())
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         enabled = editableKeyword.isNotBlank()
                     ) {
                         Text("Save Rule")
@@ -672,7 +672,7 @@ fun OnboardingPreferencesDialog(
 
     Dialog(onDismissRequest = { /* Require user to tap Get Started */ }) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = AppShapes.Card,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
             modifier = Modifier
@@ -808,7 +808,7 @@ fun OnboardingPreferencesDialog(
                 Button(
                     onClick = { onSave(isDark, privacyEnabled, timeoutSeconds) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Get Started", fontWeight = FontWeight.Bold)
@@ -919,13 +919,13 @@ fun CategoryTransactionsDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
-                                    .clip(RoundedCornerShape(12.dp))
+                                    .clip(AppShapes.Card)
                                     .clickable {
                                         onDismiss()
                                         onTransactionClick(tx)
                                     },
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Row(
                                     modifier = Modifier
@@ -978,7 +978,7 @@ fun CategoryTransactionsDialog(
                 Text("Done")
             }
         },
-        shape = RoundedCornerShape(24.dp)
+        shape = AppShapes.Card
     )
 }
 
@@ -1100,7 +1100,7 @@ fun RankedBarCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp)),
+            .clip(AppShapes.Card),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = if (isFloating) 3.dp else 0.dp)
@@ -1109,7 +1109,7 @@ fun RankedBarCard(
             if (segments.size >= 2) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(36.dp)

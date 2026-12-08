@@ -816,7 +816,20 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
-    fun approveAllPendingTransactions(items: List<PendingTransactionEntity>) {
+    /** Dismisses [ids] in one go, e.g. the duplicates found by "Delete all duplicates". */
+    fun dismissPendingTransactions(ids: List<Long>) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            database.withTransaction {
+                ids.chunked(500).forEach { database.pendingTransactionDao().dismissAll(it) }
+            }
+            showMessage("${ids.size} duplicate detected transactions removed")
+        }
+    }
+
+    /** Approves [items]; [accountOverride] files them all under that account instead of the detected one. */
+    fun approveAllPendingTransactions(items: List<PendingTransactionEntity>, accountOverride: Long? = null) {
+        if (items.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             val approved = items.map { pending ->
                 val debit = if (pending.transactionType == TransactionType.EXPENSE) pending.amount else 0.0
@@ -824,7 +837,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
                 val isCatAssigned = pending.categoryId != null && !pending.categoryName.equals("Uncategorized", ignoreCase = true)
 
                 TransactionEntity(
-                    accountId = pending.accountId,
+                    accountId = accountOverride ?: pending.accountId,
                     transactionDate = pending.transactionDate,
                     description = pending.description,
                     debitAmount = debit,
@@ -846,7 +859,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
             }
             database.withTransaction {
                 repository.insertTransactions(approved)
-                database.pendingTransactionDao().approveAll(items.map { it.id })
+                items.map { it.id }.chunked(500).forEach { database.pendingTransactionDao().approveAll(it) }
             }
             showMessage("${items.size} transactions approved and added to statement")
             companyExpenseCoordinator.scanForCompanyExpenses()
@@ -1190,7 +1203,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     // Delegated Company Expense Methods
     fun scanForCompanyExpenses() = companyExpenseCoordinator.scanForCompanyExpenses()
-    fun logAllPendingCompanyExpenses() = companyExpenseCoordinator.logAllPendingCompanyExpenses()
+    fun logAllPendingCompanyExpenses(onlyTransactionIds: Set<Long>? = null) = companyExpenseCoordinator.logAllPendingCompanyExpenses(onlyTransactionIds)
+    fun dropPendingCompanyExpenses(transactionIds: Set<Long>) = companyExpenseCoordinator.dropPendingCompanyExpenses(transactionIds)
     fun dismissPendingCompanyExpenses() = companyExpenseCoordinator.dismissPendingCompanyExpenses()
     fun acceptCompanyExpensePrompt(prompt: CompanyExpensePrompt) = companyExpenseCoordinator.acceptCompanyExpensePrompt(prompt)
     fun acceptReimbursementPrompt(prompt: CompanyExpensePrompt) = companyExpenseCoordinator.acceptReimbursementPrompt(prompt)
@@ -1245,8 +1259,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     // Delegated Statement Import Methods
     fun previewStatement(content: String, fileName: String = "bank_statement.csv") = statementImportCoordinator.previewStatement(content, fileName)
     fun parseStatementUri(context: Context, uri: Uri, fileName: String = "statement.csv") = statementImportCoordinator.parseStatementUri(context, uri, fileName)
-    fun confirmImport(skipDuplicates: Boolean = false, targetAccountId: Long = 1, onComplete: (() -> Unit)? = null) =
-        statementImportCoordinator.confirmImport(skipDuplicates, targetAccountId, onComplete)
+    fun confirmImport(skipDuplicates: Boolean = false, targetAccountId: Long = 1, bankName: String? = null, onComplete: (() -> Unit)? = null) =
+        statementImportCoordinator.confirmImport(skipDuplicates, targetAccountId, bankName, onComplete)
     fun deleteStatementImport(importId: Long, accountId: Long? = null, onComplete: (() -> Unit)? = null) =
         statementImportCoordinator.deleteStatementImport(importId, accountId, onComplete)
     fun setManualBankOverride(bank: com.example.features.import.SupportedBank?) =

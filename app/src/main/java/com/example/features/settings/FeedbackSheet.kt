@@ -1,5 +1,7 @@
 package com.example.features.settings
 
+import com.example.ui.theme.AppShapes
+
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -178,7 +180,7 @@ fun FeedbackSheet(
                 placeholder = { Text(if (isBug) "e.g. App closes when I import a PDF" else "A short summary") },
                 supportingText = { Text("${subject.length} / ${FeedbackEmail.SUBJECT_MAX}") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("feedback_subject")
@@ -198,7 +200,7 @@ fun FeedbackSheet(
                 },
                 minLines = 4,
                 maxLines = 8,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("feedback_description")
@@ -215,7 +217,7 @@ fun FeedbackSheet(
             Spacer(modifier = Modifier.height(12.dp))
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                shape = RoundedCornerShape(14.dp),
+                shape = AppShapes.Card,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -256,7 +258,7 @@ fun FeedbackSheet(
                     if (error == null) sentDraft = draft
                 },
                 enabled = valid,
-                shape = RoundedCornerShape(14.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -310,7 +312,7 @@ private fun SentState(isBug: Boolean, onDone: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onDone, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        Button(onClick = onDone, shape = AppShapes.Card, modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Text("Done")
         }
     }

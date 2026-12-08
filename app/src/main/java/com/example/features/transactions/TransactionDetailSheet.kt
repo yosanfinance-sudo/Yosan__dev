@@ -69,7 +69,7 @@ fun TransactionDetailSheet(
                         viewModel.updateTransactionType(currentTx, targetType)
                         pendingTypeChange = null
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text("Confirm")
                 }
@@ -130,7 +130,7 @@ fun TransactionDetailSheet(
 
             Surface(
                 color = amountColor.copy(alpha = 0.12f),
-                shape = RoundedCornerShape(16.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1118,7 +1118,7 @@ fun TransactionDetailSheet(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = "Add")
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -1137,7 +1137,7 @@ fun TransactionDetailSheet(
                                 onValueChange = { newCatName = it },
                                 label = { Text(if (parent != null) "Subcategory Name" else "Category Name") },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.Card,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(modifier = Modifier.height(16.dp))
@@ -1164,7 +1164,7 @@ fun TransactionDetailSheet(
                                             showAddCatInput = false
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = AppShapes.Card
                                 ) {
                                     Text("Create")
                                 }

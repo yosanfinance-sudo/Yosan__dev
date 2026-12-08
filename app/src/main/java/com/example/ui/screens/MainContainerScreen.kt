@@ -265,7 +265,7 @@ fun MainContainerScreen(
                             viewModel.acceptCompanyExpensePrompt(prompt)
                         }
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text("Confirm")
                 }
@@ -388,7 +388,7 @@ fun MainContainerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(64.dp),
-                        shape = RoundedCornerShape(32.dp),
+                        shape = AppShapes.Card,
                         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                         border = BorderStroke(
                             1.dp,
@@ -414,7 +414,7 @@ fun MainContainerScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable(
                                             interactionSource = remember { MutableInteractionSource() },
                                             indication = null

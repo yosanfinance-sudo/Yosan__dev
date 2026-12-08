@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +32,7 @@ import com.example.data.local.entity.CategoryEntity
 import com.example.data.local.entity.CategoryType
 import com.example.data.local.entity.PendingTransactionEntity
 import com.example.data.local.entity.TransactionType
+import com.example.features.transactions.BulkReviewTools
 import com.example.features.transactions.FinanceViewModel
 import com.example.ui.theme.*
 import com.example.utils.CurrencyFormatter
@@ -52,6 +54,19 @@ fun PendingTransactionsReviewSheet(
     var quickCategoryParentId by remember { mutableStateOf<Long?>(null) }
     var quickCategoryName by remember { mutableStateOf("") }
 
+    // Conditions for "Approve all" / "Delete all duplicates": only matching rows are listed and acted on
+    var bulkFilter by remember { mutableStateOf(BulkReviewTools.PendingFilter()) }
+    var showConditions by remember { mutableStateOf(false) }
+    var approveIntoAccountId by remember { mutableStateOf<Long?>(null) }
+    var showApproveAllConfirm by remember { mutableStateOf(false) }
+    var showDeleteDuplicatesConfirm by remember { mutableStateOf(false) }
+    val matchingPending = remember(pendingList, bulkFilter, accounts) {
+        pendingList.filter { bulkFilter.matches(it, accounts) }
+    }
+    val duplicatePending = remember(matchingPending, allTransactions) {
+        BulkReviewTools.pendingDuplicates(matchingPending, allTransactions)
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -61,6 +76,7 @@ fun PendingTransactionsReviewSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -123,20 +139,70 @@ fun PendingTransactionsReviewSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${pendingList.size} Pending Review",
+                        text = if (bulkFilter.activeCount > 0) "${matchingPending.size} of ${pendingList.size} match" else "${pendingList.size} Pending Review",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    TextButton(
-                        onClick = {
-                            viewModel.approveAllPendingTransactions(pendingList)
-                            onDismiss()
-                        }
+                    TextButton(onClick = { showConditions = !showConditions }) {
+                        Icon(Icons.Default.FilterList, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            if (bulkFilter.activeCount > 0) "Conditions (${bulkFilter.activeCount})" else "Conditions",
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = showConditions) {
+                    val bankAccounts = remember(pendingList, accounts) {
+                        val ids = pendingList.map { it.accountId }.toSet()
+                        accounts.filter { it.id in ids }
+                    }
+                    val hasUnmatched = remember(pendingList, accounts) {
+                        pendingList.any { p -> accounts.none { it.id == p.accountId } }
+                    }
+                    val categoryNames = remember(pendingList) {
+                        pendingList.map { it.categoryName }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }.sorted()
+                    }
+                    BulkConditionsPanel(
+                        filter = bulkFilter,
+                        onFilterChange = { bulkFilter = it },
+                        bankAccounts = bankAccounts,
+                        hasUnmatchedBank = hasUnmatched,
+                        categoryNames = categoryNames,
+                        allAccounts = accounts,
+                        approveIntoAccountId = approveIntoAccountId,
+                        onApproveIntoChange = { approveIntoAccountId = it }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { showDeleteDuplicatesConfirm = true },
+                        enabled = duplicatePending.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        shape = AppShapes.Card,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Delete duplicates (${duplicatePending.size})", fontSize = 12.sp, maxLines = 1)
+                    }
+                    Button(
+                        onClick = { showApproveAllConfirm = true },
+                        enabled = matchingPending.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        shape = AppShapes.Card,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
                     ) {
                         Icon(Icons.Default.DoneAll, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Approve All", fontWeight = FontWeight.Bold)
+                        Text("Approve all (${matchingPending.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
 
@@ -148,7 +214,7 @@ fun PendingTransactionsReviewSheet(
                         .fillMaxWidth()
                         .heightIn(max = 480.dp)
                 ) {
-                    items(pendingList, key = { it.id }) { pending ->
+                    items(matchingPending, key = { it.id }) { pending ->
                         PendingItemCard(
                             pending = pending,
                             categories = categories,
@@ -179,6 +245,64 @@ fun PendingTransactionsReviewSheet(
         }
     }
 
+    if (showApproveAllConfirm) {
+        val target = matchingPending
+        val intoAccount = accounts.firstOrNull { it.id == approveIntoAccountId }
+        AlertDialog(
+            onDismissRequest = { showApproveAllConfirm = false },
+            title = { Text("Approve ${target.size} transactions?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    buildString {
+                        append(if (bulkFilter.activeCount > 0) "Only the ${target.size} detected transactions matching your conditions" else "All ${target.size} detected transactions")
+                        append(" will be added to your statement")
+                        append(if (intoAccount != null) " under ${intoAccount.bankName.ifBlank { intoAccount.accountName }}." else " with their detected bank and category.")
+                        if (duplicatePending.isNotEmpty()) append(" ${duplicatePending.size} of them look like duplicates.")
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showApproveAllConfirm = false
+                        viewModel.approveAllPendingTransactions(target, approveIntoAccountId)
+                        if (target.size == pendingList.size) onDismiss()
+                    },
+                    enabled = target.isNotEmpty(),
+                    shape = AppShapes.Card
+                ) { Text("Approve ${target.size}") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showApproveAllConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showDeleteDuplicatesConfirm) {
+        val dupes = duplicatePending
+        AlertDialog(
+            onDismissRequest = { showDeleteDuplicatesConfirm = false },
+            title = { Text("Delete ${dupes.size} duplicates?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text("${dupes.size} detected transactions are already in your statement or repeat another detected message. They will be removed from review; the originals are kept.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDuplicatesConfirm = false
+                        viewModel.dismissPendingTransactions(dupes.map { it.id })
+                    },
+                    enabled = dupes.isNotEmpty(),
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = AppShapes.Card
+                ) { Text("Delete ${dupes.size}", color = MaterialTheme.colorScheme.onError) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDuplicatesConfirm = false }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showQuickCategoryDialog) {
         val parent = categories.firstOrNull { it.id == quickCategoryParentId }
         AlertDialog(
@@ -198,7 +322,7 @@ fun PendingTransactionsReviewSheet(
                         placeholder = { Text(if (parent != null) "e.g. Dining Out" else "e.g. Groceries") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     )
                 }
             },
@@ -216,7 +340,7 @@ fun PendingTransactionsReviewSheet(
                             showQuickCategoryDialog = false
                         }
                     },
-                    shape = RoundedCornerShape(10.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text("Add")
                 }
@@ -248,14 +372,7 @@ private fun PendingItemCard(
     var showRawMessage by remember { mutableStateOf(false) }
 
     val matchingStatementTx = remember(pending, allTransactions) {
-        allTransactions.firstOrNull { existing ->
-            val refMatch = !pending.referenceNumber.isNullOrBlank() && existing.referenceNumber.isNotBlank() &&
-                    existing.referenceNumber.equals(pending.referenceNumber, ignoreCase = true)
-            val dateAmountMatch = existing.transactionDate == pending.transactionDate &&
-                    Math.abs(existing.amount - pending.amount) < 0.01 &&
-                    existing.transactionType == pending.transactionType
-            refMatch || dateAmountMatch
-        }
+        allTransactions.firstOrNull { existing -> BulkReviewTools.matchesStatement(pending, existing) }
     }
 
     val isExpense = pending.transactionType == TransactionType.EXPENSE
@@ -268,7 +385,7 @@ private fun PendingItemCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -575,7 +692,7 @@ private fun PendingItemCard(
                 OutlinedButton(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text(
                         text = if (matchingStatementTx != null) "Dismiss Duplicate" else "Dismiss",
@@ -599,7 +716,7 @@ private fun PendingItemCard(
                     },
                     enabled = selectedAccount != null,
                     modifier = Modifier.weight(1.5f),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     colors = if (matchingStatementTx != null) ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.secondary
                     ) else ButtonDefaults.buttonColors()
@@ -611,4 +728,176 @@ private fun PendingItemCard(
             }
         }
     }
+}
+
+/**
+ * Conditions for bulk actions: bank, type, category, date range and amount range. Shared by the
+ * detected-transactions review and the official-expenses "Log all" dialog. "Approve into" is shown
+ * only when [onApproveIntoChange] is given; the type row only when [showType].
+ */
+@Composable
+internal fun BulkConditionsPanel(
+    filter: BulkReviewTools.PendingFilter,
+    onFilterChange: (BulkReviewTools.PendingFilter) -> Unit,
+    bankAccounts: List<AccountEntity>,
+    hasUnmatchedBank: Boolean,
+    categoryNames: List<String>,
+    allAccounts: List<AccountEntity> = emptyList(),
+    showType: Boolean = true,
+    approveIntoAccountId: Long? = null,
+    onApproveIntoChange: ((Long?) -> Unit)? = null
+) {
+    val accountsInList = bankAccounts
+    val hasUnmatched = hasUnmatchedBank
+
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+        shape = AppShapes.Card,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            ConditionLabel("Bank")
+            ChipRow {
+                FilterChip(selected = filter.accountId == null, onClick = { onFilterChange(filter.copy(accountId = null)) }, label = { Text("Any", fontSize = 12.sp) })
+                accountsInList.forEach { acc ->
+                    FilterChip(
+                        selected = filter.accountId == acc.id,
+                        onClick = { onFilterChange(filter.copy(accountId = if (filter.accountId == acc.id) null else acc.id)) },
+                        label = { Text(acc.bankName.ifBlank { acc.accountName }, fontSize = 12.sp) }
+                    )
+                }
+                if (hasUnmatched) {
+                    val unmatched = BulkReviewTools.UNMATCHED_ACCOUNT
+                    FilterChip(
+                        selected = filter.accountId == unmatched,
+                        onClick = { onFilterChange(filter.copy(accountId = if (filter.accountId == unmatched) null else unmatched)) },
+                        label = { Text("Bank not detected", fontSize = 12.sp) }
+                    )
+                }
+            }
+
+            if (showType) {
+            ConditionLabel("Type")
+            ChipRow {
+                FilterChip(selected = filter.type == null, onClick = { onFilterChange(filter.copy(type = null)) }, label = { Text("Any", fontSize = 12.sp) })
+                FilterChip(
+                    selected = filter.type == TransactionType.EXPENSE,
+                    onClick = { onFilterChange(filter.copy(type = if (filter.type == TransactionType.EXPENSE) null else TransactionType.EXPENSE)) },
+                    label = { Text("Debit", fontSize = 12.sp) }
+                )
+                FilterChip(
+                    selected = filter.type == TransactionType.INCOME,
+                    onClick = { onFilterChange(filter.copy(type = if (filter.type == TransactionType.INCOME) null else TransactionType.INCOME)) },
+                    label = { Text("Credit", fontSize = 12.sp) }
+                )
+            }
+            }
+
+            if (categoryNames.isNotEmpty()) {
+                ConditionLabel("Category")
+                ChipRow {
+                    FilterChip(selected = filter.categoryName == null, onClick = { onFilterChange(filter.copy(categoryName = null)) }, label = { Text("Any", fontSize = 12.sp) })
+                    categoryNames.forEach { name ->
+                        val isSel = filter.categoryName.equals(name, ignoreCase = true)
+                        FilterChip(
+                            selected = isSel,
+                            onClick = { onFilterChange(filter.copy(categoryName = if (isSel) null else name)) },
+                            label = { Text(name, fontSize = 12.sp) }
+                        )
+                    }
+                }
+            }
+
+            ConditionLabel("Date range (YYYY-MM-DD)")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConditionField(filter.dateFrom, "From", Modifier.weight(1f), isError = filter.dateFrom.isNotBlank() && !BulkReviewTools.isValidDate(filter.dateFrom)) {
+                    onFilterChange(filter.copy(dateFrom = it))
+                }
+                ConditionField(filter.dateTo, "To", Modifier.weight(1f), isError = filter.dateTo.isNotBlank() && !BulkReviewTools.isValidDate(filter.dateTo)) {
+                    onFilterChange(filter.copy(dateTo = it))
+                }
+            }
+
+            ConditionLabel("Amount range (₹)")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ConditionField(filter.minAmount, "Min", Modifier.weight(1f), isError = filter.minAmount.isNotBlank() && filter.minAmount.toDoubleOrNull() == null, numeric = true) {
+                    onFilterChange(filter.copy(minAmount = it))
+                }
+                ConditionField(filter.maxAmount, "Max", Modifier.weight(1f), isError = filter.maxAmount.isNotBlank() && filter.maxAmount.toDoubleOrNull() == null, numeric = true) {
+                    onFilterChange(filter.copy(maxAmount = it))
+                }
+            }
+
+            if (onApproveIntoChange != null) {
+            ConditionLabel("Approve into")
+            ChipRow {
+                FilterChip(selected = approveIntoAccountId == null, onClick = { onApproveIntoChange(null) }, label = { Text("Detected bank", fontSize = 12.sp) })
+                allAccounts.forEach { acc ->
+                    FilterChip(
+                        selected = approveIntoAccountId == acc.id,
+                        onClick = { onApproveIntoChange(if (approveIntoAccountId == acc.id) null else acc.id) },
+                        label = { Text(acc.bankName.ifBlank { acc.accountName }, fontSize = 12.sp) }
+                    )
+                }
+            }
+            }
+
+            if (filter.activeCount > 0) {
+                TextButton(onClick = { onFilterChange(BulkReviewTools.PendingFilter()) }) {
+                    Text("Clear conditions", color = MaterialTheme.colorScheme.error)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConditionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun ChipRow(content: @Composable RowScope.() -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content
+    )
+}
+
+@Composable
+private fun ConditionField(
+    value: String,
+    label: String,
+    modifier: Modifier,
+    isError: Boolean,
+    numeric: Boolean = false,
+    onChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label, fontSize = 12.sp) },
+        singleLine = true,
+        isError = isError,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = if (numeric) androidx.compose.ui.text.input.KeyboardType.Decimal else androidx.compose.ui.text.input.KeyboardType.Number
+        ),
+        shape = AppShapes.Card,
+        textStyle = MaterialTheme.typography.bodySmall,
+        modifier = modifier
+    )
 }

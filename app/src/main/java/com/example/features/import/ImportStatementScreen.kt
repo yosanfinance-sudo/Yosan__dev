@@ -76,7 +76,10 @@ fun ImportStatementScreen(
     var customText by remember { mutableStateOf("") }
     var skipDuplicates by remember { mutableStateOf(true) }
     var selectedFileName by remember { mutableStateOf<String?>(null) }
+    // The bank/account the user picked for this statement. Never defaulted: import stays
+    // disabled until the user chooses one (detection only suggests).
     var selectedAccountId by remember { mutableStateOf<Long?>(null) }
+    var selectedNewBankName by remember { mutableStateOf<String?>(null) }
     var selectedPdfUri by remember { mutableStateOf<Uri?>(null) }
     var pdfDocPages by remember { mutableStateOf<List<Bitmap>>(emptyList()) }
     var currentPdfPage by remember { mutableIntStateOf(0) }
@@ -100,14 +103,20 @@ fun ImportStatementScreen(
         }
     }
 
-    LaunchedEffect(previewResult?.detectedBank) {
+    // Detected bank or file name only suggest an account; the user still has to confirm it
+    val suggestedAccountId = remember(selectedFileName, previewResult?.detectedBank, accounts) {
         val bank = previewResult?.detectedBank
-        if (bank != null && bank != SupportedBank.UNKNOWN) {
-            val existing = accounts.firstOrNull { it.bankName.equals(bank.displayName, ignoreCase = true) }
-            if (existing != null && selectedAccountId == null) {
-                selectedAccountId = existing.id
+        val byBank = if (bank != null && bank != SupportedBank.UNKNOWN) {
+            accounts.firstOrNull { it.bankName.equals(bank.displayName, ignoreCase = true) }
+        } else null
+        val name = selectedFileName
+        val byFileName = if (name != null) {
+            accounts.firstOrNull { acc ->
+                (acc.bankName.isNotBlank() && name.contains(acc.bankName, ignoreCase = true)) ||
+                    (acc.accountName.isNotBlank() && name.contains(acc.accountName, ignoreCase = true))
             }
-        }
+        } else null
+        (byBank ?: byFileName)?.id
     }
     val statementImports by viewModel.statementImports.collectAsState()
     val isPasswordPromptRequired by viewModel.isPasswordPromptRequired.collectAsState()
@@ -160,23 +169,10 @@ fun ImportStatementScreen(
         }
     }
 
-    // Auto-detect account from file name when file is selected
-    LaunchedEffect(selectedFileName, accounts) {
-        if (accounts.isNotEmpty()) {
-            if (selectedFileName != null) {
-                val matched = accounts.firstOrNull { acc ->
-                    selectedFileName!!.contains(acc.bankName, ignoreCase = true) ||
-                    selectedFileName!!.contains(acc.accountName, ignoreCase = true)
-                }
-                if (matched != null) {
-                    selectedAccountId = matched.id
-                } else if (selectedAccountId == null || accounts.none { it.id == selectedAccountId }) {
-                    selectedAccountId = accounts.firstOrNull()?.id
-                }
-            } else if (selectedAccountId == null || accounts.none { it.id == selectedAccountId }) {
-                selectedAccountId = accounts.firstOrNull()?.id
-            }
-        }
+    // A new file needs its own bank choice
+    LaunchedEffect(selectedFileName) {
+        selectedAccountId = null
+        selectedNewBankName = null
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -256,7 +252,7 @@ fun ImportStatementScreen(
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = AppShapes.Card,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -321,7 +317,7 @@ fun ImportStatementScreen(
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                             .spotlightTarget(SpotlightStep.IMPORT_STATEMENT)
                             .tourAnchor("import_upload")
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(AppShapes.Card),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f))
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -394,7 +390,7 @@ fun ImportStatementScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp)
-                                .clip(RoundedCornerShape(16.dp)),
+                                .clip(AppShapes.Card),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
@@ -445,7 +441,7 @@ fun ImportStatementScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(260.dp)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(AppShapes.Card)
                                             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -464,7 +460,7 @@ fun ImportStatementScreen(
                                             FilledTonalButton(
                                                 onClick = { if (currentPdfPage > 0) currentPdfPage-- },
                                                 enabled = currentPdfPage > 0,
-                                                shape = RoundedCornerShape(10.dp),
+                                                shape = AppShapes.Card,
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
                                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous Page", modifier = Modifier.size(16.dp))
@@ -482,7 +478,7 @@ fun ImportStatementScreen(
                                             FilledTonalButton(
                                                 onClick = { if (currentPdfPage < pdfDocPages.size - 1) currentPdfPage++ },
                                                 enabled = currentPdfPage < pdfDocPages.size - 1,
-                                                shape = RoundedCornerShape(10.dp),
+                                                shape = AppShapes.Card,
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
                                                 Text("Next")
@@ -496,7 +492,7 @@ fun ImportStatementScreen(
                                     Card(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(12.dp)),
+                                            .clip(AppShapes.Card),
                                         colors = CardDefaults.cardColors(containerColor = Color.White),
                                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                                     ) {
@@ -577,7 +573,7 @@ fun ImportStatementScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .clip(RoundedCornerShape(16.dp)),
+                            .clip(AppShapes.Card),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
                     ) {
@@ -595,7 +591,7 @@ fun ImportStatementScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(100.dp),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = AppShapes.Card
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Button(
@@ -621,7 +617,7 @@ fun ImportStatementScreen(
                             // 4a. Detected Bank & Override Selector
                             Card(
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.Card,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -663,8 +659,12 @@ fun ImportStatementScreen(
                                                 onClick = {
                                                     HapticHelper.vibrateClick(context)
                                                     viewModel.setManualBankOverride(bankEnum)
-                                                    val matched = accounts.firstOrNull { it.bankName.equals(bankLabel, ignoreCase = true) }
+                                                    val matched = accounts.firstOrNull {
+                                                        it.bankName.equals(bankLabel, ignoreCase = true) ||
+                                                            it.bankName.equals(bankEnum.displayName, ignoreCase = true)
+                                                    }
                                                     selectedAccountId = matched?.id
+                                                    selectedNewBankName = if (matched == null) bankEnum.displayName else null
                                                 },
                                                 label = { Text(bankLabel) },
                                                 leadingIcon = if (isSelected) {
@@ -678,7 +678,94 @@ fun ImportStatementScreen(
 
                             Spacer(modifier = Modifier.height(10.dp))
 
-
+                            // 4b. Bank account the statement belongs to (required, never defaulted)
+                            val hasBankChoice = selectedAccountId != null || selectedNewBankName != null
+                            Card(
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                shape = AppShapes.Card,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (hasBankChoice) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.error.copy(alpha = 0.6f)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text(
+                                        text = "Select bank account *",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (hasBankChoice) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error
+                                    )
+                                    val suggested = accounts.firstOrNull { it.id == suggestedAccountId }
+                                    Text(
+                                        text = when {
+                                            hasBankChoice -> "Transactions will be imported into the selected account."
+                                            suggested != null -> "Suggested: ${suggested.bankName.ifBlank { suggested.accountName }}. Tap it to confirm."
+                                            else -> "Choose which bank this statement is from before importing."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    val detected = preview.detectedBank
+                                    val detectedHasAccount = detected == SupportedBank.UNKNOWN ||
+                                        accounts.any { it.bankName.equals(detected.displayName, ignoreCase = true) }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        accounts.forEach { acc ->
+                                            val isChosen = selectedAccountId == acc.id
+                                            val label = acc.bankName.ifBlank { acc.accountName }
+                                            FilterChip(
+                                                selected = isChosen,
+                                                onClick = {
+                                                    HapticHelper.vibrateClick(context)
+                                                    selectedAccountId = if (isChosen) null else acc.id
+                                                    selectedNewBankName = null
+                                                },
+                                                label = { Text(if (acc.id == suggestedAccountId && !isChosen) "$label (suggested)" else label) },
+                                                leadingIcon = if (isChosen) {
+                                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                                } else null
+                                            )
+                                        }
+                                        if (!detectedHasAccount) {
+                                            val isChosen = selectedNewBankName.equals(detected.displayName, ignoreCase = true)
+                                            FilterChip(
+                                                selected = isChosen,
+                                                onClick = {
+                                                    HapticHelper.vibrateClick(context)
+                                                    selectedAccountId = null
+                                                    selectedNewBankName = if (isChosen) null else detected.displayName
+                                                },
+                                                label = { Text("New account: ${detected.displayName}") },
+                                                leadingIcon = {
+                                                    Icon(if (isChosen) Icons.Default.Check else Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                                }
+                                            )
+                                        }
+                                        val pendingNewBank = selectedNewBankName
+                                        if (pendingNewBank != null && !pendingNewBank.equals(detected.displayName, ignoreCase = true)) {
+                                            FilterChip(
+                                                selected = true,
+                                                onClick = { selectedNewBankName = null },
+                                                label = { Text("New account: $pendingNewBank") },
+                                                leadingIcon = { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                            )
+                                        }
+                                    }
+                                    if (accounts.isEmpty() && detectedHasAccount && selectedNewBankName == null) {
+                                        Text(
+                                            text = "No bank accounts yet: pick the bank format above to create one.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
 
                             Spacer(modifier = Modifier.height(10.dp))
 
@@ -698,24 +785,27 @@ fun ImportStatementScreen(
 
                             Button(
                                 onClick = {
-                                    val currentBankLabel = preview.detectedBank.displayName
-                                    if (selectedAccountId != null) {
+                                    val chosenAccount = accounts.firstOrNull { it.id == selectedAccountId }
+                                    val newBank = selectedNewBankName
+                                    if (chosenAccount != null) {
                                         viewModel.confirmImport(
                                             skipDuplicates = skipDuplicates,
-                                            targetAccountId = selectedAccountId!!,
+                                            targetAccountId = chosenAccount.id,
+                                            bankName = chosenAccount.bankName.ifBlank { chosenAccount.accountName },
                                             onComplete = onImportSuccess
                                         )
-                                    } else {
-                                        viewModel.ensureAccountForBank(currentBankLabel) { newAccId ->
+                                    } else if (newBank != null) {
+                                        viewModel.ensureAccountForBank(newBank) { newAccId ->
                                             viewModel.confirmImport(
                                                 skipDuplicates = skipDuplicates,
                                                 targetAccountId = newAccId,
+                                                bankName = newBank,
                                                 onComplete = onImportSuccess
                                             )
                                         }
                                     }
                                 },
-                                enabled = !isImporting && preview.validRows.isNotEmpty(),
+                                enabled = !isImporting && preview.validRows.isNotEmpty() && hasBankChoice,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp),
@@ -726,7 +816,10 @@ fun ImportStatementScreen(
                                 } else {
                                     Icon(Icons.Default.Check, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Confirm & Import ${preview.validRows.size} Transactions", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (hasBankChoice) "Confirm & Import ${preview.validRows.size} Transactions" else "Select a bank account to import",
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
 
@@ -1059,7 +1152,7 @@ fun ImportRowPreviewCard(row: ParsedImportRow, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp)),
+            .clip(AppShapes.Card),
         colors = CardDefaults.cardColors(
             containerColor = if (row.isDuplicate) OutstandingAmber.copy(alpha = 0.1f) else MaterialTheme.colorScheme.surface
         ),
@@ -1362,7 +1455,7 @@ fun StatementImportHistoryCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(AppShapes.Card)
             .clickable { expanded = !expanded },
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -1390,7 +1483,7 @@ fun StatementImportHistoryCard(
 
                 Surface(
                     color = IncomeGreen.copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text(
                         text = "Imported",

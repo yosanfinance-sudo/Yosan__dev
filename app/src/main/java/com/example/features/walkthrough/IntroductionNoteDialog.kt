@@ -1,5 +1,7 @@
 package com.example.features.walkthrough
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -38,7 +40,7 @@ fun IntroductionNoteDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .fillMaxHeight(0.88f)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(AppShapes.Card)
                 .testTag("introduction_note_dialog"),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
@@ -122,7 +124,7 @@ fun IntroductionNoteDialog(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = AppShapes.Card
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
@@ -168,7 +170,7 @@ fun IntroductionNoteDialog(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = AppShapes.Card
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
@@ -201,7 +203,7 @@ fun IntroductionNoteDialog(
                     // Privacy note
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         color = LendingIndigo.copy(alpha = 0.08f),
                         border = BorderStroke(1.dp, LendingIndigo.copy(alpha = 0.25f))
                     ) {
@@ -259,7 +261,7 @@ fun IntroductionNoteDialog(
                     Button(
                         onClick = onGetStarted,
                         modifier = Modifier.fillMaxWidth().testTag("intro_get_started_btn"),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Text("Get started", fontWeight = FontWeight.Bold)
                     }
@@ -267,7 +269,7 @@ fun IntroductionNoteDialog(
                     TextButton(
                         onClick = onSkip,
                         modifier = Modifier.fillMaxWidth().testTag("intro_skip_btn"),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Text("Skip", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }

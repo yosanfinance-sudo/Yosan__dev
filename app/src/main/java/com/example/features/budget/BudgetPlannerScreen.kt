@@ -213,7 +213,7 @@ fun BudgetPlannerScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Surface(
                                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                        shape = RoundedCornerShape(10.dp)
+                                        shape = AppShapes.Card
                                     ) {
                                         Text(
                                             text = "${budgetOverview.categoryBreakdowns.size}",
@@ -250,7 +250,7 @@ fun BudgetPlannerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 ) {
@@ -348,7 +348,7 @@ fun BudgetPlannerScreen(
                                     }
                                 },
                                 singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.Card,
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(50.dp)
@@ -360,7 +360,7 @@ fun BudgetPlannerScreen(
                                     showSetBudgetDialog = true
                                 },
                                 modifier = Modifier.height(50.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.Card,
                                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                                 contentPadding = PaddingValues(horizontal = 14.dp)
                             ) {
@@ -459,7 +459,7 @@ fun BudgetPlannerScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 6.dp),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = AppShapes.Card,
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
                             ),
@@ -490,7 +490,7 @@ fun BudgetPlannerScreen(
                                         HapticHelper.vibrateClick(context)
                                         viewModel.copyBudgetsFromPreviousMonth(selectedMonth)
                                     },
-                                    shape = RoundedCornerShape(10.dp)
+                                    shape = AppShapes.Card
                                 ) {
                                     Text("Copy Prev")
                                 }
@@ -540,7 +540,7 @@ fun BudgetPlannerScreen(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         ),
-                        shape = RoundedCornerShape(16.dp)
+                        shape = AppShapes.Card
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Row(
@@ -602,7 +602,7 @@ fun BudgetPlannerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
@@ -625,7 +625,7 @@ fun BudgetPlannerScreen(
                                     HapticHelper.vibrateClick(context)
                                     viewModel.copyBudgetsFromPreviousMonth(selectedMonth)
                                 },
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Text("Copy")
                             }
@@ -658,7 +658,7 @@ fun BudgetPlannerScreen(
                             Surface(
                                 modifier = Modifier.weight(1f),
                                 color = IncomeGreen.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text("On Track", color = IncomeGreen, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -668,7 +668,7 @@ fun BudgetPlannerScreen(
                             Surface(
                                 modifier = Modifier.weight(1f),
                                 color = OutstandingAmber.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text("Nearing Limit", color = OutstandingAmber, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -678,7 +678,7 @@ fun BudgetPlannerScreen(
                             Surface(
                                 modifier = Modifier.weight(1f),
                                 color = ExpenseRed.copy(alpha = 0.12f),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
                                     Text("Exceeded", color = ExpenseRed, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
@@ -780,7 +780,7 @@ fun CategoryBudgetCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(AppShapes.Card)
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick
@@ -1018,7 +1018,7 @@ fun SetBudgetDialog(
                     label = { Text("Monthly Budget Amount") },
                     prefix = { Text("₹ ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     isError = errorMessage != null,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
@@ -1076,7 +1076,7 @@ fun SetBudgetDialog(
                     val targetMonth = if (isRecurring) "DEFAULT" else selectedMonth
                     onSave(cat.id, selectedSubcat?.id, targetMonth, amt, alertThreshold, false)
                 },
-                shape = RoundedCornerShape(10.dp)
+                shape = AppShapes.Card
             ) {
                 Text("Save Target")
             }

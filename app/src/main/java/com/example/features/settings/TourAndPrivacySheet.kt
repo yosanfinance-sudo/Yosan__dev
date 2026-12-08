@@ -1,5 +1,7 @@
 package com.example.features.settings
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -56,7 +58,7 @@ fun TourAndPrivacySheet(
                 Spacer(modifier = Modifier.height(12.dp))
                 Button(
                     onClick = onTakeTour,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("take_tour_button")
@@ -81,7 +83,7 @@ fun TourAndPrivacySheet(
                 Spacer(modifier = Modifier.height(8.dp))
                 OutlinedButton(
                     onClick = onOpenPrivacyNote,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("privacy_note_button")
@@ -95,7 +97,7 @@ fun TourAndPrivacySheet(
 private fun SheetSection(icon: ImageVector, title: String, content: @Composable ColumnScope.() -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        shape = RoundedCornerShape(16.dp),
+        shape = AppShapes.Card,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier.fillMaxWidth()
     ) {

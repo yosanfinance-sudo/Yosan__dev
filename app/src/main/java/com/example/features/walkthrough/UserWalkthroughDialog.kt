@@ -1,5 +1,7 @@
 package com.example.features.walkthrough
 
+import com.example.ui.theme.AppShapes
+
 import com.example.ui.theme.CobaltBlue
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -318,7 +320,7 @@ fun UserWalkthroughDialog(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.90f)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(AppShapes.Card)
                 .testTag("user_walkthrough_dialog"),
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp,
@@ -406,7 +408,7 @@ fun UserWalkthroughDialog(
                                 .fillMaxWidth()
                                 .padding(vertical = 6.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
                                 Text(
@@ -486,7 +488,7 @@ fun UserWalkthroughDialog(
                             if (currentModuleIndex > 0) currentModuleIndex--
                         },
                         enabled = currentModuleIndex > 0,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
@@ -502,7 +504,7 @@ fun UserWalkthroughDialog(
                                 currentModuleIndex++
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         colors = ButtonDefaults.buttonColors(containerColor = currentModule.iconTint)
                     ) {
                         Text(if (isLastModule) "Finish" else "Next", fontWeight = FontWeight.Bold)

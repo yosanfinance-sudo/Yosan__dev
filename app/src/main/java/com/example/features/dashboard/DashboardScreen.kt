@@ -289,7 +289,7 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
                     .tourAnchor("dashboard_balances")
-                    .clip(RoundedCornerShape(20.dp)),
+                    .clip(AppShapes.Card),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 elevation = CardDefaults.cardElevation(defaultElevation = if (LocalFloatingEffectEnabled.current) 3.dp else 0.dp)
@@ -303,7 +303,7 @@ fun DashboardScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Surface(
                                 color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.Card,
                                 modifier = Modifier.size(38.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -358,11 +358,11 @@ fun DashboardScreen(
                             items(accountsList, key = { it.id }) { acc ->
                                 Surface(
                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = AppShapes.Card,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                                     modifier = Modifier
                                         .width(160.dp)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             com.example.utils.HapticHelper.vibrateClick(context)
                                             viewModel.setAccountFilter(acc.id)
@@ -442,7 +442,7 @@ fun DashboardScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
                     .tourAnchor("dashboard_budget_card")
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(AppShapes.Card)
                     .clickable {
                         com.example.utils.HapticHelper.vibrateClick(context)
                         onNavigateToBudget()
@@ -571,7 +571,7 @@ fun DashboardScreen(
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 6.dp)
 
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             com.example.utils.HapticHelper.vibrateClick(context)
                                             viewModel.setAccountFilter(cashAccount?.id ?: -999L)
@@ -590,7 +590,7 @@ fun DashboardScreen(
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Surface(
                                                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.12f),
-                                                    shape = RoundedCornerShape(12.dp),
+                                                    shape = AppShapes.Card,
                                                     modifier = Modifier.size(40.dp)
                                                 ) {
                                                     Box(contentAlignment = Alignment.Center) {
@@ -703,7 +703,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             HapticHelper.vibrateClick(context)
                                             onNavigateToPersonalExpenses()
@@ -809,7 +809,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             HapticHelper.vibrateClick(context)
                                             onNavigateToCompanyExpenses()
@@ -961,7 +961,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             HapticHelper.vibrateClick(context)
                                             onNavigateToLending()
@@ -1069,7 +1069,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             HapticHelper.vibrateClick(context)
                                             onNavigateToBorrowing()
@@ -1184,7 +1184,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             HapticHelper.vibrateClick(context)
                                             onNavigateToInvestments()
@@ -1264,7 +1264,7 @@ fun DashboardScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                                        .clip(RoundedCornerShape(20.dp))
+                                        .clip(AppShapes.Card)
                                         .clickable {
                                             HapticHelper.vibrateClick(context)
                                             onNavigateToTransfers()
@@ -1408,7 +1408,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .clip(AppShapes.Card)
                         .clickable {
                             HapticHelper.vibrateClick(context)
                             showEmptyTrackers = !showEmptyTrackers
@@ -1527,10 +1527,10 @@ fun ActionChip(
 ) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(AppShapes.Card)
             .clickable { onClick() },
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(20.dp),
+        shape = AppShapes.Card,
         shadowElevation = 1.dp,
         border = CardDefaults.outlinedCardBorder()
     ) {
@@ -1567,7 +1567,7 @@ fun InsightCard(
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(12.dp),
+        shape = AppShapes.Card,
         shadowElevation = 1.dp,
         modifier = modifier.fillMaxWidth()
     ) {

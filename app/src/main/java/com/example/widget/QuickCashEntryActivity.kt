@@ -1,5 +1,7 @@
 package com.example.widget
 
+import com.example.ui.theme.AppShapes
+
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -689,7 +691,7 @@ fun QuickCashBottomSheetContent(
                         )
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -713,7 +715,7 @@ fun QuickCashBottomSheetContent(
                                     String.format(Locale.getDefault(), "%.2f", updated)
                                 }
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                         ) {
                             Text(
@@ -745,7 +747,7 @@ fun QuickCashBottomSheetContent(
                                 contentDescription = null
                             )
                         },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = false,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -764,7 +766,7 @@ fun QuickCashBottomSheetContent(
                     value = description,
                     onValueChange = { description = it },
                     label = { Text("Description (e.g. Food, Travel, Salary)") },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -871,7 +873,7 @@ fun QuickCashBottomSheetContent(
                                     selectedAccountId = acc.id
                                 },
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -918,7 +920,7 @@ fun QuickCashBottomSheetContent(
                                     selectedAccountId = acc.id
                                 },
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -957,7 +959,7 @@ fun QuickCashBottomSheetContent(
                                     targetAccountId = acc.id
                                 },
                                 color = if (isSelected) TransferSlate else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -982,7 +984,7 @@ fun QuickCashBottomSheetContent(
                     value = notes,
                     onValueChange = { notes = it },
                     label = { Text("Notes (Optional)") },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 2
                 )
@@ -1014,7 +1016,7 @@ fun QuickCashBottomSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = AppShapes.Card,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.primary,
                         disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,

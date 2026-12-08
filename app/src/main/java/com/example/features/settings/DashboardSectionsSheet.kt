@@ -1,5 +1,7 @@
 package com.example.features.settings
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
@@ -32,7 +34,7 @@ import kotlin.math.roundToInt
 
 /**
  * Settings > Dashboard sections: reorder with the drag handle, show or hide with the switch,
- * reset to the default layout. The preview at the top shows the Dashboard order as you edit.
+ * reset to the default layout.
  *
  * Saved in the same "ID:enabled,..." string as before ([DashboardCardConfigManager.serialize]),
  * once a drag ends or a switch changes, not on every step of a drag.
@@ -59,11 +61,6 @@ fun DashboardSectionsSheet(
     val dropIndex = draggingIndex?.let { from ->
         (from + (dragOffset / rowHeightPx).roundToInt()).coerceIn(0, cards.lastIndex)
     }
-    val previewOrder = remember(cards, draggingIndex, dropIndex) {
-        val from = draggingIndex
-        if (from != null && dropIndex != null) DashboardCardConfigManager.move(cards, from, dropIndex) else cards
-    }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -96,8 +93,6 @@ fun DashboardSectionsSheet(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            DashboardPreview(previewOrder)
-            Spacer(modifier = Modifier.height(16.dp))
 
             cards.forEachIndexed { index, item ->
                 val isDragging = draggingIndex == index
@@ -169,65 +164,11 @@ fun DashboardSectionsSheet(
             Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = onDismiss,
-                shape = RoundedCornerShape(14.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
             ) { Text("Done") }
-        }
-    }
-}
-
-/** A miniature of the Dashboard: the shown sections, top to bottom, in their current order. */
-@Composable
-private fun DashboardPreview(cards: List<DashboardCardItem>) {
-    val shown = cards.filter { it.isEnabled }
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("dashboard_sections_preview")
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                "PREVIEW",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            if (shown.isEmpty()) {
-                Text(
-                    "Every section is hidden: the Dashboard shows only your balance.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            shown.forEach { item ->
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                ) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Icon(item.type.icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(14.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(item.type.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -243,7 +184,7 @@ private fun SectionRow(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(14.dp),
+        shape = AppShapes.Card,
         border = BorderStroke(
             if (isDragging) 1.5.dp else 1.dp,
             if (isDragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
@@ -251,7 +192,7 @@ private fun SectionRow(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .then(if (isDragging) Modifier.shadow(6.dp, RoundedCornerShape(14.dp)) else Modifier)
+            .then(if (isDragging) Modifier.shadow(6.dp, AppShapes.Card) else Modifier)
             .testTag("dashboard_section_${item.type.id}")
     ) {
         Row(

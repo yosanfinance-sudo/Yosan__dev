@@ -1,5 +1,7 @@
 package com.example.features.sync
 
+import com.example.ui.theme.AppShapes
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -130,7 +132,7 @@ fun ExcelSyncScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = AppShapes.Card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -277,7 +279,7 @@ fun ExcelSyncScreen(
                         }
 
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             color = when {
                                 syncStatus.contains("success", true) || syncStatus.contains("completed", true) -> IncomeGreen.copy(alpha = 0.15f)
                                 syncStatus.contains("conflict", true) -> OutstandingAmber.copy(alpha = 0.15f)
@@ -315,7 +317,7 @@ fun ExcelSyncScreen(
                             },
                             enabled = !isSyncing,
                             modifier = Modifier.weight(1.2f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                         ) {
                             Icon(Icons.Default.Sync, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -334,7 +336,7 @@ fun ExcelSyncScreen(
                                 createFileLauncher.launch("transactions_backup.xlsx")
                             },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         ) {
                             Icon(Icons.Default.AddBox, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
@@ -354,7 +356,7 @@ fun ExcelSyncScreen(
                                 },
                                 enabled = !isSyncing,
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -376,7 +378,7 @@ fun ExcelSyncScreen(
                                     }
                                 },
                                 modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
@@ -392,7 +394,7 @@ fun ExcelSyncScreen(
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = AppShapes.Card,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
@@ -445,7 +447,7 @@ fun ExcelSyncScreen(
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         singleLine = true
                     )
 
@@ -501,7 +503,7 @@ fun ExcelSyncScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(AppShapes.Card)
                                 .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
                                 .padding(1.dp)
                         ) {
@@ -629,7 +631,7 @@ fun ConflictResolutionCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, OutstandingAmber.copy(alpha = 0.5f))
     ) {
@@ -649,7 +651,7 @@ fun ConflictResolutionCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), AppShapes.Card)
                         .padding(10.dp)
                 ) {
                     Text(
@@ -678,7 +680,7 @@ fun ConflictResolutionCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), AppShapes.Card)
                         .padding(10.dp)
                 ) {
                     Text(

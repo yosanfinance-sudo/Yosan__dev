@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -61,7 +63,7 @@ fun FilterSheet(
                 }
                 Button(
                     onClick = onApply,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)
                 ) {
                     Text(if (activeCount > 0) "Apply ($activeCount)" else "Apply", fontWeight = FontWeight.SemiBold)

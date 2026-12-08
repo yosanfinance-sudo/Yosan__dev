@@ -431,7 +431,7 @@ fun AddTransactionSheet(
                     }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                shape = RoundedCornerShape(14.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("amount_input"),
@@ -477,7 +477,7 @@ fun AddTransactionSheet(
                     onValueChange = { },
                     label = { Text("Date") },
                     leadingIcon = { Icon(Icons.Default.CalendarToday, contentDescription = null) },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = false,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -499,7 +499,7 @@ fun AddTransactionSheet(
                         value = description,
                         onValueChange = { description = it },
                         label = { Text("Description (e.g. Food, Travel, Salary)") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("description_input"),
@@ -681,7 +681,7 @@ fun AddTransactionSheet(
                             label = { Text("Advance Inflow ID (Unique, Auto-assigned)") },
                             placeholder = { Text("e.g. ADV-1") },
                             leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true
                         )
@@ -694,7 +694,7 @@ fun AddTransactionSheet(
                         onValueChange = { personName = it },
                         label = { Text("Borrower / Person Name") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -705,7 +705,7 @@ fun AddTransactionSheet(
                         label = { Text("Phone Number (Optional)") },
                         leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -715,7 +715,7 @@ fun AddTransactionSheet(
                         onValueChange = { lendId = it },
                         label = { Text("Lend ID (Unique, Auto-assigned)") },
                         leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null, tint = LendingIndigo) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -756,7 +756,7 @@ fun AddTransactionSheet(
                             onValueChange = { },
                             label = { Text("Expected Repayment Date (Optional)") },
                             leadingIcon = { Icon(Icons.Default.Event, contentDescription = null) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = false,
                             colors = OutlinedTextFieldDefaults.colors(
@@ -775,7 +775,7 @@ fun AddTransactionSheet(
                         onValueChange = { personName = it },
                         label = { Text("Lender / Person Name") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -786,7 +786,7 @@ fun AddTransactionSheet(
                         label = { Text("Phone Number (Optional)") },
                         leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -796,7 +796,7 @@ fun AddTransactionSheet(
                         onValueChange = { borrowId = it },
                         label = { Text("Borrow ID (Unique, Auto-assigned)") },
                         leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null, tint = OutstandingAmber) },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -837,7 +837,7 @@ fun AddTransactionSheet(
                             onValueChange = { },
                             label = { Text("Expected Repayment Date (Optional)") },
                             leadingIcon = { Icon(Icons.Default.Event, contentDescription = null) },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth(),
                             enabled = false,
                             colors = OutlinedTextFieldDefaults.colors(
@@ -855,7 +855,7 @@ fun AddTransactionSheet(
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Info, contentDescription = "Info", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
@@ -873,7 +873,7 @@ fun AddTransactionSheet(
                         value = investmentName,
                         onValueChange = { investmentName = it },
                         label = { Text("Investment Name / Type (e.g., Mutual Funds, HDFC FD)") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -884,7 +884,7 @@ fun AddTransactionSheet(
                         value = description,
                         onValueChange = { description = it },
                         label = { Text("Reason (e.g. Office Cab, Dinner with client, Train travel)") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -893,7 +893,7 @@ fun AddTransactionSheet(
                         value = companyCategory,
                         onValueChange = { companyCategory = it },
                         label = { Text("Category (Travel, Food, Cab, Office)") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -902,7 +902,7 @@ fun AddTransactionSheet(
                         value = companyName,
                         onValueChange = { companyName = it },
                         label = { Text("Company Name") },
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -957,7 +957,7 @@ fun AddTransactionSheet(
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.SyncAlt, contentDescription = "Transfer", tint = TransferSlate, modifier = Modifier.size(20.dp))
@@ -976,9 +976,9 @@ fun AddTransactionSheet(
                         items(accounts) { acc ->
                             val isSelected = selectedAccountId == acc.id
                             Surface(
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { selectedAccountId = acc.id },
+                                modifier = Modifier.clip(AppShapes.Card).clickable { selectedAccountId = acc.id },
                                 color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Text(
                                     text = acc.accountName,
@@ -999,9 +999,9 @@ fun AddTransactionSheet(
                         items(accounts) { acc ->
                             val isSelected = targetAccountId == acc.id
                             Surface(
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { targetAccountId = acc.id },
+                                modifier = Modifier.clip(AppShapes.Card).clickable { targetAccountId = acc.id },
                                 color = if (isSelected) TransferSlate else MaterialTheme.colorScheme.surfaceVariant,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = AppShapes.Card
                             ) {
                                 Text(
                                     text = acc.accountName,
@@ -1033,12 +1033,12 @@ fun AddTransactionSheet(
                     items(accounts) { acc ->
                         val isSelected = selectedAccountId == acc.id
                         Surface(
-                            modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable {
+                            modifier = Modifier.clip(AppShapes.Card).clickable {
                                 HapticHelper.vibrateClick(context)
                                 selectedAccountId = acc.id
                             },
                             color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                            shape = RoundedCornerShape(10.dp)
+                            shape = AppShapes.Card
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1071,7 +1071,7 @@ fun AddTransactionSheet(
                 value = notes,
                 onValueChange = { notes = it },
                 label = { Text("Notes (Optional)") },
-                shape = RoundedCornerShape(14.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 2
             )

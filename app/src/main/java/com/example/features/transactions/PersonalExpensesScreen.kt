@@ -184,7 +184,7 @@ fun PersonalExpensesScreen(
                             }
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
@@ -193,7 +193,7 @@ fun PersonalExpensesScreen(
                     Button(
                         onClick = onAddExpenseClick,
                         modifier = Modifier.height(48.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         contentPadding = PaddingValues(horizontal = 14.dp)
                     ) {

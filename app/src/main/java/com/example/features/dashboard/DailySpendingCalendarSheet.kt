@@ -1,5 +1,7 @@
 package com.example.features.dashboard
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.animation.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -247,7 +249,7 @@ fun DailySpendingCalendarSheet(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(44.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(AppShapes.Card)
                                         .background(
                                             when {
                                                 isSelected -> MaterialTheme.colorScheme.primary
@@ -388,7 +390,7 @@ fun DailySpendingCalendarSheet(
             if (selectedDayTxs.isEmpty()) {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                    shape = RoundedCornerShape(14.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp)
                 ) {
                     Column(
@@ -434,7 +436,7 @@ fun DailySpendingCalendarSheet(
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(AppShapes.Card)
                                 .clickable { onTransactionClick(tx) },
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))

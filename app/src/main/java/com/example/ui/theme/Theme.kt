@@ -6,6 +6,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 
 private val DarkColorScheme = darkColorScheme(
     primary = CobaltBlue,
@@ -57,6 +60,23 @@ private val LightColorScheme = lightColorScheme(
     onError = Color.White
 )
 
+/**
+ * Shared corner tokens. Cards, list rows, dialogs and fields use [AppShapes.Card] so the app
+ * stays boxy; change the radius here to restyle every screen at once.
+ */
+object AppShapes {
+    val Small = RoundedCornerShape(6.dp)
+    val Card = RoundedCornerShape(8.dp)
+}
+
+private val YosanShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = AppShapes.Small,
+    medium = AppShapes.Card,
+    large = AppShapes.Card,
+    extraLarge = AppShapes.Card
+)
+
 @Composable
 fun FinanceManagerTheme(
     themeMode: String? = null,
@@ -89,6 +109,7 @@ fun FinanceManagerTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = typography,
+        shapes = YosanShapes,
         content = content
     )
 }

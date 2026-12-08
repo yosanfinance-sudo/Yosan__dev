@@ -451,7 +451,7 @@ fun BorrowSetCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp)),
+            .clip(AppShapes.Card),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -599,7 +599,7 @@ fun BorrowSetCard(
                 if (!summary.isSettled) {
                     OutlinedButton(
                         onClick = onAddSettlementClick,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AppShapes.Card,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                         modifier = Modifier.height(32.dp)
                     ) {

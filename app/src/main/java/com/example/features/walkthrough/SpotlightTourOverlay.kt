@@ -1,5 +1,7 @@
 package com.example.features.walkthrough
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -206,7 +208,7 @@ fun SpotlightTourOverlay(
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp)),
+                        .clip(AppShapes.Card),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -286,7 +288,7 @@ fun SpotlightTourOverlay(
 
                         // Pro-Tip / Hint Box
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -336,7 +338,7 @@ fun SpotlightTourOverlay(
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onBack()
                                         },
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = AppShapes.Card,
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                     ) {
                                         Text("Back", fontSize = 12.5.sp)
@@ -348,7 +350,7 @@ fun SpotlightTourOverlay(
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                         onNext()
                                     },
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = AppShapes.Card,
                                     colors = ButtonDefaults.buttonColors(containerColor = FilterSelectionBlue),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
                                 ) {

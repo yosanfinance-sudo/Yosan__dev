@@ -1,5 +1,7 @@
 package com.example.features.rules
 
+import com.example.ui.theme.AppShapes
+
 import com.example.features.walkthrough.tourAnchor
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -207,13 +209,13 @@ fun RulesScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        shape = RoundedCornerShape(16.dp)
+                        shape = AppShapes.Card
                     )
                     if (testResult != null) {
                         Spacer(modifier = Modifier.height(8.dp))
                         Surface(
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -278,7 +280,7 @@ fun RulesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 5.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = AppShapes.Card,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -307,7 +309,7 @@ fun RulesScreen(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Button(
                                     onClick = { viewModel.retypeCategories(transferReview.map { it.id }, CategoryType.EXPENSE) },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = AppShapes.Card
                                 ) { Text("Move to Expense") }
                             }
                         }
@@ -358,7 +360,7 @@ fun RulesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 5.dp),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = AppShapes.Card,
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -563,7 +565,7 @@ private fun CategoryCard(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize(),
-        shape = RoundedCornerShape(16.dp),
+        shape = AppShapes.Card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, if (expanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
@@ -786,7 +788,7 @@ private fun RuleEditorDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+        Surface(shape = AppShapes.Card, color = MaterialTheme.colorScheme.surface) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -802,7 +804,7 @@ private fun RuleEditorDialog(
                     value = keyword,
                     onValueChange = { keyword = it },
                     label = { Text("When description has (e.g. swiggy)") },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -924,7 +926,7 @@ private fun RuleEditorDialog(
                             val cat = selectedCategory ?: return@Button
                             if (keyword.isNotBlank()) onSave(keyword.trim(), cat, selectedSubcategory, active)
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         enabled = keyword.isNotBlank() && selectedCategory != null
                     ) {
                         Text("Save")
@@ -958,7 +960,7 @@ private fun CategoryEditorDialog(
     }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+        Surface(shape = AppShapes.Card, color = MaterialTheme.colorScheme.surface) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -972,7 +974,7 @@ private fun CategoryEditorDialog(
                     label = { Text("Name") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 )
                 if (!isSub) {
                     Spacer(modifier = Modifier.height(14.dp))
@@ -1022,7 +1024,7 @@ private fun CategoryEditorDialog(
                     supportingText = { Text("Each keyword becomes a rule") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
@@ -1037,7 +1039,7 @@ private fun CategoryEditorDialog(
                             val kws = keywords.split(",").map { it.trim() }.filter { it.isNotBlank() }.distinct()
                             onSave(name.trim(), type, if (isSub) parentId else null, kws)
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         enabled = name.isNotBlank() && (!isSub || parentId != null)
                     ) {
                         Text(if (editing != null) "Save" else "Create")
@@ -1194,7 +1196,7 @@ private fun DeleteSheet(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text(if (affected && isMoveOption) "Move & delete" else "Delete")
                 }

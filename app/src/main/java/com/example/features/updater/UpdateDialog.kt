@@ -1,5 +1,7 @@
 package com.example.features.updater
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,7 +92,7 @@ fun UpdateDialog(
                         }
                     },
                     enabled = !isBackingUp,
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     if (isBackingUp) {
                         CircularProgressIndicator(
@@ -126,7 +128,7 @@ fun UpdateDialog(
                     }
                 }
             },
-            shape = RoundedCornerShape(16.dp)
+            shape = AppShapes.Card
         )
     }
 
@@ -151,7 +153,7 @@ fun UpdateDialog(
                         Text("Cancel")
                     }
                 },
-                shape = RoundedCornerShape(16.dp)
+                shape = AppShapes.Card
             )
         }
 
@@ -171,11 +173,11 @@ fun UpdateDialog(
                     Text("You are using the latest version of Yosan (v${state.currentVersion}). No update is needed at this time.")
                 },
                 confirmButton = {
-                    Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
+                    Button(onClick = onDismiss, shape = AppShapes.Card) {
                         Text("OK")
                     }
                 },
-                shape = RoundedCornerShape(16.dp)
+                shape = AppShapes.Card
             )
         }
 
@@ -249,7 +251,7 @@ fun UpdateDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
                         ) {
                             Box(
@@ -271,7 +273,7 @@ fun UpdateDialog(
                             pendingUpdateInfo = info
                             showBackupPrompt = true
                         },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Text("Update Now")
                     }
@@ -281,7 +283,7 @@ fun UpdateDialog(
                         Text("Later")
                     }
                 },
-                shape = RoundedCornerShape(16.dp)
+                shape = AppShapes.Card
             )
         }
 
@@ -342,7 +344,7 @@ fun UpdateDialog(
                         Text("Cancel")
                     }
                 },
-                shape = RoundedCornerShape(16.dp)
+                shape = AppShapes.Card
             )
         }
 
@@ -368,7 +370,7 @@ fun UpdateDialog(
                 confirmButton = {
                     Button(
                         onClick = { onInstallApk(state.apkFile) },
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Text("Install")
                     }
@@ -378,7 +380,7 @@ fun UpdateDialog(
                         Text("Close")
                     }
                 },
-                shape = RoundedCornerShape(16.dp)
+                shape = AppShapes.Card
             )
         }
 
@@ -396,11 +398,11 @@ fun UpdateDialog(
                 title = { Text("Update Failed") },
                 text = { Text(state.message) },
                 confirmButton = {
-                    Button(onClick = onDismiss, shape = RoundedCornerShape(12.dp)) {
+                    Button(onClick = onDismiss, shape = AppShapes.Card) {
                         Text("OK")
                     }
                 },
-                shape = RoundedCornerShape(16.dp)
+                shape = AppShapes.Card
             )
         }
     }

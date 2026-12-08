@@ -417,7 +417,7 @@ fun SettingsScreen(
                     .fillMaxWidth()
                     .padding(16.dp)
                     .tourAnchor("settings_profile")
-                    .clip(RoundedCornerShape(18.dp)),
+                    .clip(AppShapes.Card),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
             ) {
@@ -651,7 +651,7 @@ fun SettingsScreen(
         item {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                shape = RoundedCornerShape(12.dp),
+                shape = AppShapes.Card,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -1298,11 +1298,11 @@ fun SettingsScreen(
                 ) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(AppShapes.Card)
                             .clickable { showDeveloperDetailsDialog = true }
                     ) {
                         Column(
@@ -1391,7 +1391,7 @@ fun SettingsScreen(
                             viewModel.setExternalIntentActive(true)
                             createDocumentLauncher.launch(defaultBackupFileName)
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
@@ -1423,7 +1423,7 @@ fun SettingsScreen(
                             showBackupOptionsDialog = false
                             viewModel.saveBackupToDownloads(context) {}
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
@@ -1460,7 +1460,7 @@ fun SettingsScreen(
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
@@ -1567,7 +1567,7 @@ fun SettingsScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         ) {
                             Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp), tint = IncomeGreen)
                             Spacer(modifier = Modifier.width(8.dp))
@@ -1778,7 +1778,7 @@ fun SettingsScreen(
                                         performSwitch()
                                     }
                                 },
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isCurrent)
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
@@ -1875,7 +1875,7 @@ fun SettingsScreen(
                             authViewModel?.prepareAddAnotherAccount()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
+                        shape = AppShapes.Card
                     ) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
@@ -1900,7 +1900,7 @@ fun SettingsScreen(
                 )
             ) {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = AppShapes.Card,
                     color = MaterialTheme.colorScheme.surface,
                     tonalElevation = 6.dp,
                     shadowElevation = 8.dp,
@@ -2043,7 +2043,7 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 12.dp),
-                                shape = RoundedCornerShape(16.dp),
+                                shape = AppShapes.Card,
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             ) {
                                 Column(
@@ -2127,7 +2127,7 @@ fun SettingsScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(vertical = 6.dp)
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(AppShapes.Card)
                                         .combinedClickable(
                                             onClick = {
                                                 if (selectedAccountIds.isNotEmpty()) {
@@ -2263,7 +2263,7 @@ fun SettingsScreen(
                                 addMode = true
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         ) {
                             Icon(Icons.Default.Add, contentDescription = "Add")
                             Spacer(modifier = Modifier.width(8.dp))
@@ -2344,7 +2344,7 @@ fun SettingsScreen(
                             placeholder = { Text(if (bankName.isNotBlank()) "$bankName $accountTypeSelected" else "e.g. Primary Savings") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -2355,7 +2355,7 @@ fun SettingsScreen(
                             placeholder = { Text("e.g. •••• 4589 or 4589") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         )
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -2368,7 +2368,7 @@ fun SettingsScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = AppShapes.Card
                         )
 
                         Spacer(modifier = Modifier.height(16.dp))
@@ -2462,7 +2462,7 @@ fun SettingsScreen(
                                             initialBalance = ""
                                         }
                                     },
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = AppShapes.Card
                                 ) {
                                     Text("Save")
                                 }
@@ -2491,7 +2491,7 @@ fun SettingsScreen(
                         onValueChange = { tempName = it },
                         label = { Text("Your Name") },
                         singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -2504,7 +2504,7 @@ fun SettingsScreen(
                             showEditNameDialog = false
                         }
                     },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text("Save")
                 }
@@ -2594,7 +2594,7 @@ fun SettingsScreen(
                     if (isConnected) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(14.dp)) {
@@ -2639,7 +2639,7 @@ fun SettingsScreen(
                                 }
                             },
                             enabled = !isDriveBackingUp && !isDriveRestoring,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -2666,7 +2666,7 @@ fun SettingsScreen(
                                 showRestoreConfirmDialog = true
                             },
                             enabled = !isDriveBackingUp && !isDriveRestoring,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (isDriveRestoring && targetRestoreVersion == null && targetRestoreFileId == null) {
@@ -2699,7 +2699,7 @@ fun SettingsScreen(
                                 }
                             },
                             enabled = !isDriveBackingUp && !isDriveRestoring,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2721,7 +2721,7 @@ fun SettingsScreen(
                                 }
                             },
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2738,7 +2738,7 @@ fun SettingsScreen(
                         // Scope and Permissions Notice
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
@@ -2783,7 +2783,7 @@ fun SettingsScreen(
                                 driveSignInLauncher.launch(intent)
                             },
                             enabled = !isDriveConnecting,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             if (isDriveConnecting) {
@@ -3045,7 +3045,7 @@ fun SettingsScreen(
                     } else if (historyErrorMessage != null) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -3083,7 +3083,7 @@ fun SettingsScreen(
                                         else
                                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     ),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = AppShapes.Card,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -3108,7 +3108,7 @@ fun SettingsScreen(
                                             }
                                             Surface(
                                                 color = if (item.isCurrent) IncomeGreen else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = AppShapes.Card
                                             ) {
                                                 Text(
                                                     text = if (item.isCurrent) "CURRENT" else "SNAPSHOT",
@@ -3643,18 +3643,18 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showOfficialKeywordDialog = false },
-            title = { Text("Official Expense Keyword", fontWeight = FontWeight.Bold) },
+            title = { Text("Official Expense Keywords", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Transactions matching this keyword will be recognized as official company claims and reimbursements.",
+                        text = "Expenses matching any keyword are filed as Official Expense automatically, including new imports. Removing or changing a keyword moves the expenses it filed back out; ones you re-categorised yourself are left alone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = keywordInput,
                         onValueChange = { keywordInput = it },
-                        label = { Text("Keyword (e.g. Company, Work, Corp)") },
+                        label = { Text("Keywords, comma separated (e.g. Company, Work, Corp)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -3706,7 +3706,7 @@ fun AppleSettingsGroup(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp)),
+                .clip(AppShapes.Card),
             colors = CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.surface
             ),

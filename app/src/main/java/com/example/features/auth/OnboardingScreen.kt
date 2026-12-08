@@ -1,5 +1,7 @@
 package com.example.features.auth
 
+import com.example.ui.theme.AppShapes
+
 import android.content.Intent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -241,7 +243,7 @@ fun OnboardingScreen(
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp)),
+                .clip(AppShapes.Card),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp)
         ) {
@@ -307,7 +309,7 @@ fun OnboardingScreen(
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                                        shape = RoundedCornerShape(16.dp)
+                                        shape = AppShapes.Card
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(16.dp),
@@ -374,7 +376,7 @@ fun OnboardingScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp),
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = AppShapes.Card,
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                     ) {
                                         Text(
@@ -451,7 +453,7 @@ fun OnboardingScreen(
                                         keyboardActions = KeyboardActions(
                                             onDone = { focusManager.clearFocus() }
                                         ),
-                                        shape = RoundedCornerShape(14.dp),
+                                        shape = AppShapes.Card,
                                         modifier = Modifier.fillMaxWidth()
                                     )
 
@@ -467,7 +469,7 @@ fun OnboardingScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp),
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = AppShapes.Card,
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                     ) {
                                         if (authLoading) {
@@ -556,7 +558,7 @@ fun OnboardingScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp),
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = AppShapes.Card,
                                         border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
                                     ) {
                                         Icon(
@@ -589,7 +591,7 @@ fun OnboardingScreen(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .height(52.dp),
-                                        shape = RoundedCornerShape(16.dp),
+                                        shape = AppShapes.Card,
                                         border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outlineVariant)
                                     ) {
                                         Icon(
@@ -611,7 +613,7 @@ fun OnboardingScreen(
                                     Spacer(modifier = Modifier.height(14.dp))
                                     Card(
                                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f)),
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = AppShapes.Card,
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(12.dp)) {
@@ -705,7 +707,7 @@ fun OnboardingScreen(
 
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -783,7 +785,7 @@ fun OnboardingScreen(
                     },
                     enabled = !isRestoringFromBackup,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = AppShapes.Card
                 ) {
                     if (isRestoringFromBackup) {
                         CircularProgressIndicator(
@@ -898,7 +900,7 @@ fun OnboardingScreen(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -937,7 +939,7 @@ fun OnboardingScreen(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
@@ -1036,7 +1038,7 @@ fun OnboardingScreen(
                     } else if (driveVersionsError != null) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
@@ -1083,7 +1085,7 @@ fun OnboardingScreen(
                                         else
                                             MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     ),
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = AppShapes.Card,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(12.dp)) {
@@ -1108,7 +1110,7 @@ fun OnboardingScreen(
                                             }
                                             Surface(
                                                 color = if (item.isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                                shape = RoundedCornerShape(12.dp)
+                                                shape = AppShapes.Card
                                             ) {
                                                 Text(
                                                     text = if (item.isCurrent) "LATEST" else "VERSION ${item.version}",
@@ -1293,7 +1295,7 @@ fun OnboardingScreen(
                                             performSwitch()
                                         }
                                     },
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.Card,
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                 ),
@@ -1375,7 +1377,7 @@ fun OnboardingScreen(
                             startGoogleSignIn()
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = AppShapes.Card
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))

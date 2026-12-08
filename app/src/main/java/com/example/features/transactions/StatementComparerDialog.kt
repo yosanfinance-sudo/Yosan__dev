@@ -1,5 +1,7 @@
 package com.example.features.transactions
 
+import com.example.ui.theme.AppShapes
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -81,7 +83,7 @@ fun StatementComparerDialog(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.85f),
-            shape = RoundedCornerShape(24.dp),
+            shape = AppShapes.Card,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 6.dp
         ) {
@@ -100,7 +102,7 @@ fun StatementComparerDialog(
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(AppShapes.Card)
                                 .background(MaterialTheme.colorScheme.primaryContainer),
                             contentAlignment = Alignment.Center
                         ) {
@@ -136,7 +138,7 @@ fun StatementComparerDialog(
                 if (discrepancies.isEmpty()) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AppShapes.Card,
                         colors = CardDefaults.cardColors(containerColor = IncomeGreen.copy(alpha = 0.12f))
                     ) {
                         Row(
@@ -190,7 +192,7 @@ fun StatementComparerDialog(
                         Button(
                             onClick = { onRestoreAllDiscrepancies(discrepancies.map { it.transaction }) },
                             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = AppShapes.Card,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                         ) {
                             Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -220,7 +222,7 @@ fun StatementComparerDialog(
                             val tx = item.transaction
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = AppShapes.Card,
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
                                 border = androidx.compose.foundation.BorderStroke(1.dp, ExpenseRed.copy(alpha = 0.3f))
                             ) {
@@ -324,7 +326,7 @@ fun StatementComparerDialog(
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = AppShapes.Card
                 ) {
                     Text("Close Comparer")
                 }

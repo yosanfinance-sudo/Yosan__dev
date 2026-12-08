@@ -476,14 +476,14 @@ fun ReportsScreen(
             // Main Filter Trigger Button
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(12.dp),
+                shape = AppShapes.Card,
                 border = BorderStroke(
                     1.dp,
                     if (activeFilterCount > 0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
                 ),
                 shadowElevation = if (activeFilterCount > 0) 1.dp else 0.dp,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(AppShapes.Card)
                     .clickable {
                         HapticHelper.vibrateClick(context)
                         showFlipkartFilterSheet = true
@@ -526,9 +526,9 @@ fun ReportsScreen(
                     item {
                         Surface(
                             color = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
-                            shape = RoundedCornerShape(16.dp),
+                            shape = AppShapes.Card,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(AppShapes.Card)
                                 .clickable {
                                     HapticHelper.vibrateTick(context)
                                     selectedReportType = ReportType.OVERALL_SUMMARY
@@ -627,7 +627,7 @@ fun ReportsScreen(
                 },
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = RoundedCornerShape(10.dp),
+                shape = AppShapes.Card,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) {
                 Icon(Icons.Default.SaveAlt, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -642,7 +642,7 @@ fun ReportsScreen(
                     saveExcelLauncher.launch(defName)
                 },
                 modifier = Modifier.weight(1.15f),
-                shape = RoundedCornerShape(10.dp),
+                shape = AppShapes.Card,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) {
                 Icon(Icons.Default.TableChart, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.primary)
@@ -656,7 +656,7 @@ fun ReportsScreen(
                     sharePdfReport()
                 },
                 modifier = Modifier.weight(0.9f),
-                shape = RoundedCornerShape(10.dp),
+                shape = AppShapes.Card,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) {
                 Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -670,7 +670,7 @@ fun ReportsScreen(
                     openPdfReport()
                 },
                 modifier = Modifier.weight(0.85f),
-                shape = RoundedCornerShape(10.dp),
+                shape = AppShapes.Card,
                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             ) {
                 Icon(Icons.Default.PictureAsPdf, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -689,49 +689,14 @@ fun ReportsScreen(
             contentPadding = PaddingValues(16.dp)
         ) {
                 item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "${selectedReportType.displayName} • $periodLabel",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-
-
-                            if (pdfPreviewBitmaps.size > 1) {
-                                Surface(
-                                    color = MaterialTheme.colorScheme.primaryContainer,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Text(
-                                        text = "Page ${currentPageIndex + 1} of ${pdfPreviewBitmaps.size}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
+                    // Report type and period are shown once, in the filter chips above.
                     if (isRendering && pdfPreviewBitmaps.isEmpty()) {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(0.707f)
-                                .shadow(2.dp, RoundedCornerShape(16.dp))
-                                .clip(RoundedCornerShape(16.dp)),
+                                .shadow(2.dp, AppShapes.Card)
+                                .clip(AppShapes.Card),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)),
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                         ) {
@@ -815,15 +780,15 @@ fun ReportsScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(AppShapes.Card)
                                 .clickable(enabled = isMasked) { viewModel.revealAmountsTemporarily() },
                             contentAlignment = Alignment.Center
                         ) {
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .shadow(2.dp, RoundedCornerShape(16.dp))
-                                    .clip(RoundedCornerShape(16.dp))
+                                    .shadow(2.dp, AppShapes.Card)
+                                    .clip(AppShapes.Card)
                                     .then(if (isMasked) Modifier.blur(6.dp) else Modifier),
                                 colors = CardDefaults.cardColors(containerColor = Color.White),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -834,7 +799,7 @@ fun ReportsScreen(
                                     contentScale = ContentScale.FillWidth,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(AppShapes.Card)
                                 )
                             }
 

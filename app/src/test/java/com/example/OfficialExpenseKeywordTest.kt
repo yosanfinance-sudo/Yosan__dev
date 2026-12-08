@@ -120,6 +120,16 @@ class OfficialKeywordTaggerTest {
     }
 
     @Test
+    fun anyOfSeveralKeywordsMatches() {
+        val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger
+        assertEquals(listOf("Acme", "Client X"), tagger.keywords(" Acme ,, Client X; "))
+        assertTrue(tagger.matchesKeyword("Acme, Client X", "Cab for client x meeting"))
+        assertTrue(tagger.matchesKeyword("Acme; Client X", "ACME travel"))
+        assertFalse(tagger.matchesKeyword("Acme, Client X", "Client lunch"))
+        assertTrue(tagger.isOfficialCandidate(expense("Hotel Globex"), "Acme, Globex"))
+    }
+
+    @Test
     fun withNoKeywordOnlyUserFiledRowsAreOfficialCandidates() {
         val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger
         // Built-in words no longer flag anything while the user has no keyword

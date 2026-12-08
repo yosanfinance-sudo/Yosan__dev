@@ -1,5 +1,7 @@
 package com.example.features.walkthrough
 
+import com.example.ui.theme.AppShapes
+
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.foundation.BorderStroke
@@ -209,7 +211,7 @@ fun GuidedTourOverlay(
                 .padding(horizontal = 12.dp, vertical = if (cardAtTop) 48.dp else 24.dp)
                 .navigationBarsPadding()
                 .testTag("guided_tour_card"),
-            shape = RoundedCornerShape(20.dp),
+            shape = AppShapes.Card,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -293,7 +295,7 @@ fun GuidedTourOverlay(
                     }
                     Button(
                         onClick = onNext,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = AppShapes.Card,
                         colors = ButtonDefaults.buttonColors(containerColor = FilterSelectionBlue),
                         modifier = Modifier.testTag("guided_tour_next")
                     ) { Text(if (isLast) "Finish" else "Next", color = Color.White, fontWeight = FontWeight.SemiBold) }
