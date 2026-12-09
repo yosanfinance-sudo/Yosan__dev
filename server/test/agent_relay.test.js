@@ -262,6 +262,45 @@ describe('AI agent relay (/api/agent)', () => {
     assert.deepEqual(captured.contents[2].parts, [{ functionResponse: { name: 'search_transactions', response: {} } }]);
   });
 
+  test('omits temperature and empty OBJECT parameters for Gemini, and skips thought-only summary parts', async () => {
+    let captured;
+    agentRelayService.setFetch(async (url, init) => {
+      captured = JSON.parse(init.body);
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            finishReason: 'STOP',
+            content: {
+              role: 'model',
+              parts: [
+                { thought: true, text: 'Internal reasoning should not be shown.' },
+                { text: 'Your Savings balance is ₹10,000.' }
+              ]
+            }
+          }]
+        })
+      };
+    });
+    const res = await post({
+      apiKey: KEY,
+      contents: [{ role: 'user', parts: [{ text: 'What is my balance?' }] }],
+      functionDeclarations: [
+        ...TOOLS,
+        { name: 'get_account_balances', description: 'Balances', parameters: { type: 'object', properties: {} } }
+      ]
+    });
+    assert.equal(res.status, 200);
+    assert.equal(captured.generationConfig.temperature, undefined);
+    const decls = captured.tools[0].functionDeclarations;
+    assert.ok(decls[0].parameters, 'tool with properties keeps its parameters');
+    assert.equal(decls[1].name, 'get_account_balances');
+    assert.equal('parameters' in decls[1], false, 'zero-argument tool omits empty OBJECT parameters for Gemini');
+
+    const body = await res.json();
+    assert.deepEqual(body.content.parts, [{ text: 'Your Savings balance is ₹10,000.' }]);
+  });
+
   test('refuses prompt injection in the user\'s message without calling Gemini', async () => {
     let called = false;
     agentRelayService.setFetch(async () => { called = true; return { ok: true, json: async () => ({}) }; });

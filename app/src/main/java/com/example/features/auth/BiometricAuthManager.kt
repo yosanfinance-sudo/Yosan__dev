@@ -111,11 +111,13 @@ class BiometricAuthManager(private val context: Context) {
         val promptCallback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
+                AppLockSession.isPromptShowing = false
                 onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
+                AppLockSession.isPromptShowing = false
                 if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON && onUsePin != null) {
                     onUsePin()
                 } else {
@@ -130,6 +132,7 @@ class BiometricAuthManager(private val context: Context) {
         }
 
         val prompt = BiometricPrompt(activity, executor, promptCallback)
+        AppLockSession.isPromptShowing = true
 
         try {
             val promptInfo = BiometricPrompt.PromptInfo.Builder()
@@ -150,6 +153,7 @@ class BiometricAuthManager(private val context: Context) {
                     .build()
                 prompt.authenticate(fallbackPromptInfo)
             } catch (ex: Exception) {
+                AppLockSession.isPromptShowing = false
                 onError(BiometricPrompt.ERROR_UNABLE_TO_PROCESS, ex.localizedMessage ?: "Unable to start biometric prompt")
             }
         }
@@ -172,11 +176,13 @@ class BiometricAuthManager(private val context: Context) {
         val promptCallback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
+                AppLockSession.isPromptShowing = false
                 onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
+                AppLockSession.isPromptShowing = false
                 onError(errorCode, errString.toString())
             }
 
@@ -187,6 +193,7 @@ class BiometricAuthManager(private val context: Context) {
         }
 
         val prompt = BiometricPrompt(activity, executor, promptCallback)
+        AppLockSession.isPromptShowing = true
 
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
             .setTitle(title)
@@ -207,6 +214,7 @@ class BiometricAuthManager(private val context: Context) {
                     .build()
                 prompt.authenticate(fallbackPromptInfo)
             } catch (ex: Exception) {
+                AppLockSession.isPromptShowing = false
                 onError(BiometricPrompt.ERROR_UNABLE_TO_PROCESS, ex.localizedMessage ?: "Unable to start biometric prompt")
                 return false
             }
@@ -234,11 +242,13 @@ class BiometricAuthManager(private val context: Context) {
         val promptCallback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                 super.onAuthenticationSucceeded(result)
+                AppLockSession.isPromptShowing = false
                 onSuccess()
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
+                AppLockSession.isPromptShowing = false
                 onError(errorCode, errString.toString())
             }
 
@@ -252,6 +262,7 @@ class BiometricAuthManager(private val context: Context) {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
+                AppLockSession.isPromptShowing = true
                 val promptInfo = BiometricPrompt.PromptInfo.Builder()
                     .setTitle(title)
                     .setSubtitle(subtitle)
@@ -260,6 +271,7 @@ class BiometricAuthManager(private val context: Context) {
                 prompt.authenticate(promptInfo)
                 return true
             } catch (e: Exception) {
+                AppLockSession.isPromptShowing = false
                 android.util.Log.w("BiometricAuthManager", "DEVICE_CREDENTIAL BiometricPrompt failed: ${e.message}")
             }
         }

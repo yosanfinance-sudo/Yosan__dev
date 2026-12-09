@@ -57,4 +57,34 @@ class AppLockGateTest {
             .commit()
         assertFalse(prefs.isExternalIntentActive)
     }
+
+    @Test
+    fun switchPromptKeepsTheCurrentUserUnlockedUntilTheSwitchFinishes() {
+        // Regression: the switch prompt marked only the target, so the user still on screen
+        // was asked for the fingerprint a second time before the switch finished
+        AppLockSession.markUnlocked("a_at_x_com")
+        AppLockSession.markUnlocked("b_at_x_com")
+        assertFalse(AppLockSession.mustLock(lockEnabled = true, userSignedIn = true, userKey = "a_at_x_com"))
+        assertFalse(AppLockSession.mustLock(lockEnabled = true, userSignedIn = true, userKey = "b_at_x_com"))
+    }
+
+    @Test
+    fun lockingAgainForgetsEveryUnlockedUser() {
+        AppLockSession.markUnlocked("a_at_x_com")
+        AppLockSession.markUnlocked("b_at_x_com")
+        AppLockSession.relock()
+        assertTrue(AppLockSession.mustLock(lockEnabled = true, userSignedIn = true, userKey = "a_at_x_com"))
+        assertTrue(AppLockSession.mustLock(lockEnabled = true, userSignedIn = true, userKey = "b_at_x_com"))
+    }
+
+    @Test
+    fun aFingerprintPromptDoesNotCountAsLeavingTheApp() {
+        assertFalse(AppLockSession.isWithinPromptGrace(now = 1_000_000L))
+        AppLockSession.isPromptShowing = true
+        assertTrue(AppLockSession.isWithinPromptGrace())
+        AppLockSession.isPromptShowing = false
+        AppLockSession.markUnlocked("a_at_x_com", now = 1_000_000L)
+        assertTrue(AppLockSession.isWithinPromptGrace(now = 1_000_000L + AppLockSession.GRACE_MS - 1))
+        assertFalse(AppLockSession.isWithinPromptGrace(now = 1_000_000L + AppLockSession.GRACE_MS + 1))
+    }
 }

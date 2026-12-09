@@ -228,6 +228,15 @@ function geminiErrorCode(status, detail) {
   return 'AI_UPSTREAM_ERROR';
 }
 
+/** Gemini rejects OBJECT schemas with empty properties, so zero-argument tools omit parameters. */
+function geminiParameters(parameters) {
+  if (!isPlainObject(parameters)) return undefined;
+  if (parameters.type === 'object' && (!isPlainObject(parameters.properties) || Object.keys(parameters.properties).length === 0)) {
+    return undefined;
+  }
+  return parameters;
+}
+
 async function relayGemini(service, { apiKey, contents, functionDeclarations }, system) {
   const geminiContents = contents
     .map(c => ({ role: c.role, parts: c.parts.filter(p => typeof p.raw !== 'string').map(cleanGeminiPart) }))
@@ -235,10 +244,16 @@ async function relayGemini(service, { apiKey, contents, functionDeclarations }, 
   const requestBody = {
     system_instruction: { parts: [{ text: system }] },
     contents: geminiContents,
-    generationConfig: { maxOutputTokens: 8192, temperature: 0.2 }
+    // Gemini 3 ignores temperature and later models reject it, so none is sent
+    generationConfig: { maxOutputTokens: 8192 }
   };
   if (functionDeclarations.length > 0) {
-    requestBody.tools = [{ functionDeclarations: functionDeclarations.map(f => ({ name: f.name, description: f.description, ...(f.parameters ? { parameters: f.parameters } : {}) })) }];
+    requestBody.tools = [{
+      functionDeclarations: functionDeclarations.map(f => {
+        const parameters = geminiParameters(f.parameters);
+        return { name: f.name, description: f.description, ...(parameters ? { parameters } : {}) };
+      })
+    }];
     requestBody.toolConfig = { functionCallingConfig: { mode: 'AUTO' } };
   }
 
@@ -279,7 +294,7 @@ async function relayGemini(service, { apiKey, contents, functionDeclarations }, 
   }
   const candidate = data && Array.isArray(data.candidates) ? data.candidates[0] : null;
   const parts = candidate && candidate.content && Array.isArray(candidate.content.parts)
-    ? candidate.content.parts.filter(isPlainObject).map(cleanGeminiPart).filter(p => p.text !== undefined || p.functionCall)
+    ? candidate.content.parts.filter(p => isPlainObject(p) && p.thought !== true).map(cleanGeminiPart).filter(p => p.text !== undefined || p.functionCall)
     : [];
   if (parts.length === 0) {
     const blocked = data && data.promptFeedback && data.promptFeedback.blockReason;
@@ -367,7 +382,7 @@ async function relayClaude(service, { apiKey, contents, functionDeclarations }, 
   } catch (err) {
     const code = claudeErrorCode(err);
     console.warn(`[AGENT_RELAY] Claude call failed: ${code} ${(err && err.status) || ''}`);
-    return relayError('claude', code, err && err.status, upstreamDetail(err && err.error && err.error.error && err.error.error.message, apiKey));
+    return relayError('claude', code, err && err.status, upstreamDetail((err && err.error && err.error.error && err.error.error.message) || (err && err.message), apiKey));
   }
 
   // A safety refusal has no usable content
@@ -456,7 +471,7 @@ async function relayOpenAi(service, { apiKey, contents, functionDeclarations }, 
   } catch (err) {
     const code = openAiErrorCode(err);
     console.warn(`[AGENT_RELAY] OpenAI call failed: ${code} ${(err && err.status) || ''}`);
-    return relayError('openai', code, err && err.status, upstreamDetail(err && err.error && err.error.message, apiKey));
+    return relayError('openai', code, err && err.status, upstreamDetail((err && err.error && err.error.message) || (err && err.message), apiKey));
   }
 
   const choice = completion && Array.isArray(completion.choices) ? completion.choices[0] : null;

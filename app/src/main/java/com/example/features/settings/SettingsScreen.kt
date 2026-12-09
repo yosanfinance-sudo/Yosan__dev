@@ -1727,6 +1727,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable(enabled = !isCurrent && switchingAccountName == null) {
+                                    if (com.example.features.auth.AppLockSession.isPromptShowing) return@clickable
                                     com.example.utils.HapticHelper.vibrateClick(context)
                                     val targetName = acc.name.ifBlank { acc.email.ifBlank { "User" } }
                                     val fragmentActivity = context.findFragmentActivity()

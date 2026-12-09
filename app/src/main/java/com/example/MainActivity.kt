@@ -265,12 +265,14 @@ class MainActivity : FragmentActivity() {
                         Lifecycle.Event.ON_RESUME -> isActivityResumed = true
                         Lifecycle.Event.ON_PAUSE -> isActivityResumed = false
                         Lifecycle.Event.ON_STOP -> {
-                            if (!isAuthenticatingScreenLock) {
+                            // A fingerprint prompt (e.g. for switching account) can stop the activity on some phones
+                            if (!isAuthenticatingScreenLock && !com.example.features.auth.AppLockSession.isWithinPromptGrace()) {
                                 val now = System.currentTimeMillis()
                                 if (now - lastUnlockTimestamp > 3000L) {
                                     lastPauseTimestamp = now
                                     val userTimeout = appPreferences.getAppLockTimeoutForUser(currentEmail)
                                     if (userTimeout == 0 && isBiometricEnabled && isAuthenticated && !appPreferences.isExternalIntentActive) {
+                                        com.example.features.auth.AppLockSession.relock()
                                         isAppLocked = true
                                         isPinUnlockPreferred = false
                                     }
@@ -287,6 +289,9 @@ class MainActivity : FragmentActivity() {
                                     lastPauseTimestamp = 0L
                                 } else if (isAuthenticatingScreenLock) {
                                     // Awaiting credential result; don't re-lock
+                                } else if (com.example.features.auth.AppLockSession.isWithinPromptGrace(now)) {
+                                    // Returning from a fingerprint prompt (account switch), not from another app
+                                    lastPauseTimestamp = 0L
                                 } else if (appPreferences.isExternalIntentActive) {
                                     // User returned from an intentional file picker / share sheet
                                     appPreferences.isExternalIntentActive = false
@@ -296,6 +301,7 @@ class MainActivity : FragmentActivity() {
                                     if (userTimeout == 0) {
                                         // "Immediately" timeout: always lock if the app was stopped/backgrounded
                                         if (lastPauseTimestamp > 0L) {
+                                            com.example.features.auth.AppLockSession.relock()
                                             isAppLocked = true
                                             isPinUnlockPreferred = false
                                             lastPauseTimestamp = 0L
@@ -304,6 +310,7 @@ class MainActivity : FragmentActivity() {
                                         val timeoutMillis = userTimeout * 1000L
                                         val elapsed = now - lastPauseTimestamp
                                         if (lastPauseTimestamp > 0L && elapsed >= timeoutMillis) {
+                                            com.example.features.auth.AppLockSession.relock()
                                             isAppLocked = true
                                             isPinUnlockPreferred = false
                                             lastPauseTimestamp = 0L

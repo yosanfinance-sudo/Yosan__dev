@@ -1251,6 +1251,7 @@ fun OnboardingScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
+                                        if (com.example.features.auth.AppLockSession.isPromptShowing) return@clickable
                                         HapticHelper.vibrateClick(context)
                                         val fragmentActivity = context.findFragmentActivity()
 
