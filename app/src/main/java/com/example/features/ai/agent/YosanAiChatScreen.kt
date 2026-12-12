@@ -14,7 +14,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -87,12 +89,31 @@ fun YosanAiChatScreen(
 ) {
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+        // The dialog window fits itself inside the system bars, so the input bar never sits under the
+        // gesture/navigation bar; the keyboard resizes it (insets are not delivered to an edge-to-edge dialog)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)
     ) {
+        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        SideEffect {
+            @Suppress("DEPRECATION")
+            dialogWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         val state by chatViewModel.state.collectAsState()
         var input by rememberSaveable { mutableStateOf("") }
         val listState = rememberLazyListState()
         val keyboard = LocalSoftwareKeyboardController.current
+        var showHistory by remember { mutableStateOf(false) }
+
+        if (showHistory) {
+            ChatHistoryDialog(
+                chats = state.chats,
+                currentChatId = state.currentChatId,
+                onOpen = { id -> chatViewModel.openChat(id); showHistory = false },
+                onDelete = { id -> chatViewModel.deleteChat(id) },
+                onNewChat = { chatViewModel.newChat(); showHistory = false },
+                onDismiss = { showHistory = false }
+            )
+        }
 
         LaunchedEffect(state.items.size, state.isWorking) {
             val count = state.items.size + if (state.isWorking) 1 else 0
@@ -122,9 +143,12 @@ fun YosanAiChatScreen(
                         Text("Yosan AI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text("$providerLabel with your key · changes need your OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    IconButton(onClick = { showHistory = true }, enabled = !state.isWorking, modifier = Modifier.testTag("yosan_ai_history")) {
+                        Icon(Icons.Default.History, contentDescription = "Chat history")
+                    }
                     if (state.items.isNotEmpty()) {
-                        IconButton(onClick = { chatViewModel.clear() }, enabled = !state.isWorking) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "New chat")
+                        IconButton(onClick = { chatViewModel.newChat() }, enabled = !state.isWorking) {
+                            Icon(Icons.Default.Add, contentDescription = "New chat")
                         }
                     }
                 }
@@ -217,6 +241,51 @@ fun YosanAiChatScreen(
             }
         }
     }
+}
+
+/** Past conversations saved on this phone for this profile. */
+@Composable
+private fun ChatHistoryDialog(
+    chats: List<SavedChat>,
+    currentChatId: String?,
+    onOpen: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val dateFormat = remember { java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chat history", fontWeight = FontWeight.Bold) },
+        text = {
+            if (chats.isEmpty()) {
+                Text("No saved chats yet. Chats are kept on this phone only.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(chats, key = { it.id }) { chat ->
+                        Surface(
+                            onClick = { onOpen(chat.id) },
+                            shape = AppShapes.Card,
+                            color = if (chat.id == currentChatId) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(chat.title.ifBlank { "Chat" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(dateFormat.format(java.util.Date(chat.updatedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { onDelete(chat.id) }) {
+                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Delete chat")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onNewChat) { Text("New chat") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
 }
 
 @Composable

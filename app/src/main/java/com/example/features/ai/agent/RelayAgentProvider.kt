@@ -84,6 +84,27 @@ object AgentWire {
             }
         }))
 
+    /** Reads a content written by [contentJson] (either role), for chat history saved on the phone. */
+    fun parseSaved(content: JSONObject): AgentContent {
+        val role = if (content.optString("role") == "model") AgentContent.Role.MODEL else AgentContent.Role.USER
+        if (role == AgentContent.Role.MODEL) return parseContent(content)
+        val parts = mutableListOf<AgentPart>()
+        val arr = content.optJSONArray("parts") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val p = arr.optJSONObject(i) ?: continue
+            val res = p.optJSONObject("functionResponse")
+            when {
+                res != null -> parts += AgentPart.ToolResult(
+                    res.optString("name"),
+                    fromJson(res.optJSONObject("response") ?: JSONObject()),
+                    res.optString("id").takeIf { it.isNotBlank() }
+                )
+                p.has("text") -> parts += AgentPart.Text(p.optString("text"))
+            }
+        }
+        return AgentContent(role, parts)
+    }
+
     fun parseContent(content: JSONObject?): AgentContent {
         val parts = mutableListOf<AgentPart>()
         val arr = content?.optJSONArray("parts") ?: JSONArray()

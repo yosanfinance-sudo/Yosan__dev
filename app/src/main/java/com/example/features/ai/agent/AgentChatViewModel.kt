@@ -27,7 +27,10 @@ sealed class AgentChatItem {
 
 data class AgentChatUiState(
     val items: List<AgentChatItem> = emptyList(),
-    val isWorking: Boolean = false
+    val isWorking: Boolean = false,
+    /** Saved conversations for the history list, newest first (titles and dates only). */
+    val chats: List<SavedChat> = emptyList(),
+    val currentChatId: String? = null
 ) {
     val waitingForConfirmation: Boolean
         get() = items.any { it is AgentChatItem.Change && (it.state == AgentChatItem.ChangeState.WAITING || it.state == AgentChatItem.ChangeState.APPLYING) }
@@ -45,22 +48,88 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
     private var session: AgentSession? = null
     private var boundUserKey: String? = null
     private var boundApiKey: String? = null
+    private var makeSession: (() -> AgentSession)? = null
+    private var store: AgentChatStore? = null
+    private var chatId: String = UUID.randomUUID().toString()
 
-    /** [sessionFactory] is for tests; the app builds the session (Gemini, Claude or OpenAI, from the key) for the user's database. */
-    fun bind(userKey: String, apiKey: String, sessionFactory: ((String, String) -> AgentSession)? = null) {
+    /**
+     * [sessionFactory] and [chatStore] are for tests; the app builds the session (provider from the
+     * key) on the user's database, and keeps chat history on the phone for that user.
+     */
+    fun bind(
+        userKey: String,
+        apiKey: String,
+        sessionFactory: ((String, String) -> AgentSession)? = null,
+        chatStore: AgentChatStore? = null
+    ) {
         if (userKey == boundUserKey && apiKey == boundApiKey && session != null) return
         boundUserKey = userKey
         boundApiKey = apiKey
-        session = sessionFactory?.invoke(userKey, apiKey) ?: run {
-            val app = getApplication<Application>()
-            val toolbox = AgentToolbox(AppDatabase.getDatabaseForUser(app, userKey), userKey)
-            AgentSession(
+        val app = getApplication<Application>()
+        makeSession = {
+            sessionFactory?.invoke(userKey, apiKey) ?: AgentSession(
                 provider = RelayAgentProvider(app, apiKey),
-                toolbox = toolbox,
+                toolbox = AgentToolbox(AppDatabase.getDatabaseForUser(app, userKey), userKey),
                 isStillActiveUser = { AppDatabase.sanitizeUserKey(AppDatabase.getActiveUserKey()) == AppDatabase.sanitizeUserKey(userKey) }
             )
         }
+        store = chatStore ?: if (sessionFactory == null) AgentChatStore.forUser(app, userKey) else null
+        session = makeSession?.invoke()
         _state.value = AgentChatUiState()
+        // Reopen the last conversation, so closing the chat does not lose it
+        val latest = store?.list()?.firstOrNull()
+        if (latest != null) openChat(latest.id) else startNewChat()
+    }
+
+    /** "New chat": the current one stays in the history list. */
+    fun newChat() {
+        if (_state.value.isWorking) return
+        session = makeSession?.invoke()
+        startNewChat()
+    }
+
+    private fun startNewChat() {
+        chatId = UUID.randomUUID().toString()
+        _state.value = AgentChatUiState(chats = store?.list().orEmpty(), currentChatId = chatId)
+    }
+
+    fun openChat(id: String) {
+        if (_state.value.isWorking) return
+        val saved = store?.load(id) ?: return
+        session = makeSession?.invoke()
+        session?.restore(saved.history)
+        chatId = saved.id
+        val items = saved.lines.map { (role, text) -> if (role == "user") AgentChatItem.User(text) else AgentChatItem.Assistant(text) }
+        _state.value = AgentChatUiState(items = items, chats = store?.list().orEmpty(), currentChatId = chatId)
+    }
+
+    fun deleteChat(id: String) {
+        if (_state.value.isWorking) return
+        store?.delete(id)
+        if (id == chatId) newChat() else _state.update { it.copy(chats = store?.list().orEmpty()) }
+    }
+
+    /** Saves the current conversation (shown lines and model context) to the phone. */
+    private fun persist() {
+        val st = store ?: return
+        val s = session ?: return
+        val lines = _state.value.items.mapNotNull {
+            when (it) {
+                is AgentChatItem.User -> "user" to it.text
+                is AgentChatItem.Assistant -> if (it.isError) null else "assistant" to it.text
+                is AgentChatItem.Change -> "assistant" to "Change: ${it.change.title} (${it.state.name.lowercase()})"
+                is AgentChatItem.Steps -> null
+            }
+        }
+        if (lines.none { it.first == "user" }) return
+        val title = lines.first { it.first == "user" }.second.let { if (it.length > 48) it.take(47) + "…" else it }
+        val chat = SavedChat(chatId, title, System.currentTimeMillis(), lines, s.historySnapshot)
+        val id = chatId
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { st.save(chat) }
+            val chats = st.list()
+            _state.update { if (chatId == id) it.copy(chats = chats, currentChatId = id) else it }
+        }
     }
 
     fun send(text: String) {
@@ -106,15 +175,12 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     /** After the user tapped Undo on an applied card (the undo itself runs in UndoCoordinator). */
-    fun markUndone(changeId: String) = setChangeState(changeId, AgentChatItem.ChangeState.UNDONE)
-
-    fun clear() {
-        val key = boundUserKey ?: return
-        val apiKey = boundApiKey ?: return
-        session = null
-        boundUserKey = null
-        bind(key, apiKey)
+    fun markUndone(changeId: String) {
+        setChangeState(changeId, AgentChatItem.ChangeState.UNDONE)
+        persist()
     }
+
+    fun clear() = newChat()
 
     private fun setChangeState(changeId: String, newState: AgentChatItem.ChangeState, undoActionId: String? = null) {
         _state.update { st ->
@@ -153,5 +219,6 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
             }
             st.copy(items = if (added != null) st.items + added else st.items, isWorking = false)
         }
+        persist()
     }
 }

@@ -62,7 +62,7 @@ object NotificationCoordinator {
                             YosanNotifier.idFor(NotificationType.BIG_SPEND, "${userKey}_${tx.id}"),
                             "Big expense: $amount",
                             details.ifBlank { "Recorded on ${tx.transactionDate}" },
-                            NotificationTarget.TRANSACTIONS
+                            NotificationTarget.forTransaction(tx.id)
                         )
                     }
                 }
@@ -198,7 +198,9 @@ object NotificationCoordinator {
                         )
                         val shown = YosanNotifier.post(
                             context, NotificationType.UNCATEGORISED, YosanNotifier.idFor(NotificationType.UNCATEGORISED, userKey),
-                            "${uncategorised + pending} entries need a look", parts.joinToString(", ") + ".", NotificationTarget.TRANSACTIONS
+                            "${uncategorised + pending} entries need a look", parts.joinToString(", ") + ".",
+                            // Detected entries wait in the review sheet; otherwise the list shows the uncategorised ones
+                            if (pending > 0) NotificationTarget.PENDING_REVIEW else NotificationTarget.TRANSACTIONS
                         )
                         if (shown) prefs.markOnce(userKey, key)
                     }
@@ -214,7 +216,7 @@ object NotificationCoordinator {
                     val text = if (lastBackup == 0L) "Your data is only on this phone. Back up to Google Drive from Settings." else "No backup in over a week. Back up to Google Drive from Settings."
                     val shown = YosanNotifier.post(
                         context, NotificationType.BACKUP, YosanNotifier.idFor(NotificationType.BACKUP, userKey),
-                        "Time to back up", text, NotificationTarget.SETTINGS
+                        "Time to back up", text, NotificationTarget.BACKUP
                     )
                     if (shown) prefs.putLong(userKey, KEY_LAST_BACKUP_REMINDER, nowMs)
                 }
@@ -250,7 +252,7 @@ object NotificationCoordinator {
                         val shown = YosanNotifier.post(
                             context, NotificationType.DAILY_SUMMARY, YosanNotifier.idFor(NotificationType.DAILY_SUMMARY, userKey),
                             "You spent ${CurrencyFormatter.formatInr(summary.total, includeDecimals = false)} today",
-                            summaryText(summary), NotificationTarget.REPORTS
+                            summaryText(summary), NotificationTarget.DASHBOARD
                         )
                         if (shown) prefs.markOnce(userKey, key)
                     }

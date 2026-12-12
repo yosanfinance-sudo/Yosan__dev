@@ -55,7 +55,10 @@ fun TransactionsScreen(
     onTransactionClick: (TransactionEntity) -> Unit,
     onNavigateToImport: () -> Unit,
     onOpenAddSheet: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Set when a "needs sorting" notification was tapped: opens the review sheet once. */
+    openPendingReview: Boolean = false,
+    onPendingReviewOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val transactions by viewModel.filteredTransactions.collectAsState()
@@ -72,6 +75,12 @@ fun TransactionsScreen(
     val isRevealed by viewModel.isAmountTemporarilyRevealed.collectAsState()
     val pendingCount by viewModel.pendingCount.collectAsState()
     var showPendingReviewSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(openPendingReview) {
+        if (openPendingReview) {
+            showPendingReviewSheet = true
+            onPendingReviewOpened()
+        }
+    }
     var showTxFlipkartFilterSheet by remember { mutableStateOf(false) }
     val txActiveCount = remember(selectedType, selectedCategory, selectedAccount, selectedMonth) {
         (if (selectedType != null) 1 else 0) +

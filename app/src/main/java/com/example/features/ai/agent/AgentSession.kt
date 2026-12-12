@@ -46,6 +46,20 @@ class AgentSession(
         private set
     val historySnapshot: List<AgentContent> get() = history.toList()
 
+    /**
+     * Continues a conversation saved on the phone. A turn that ended on an open confirmation card
+     * (tool calls without results) is dropped: that card was never confirmed.
+     */
+    fun restore(saved: List<AgentContent>) {
+        history.clear()
+        history += saved.filter { it.parts.isNotEmpty() }
+        while (history.isNotEmpty()) {
+            val last = history.last()
+            if (last.role == AgentContent.Role.MODEL && last.parts.any { it is AgentPart.ToolCall }) history.removeAt(history.size - 1) else break
+        }
+        pending = null
+    }
+
     suspend fun send(userText: String): AgentStep {
         if (pending != null) {
             // A new message instead of Confirm/Cancel: treat the open card as cancelled

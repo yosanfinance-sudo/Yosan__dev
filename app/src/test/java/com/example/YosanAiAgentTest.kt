@@ -299,6 +299,47 @@ class YosanAiAgentTest {
     }
 
     @Test
+    fun chatHistoryIsSavedPerUserAndContinuesTheConversation() {
+        val dir = java.nio.file.Files.createTempDirectory("ai_chats").toFile()
+        val store = com.example.features.ai.agent.AgentChatStore(java.io.File(dir, "test_user"))
+        val other = com.example.features.ai.agent.AgentChatStore(java.io.File(dir, "other_user"))
+        val history = listOf(
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.Text("tea spend?"))),
+            AgentContent(AgentContent.Role.MODEL, listOf(AgentPart.ToolCall("search_transactions", mapOf("query" to "tea"), id = "c1"))),
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.ToolResult("search_transactions", mapOf("count" to 3), "c1"))),
+            text("₹135 on tea.")
+        )
+        store.save(com.example.features.ai.agent.SavedChat("chat1", "tea spend?", 1000L, listOf("user" to "tea spend?", "assistant" to "₹135 on tea."), history))
+        assertEquals(listOf("chat1"), store.list().map { it.id })
+        assertTrue("another profile never sees it", other.list().isEmpty())
+
+        val loaded = store.load("chat1")!!
+        assertEquals(2, loaded.lines.size)
+        assertEquals(4, loaded.history.size)
+        assertEquals("c1", (loaded.history[2].parts.single() as AgentPart.ToolResult).id)
+
+        val provider = ScriptedProvider(mutableListOf(text("₹20 more.")))
+        val session = AgentSession(provider, toolbox)
+        session.restore(loaded.history)
+        runBlocking { session.send("and coffee?") }
+        assertEquals("the earlier turns are sent again", 5, provider.seen.last().size)
+
+        store.delete("chat1")
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test
+    fun restoringDropsAnUnansweredConfirmationCard() {
+        val session = AgentSession(ScriptedProvider(mutableListOf()), toolbox)
+        session.restore(listOf(
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.Text("file tea"))),
+            call("recategorize_transactions", "match_text" to "tea", "category" to "Tea")
+        ))
+        assertEquals(1, session.historySnapshot.size)
+        assertNull(session.pendingChange)
+    }
+
+    @Test
     fun toolResultsCarryTheIdOfTheirCall() = runBlocking {
         val provider = ScriptedProvider(mutableListOf(
             AgentContent(AgentContent.Role.MODEL, listOf(
