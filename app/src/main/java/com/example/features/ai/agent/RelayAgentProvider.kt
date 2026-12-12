@@ -17,6 +17,13 @@ class RelayAgentProvider(
     private val provider: AiKeyProvider = AiKeyProvider.of(apiKey)
 ) : AiProvider {
 
+    /** The model the server reported for the last turn, shown in the chat's step list. */
+    @Volatile
+    private var lastModel: String? = null
+
+    override val displayName: String
+        get() = lastModel?.let { "${provider.label} · $it" } ?: provider.label
+
     override suspend fun nextTurn(history: List<AgentContent>, tools: List<ToolSpec>): AgentContent {
         val body = AgentWire.request(apiKey, provider, history, tools).toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -42,6 +49,7 @@ class RelayAgentProvider(
             val detail = json?.optString("detail")?.takeIf { it.isNotBlank() }
             throw AiProviderException(if (detail != null) "$message\n\n${provider.label} said: $detail" else message)
         }
+        lastModel = json.optString("model").takeIf { it.isNotBlank() } ?: lastModel
         return AgentWire.parseContent(json.optJSONObject("content"))
     }
 }

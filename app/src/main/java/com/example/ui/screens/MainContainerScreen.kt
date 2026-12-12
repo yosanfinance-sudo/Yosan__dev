@@ -681,7 +681,7 @@ fun MainContainerScreen(
                     },
                     text = {
                         Text(
-                            "Yosan AI uses your own API key from Google Gemini, Anthropic Claude or OpenAI. Add a key in Settings > Finance > AI assistant to turn it on. Everything else works without it.",
+                            "Yosan AI uses your own API key from Google Gemini, Anthropic Claude, OpenAI or Groq. Add a key in Settings > Finance > AI assistant to turn it on. Everything else works without it.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },

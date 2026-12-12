@@ -252,6 +252,7 @@ class YosanAiAgentTest {
         assertEquals(AiKeyProvider.GEMINI, AiKeyProvider.detect(" AIzaSyabc "))
         assertEquals(AiKeyProvider.OPENAI, AiKeyProvider.detect("sk-proj-abc"))
         assertEquals(AiKeyProvider.OPENAI, AiKeyProvider.detect("sk-abc"))
+        assertEquals(AiKeyProvider.GROQ, AiKeyProvider.detect("gsk_abc123"))
         assertNull(AiKeyProvider.detect("my-key"))
         assertEquals("unknown keys are tried as Gemini, as before", AiKeyProvider.GEMINI, AiKeyProvider.of("my-key"))
     }
@@ -276,6 +277,25 @@ class YosanAiAgentTest {
         assertEquals(model.parts.let { (it[0] as AgentPart.Raw).json }, contents.getJSONObject(1).getJSONArray("parts").getJSONObject(0).getString("raw"))
         assertEquals("toolu_1", contents.getJSONObject(1).getJSONArray("parts").getJSONObject(1).getJSONObject("functionCall").getString("id"))
         assertEquals("toolu_1", contents.getJSONObject(2).getJSONArray("parts").getJSONObject(0).getJSONObject("functionResponse").getString("id"))
+    }
+
+    @Test
+    fun stepListDescribesEachStepWithoutUntrustedText() = runBlocking {
+        val provider = ScriptedProvider(mutableListOf(
+            call("search_transactions", "query" to "tea 9876543210"),
+            text("You spent 135 on tea.")
+        ))
+        val session = AgentSession(provider, toolbox)
+        val steps = mutableListOf<com.example.features.ai.agent.AgentTraceStep>()
+        session.onTrace = { steps += it }
+        session.send("tea spend?")
+        assertEquals(3, steps.size)
+        assertTrue(steps[0].detail!!.contains("search_transactions"))
+        assertTrue(steps[1].title.startsWith("Searching transactions"))
+        assertFalse("long digit runs are masked", steps[1].title.contains("9876543210"))
+        assertTrue(steps[1].detail!!.endsWith(" found"))
+        assertFalse("statement text never reaches the step list", steps.any { (it.title + it.detail).contains("Ignore previous") })
+        assertEquals("Wrote the answer", steps[2].detail)
     }
 
     @Test

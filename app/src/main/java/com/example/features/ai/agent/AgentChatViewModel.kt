@@ -19,6 +19,8 @@ sealed class AgentChatItem {
     data class User(val text: String) : AgentChatItem()
     data class Assistant(val text: String, val isError: Boolean = false) : AgentChatItem()
     data class Change(val change: ProposedChange, val state: ChangeState = ChangeState.WAITING, val undoActionId: String? = null) : AgentChatItem()
+    /** What the agent did for one message, shown live. [stepsId] stays the same across updates. */
+    data class Steps(val stepsId: String, val steps: List<AgentTraceStep> = emptyList(), val running: Boolean = true) : AgentChatItem()
 
     enum class ChangeState { WAITING, APPLYING, APPLIED, CANCELLED, FAILED, UNDONE }
 }
@@ -72,6 +74,7 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
             }
             st.copy(items = items + AgentChatItem.User(trimmed), isWorking = true)
         }
+        startSteps(s)
         viewModelScope.launch {
             val step = withContext(Dispatchers.IO) { s.send(trimmed) }
             applyStep(step)
@@ -86,6 +89,7 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
         if (s.pendingChange?.id != changeId || _state.value.isWorking) return
         setChangeState(changeId, if (confirm) AgentChatItem.ChangeState.APPLYING else AgentChatItem.ChangeState.CANCELLED)
         _state.update { it.copy(isWorking = true) }
+        startSteps(s)
         viewModelScope.launch {
             val step = withContext(Dispatchers.IO) { s.resolve(confirm) }
             if (confirm) {
@@ -120,7 +124,27 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Adds a live step list for this turn and routes the session's steps into it. */
+    private fun startSteps(s: AgentSession) {
+        val stepsId = UUID.randomUUID().toString()
+        _state.update { it.copy(items = it.items + AgentChatItem.Steps(stepsId)) }
+        s.onTrace = { traceStep ->
+            _state.update { st ->
+                st.copy(items = st.items.map {
+                    if (it is AgentChatItem.Steps && it.stepsId == stepsId) it.copy(steps = it.steps + traceStep) else it
+                })
+            }
+        }
+    }
+
     private fun applyStep(step: AgentStep) {
+        _state.update { st ->
+            // The turn is over: stop the running step lists, and drop any that stayed empty
+            val finished = st.items.mapNotNull {
+                if (it is AgentChatItem.Steps && it.running) it.takeIf { s -> s.steps.isNotEmpty() }?.copy(running = false) else it
+            }
+            st.copy(items = finished)
+        }
         _state.update { st ->
             val added: AgentChatItem? = when (step) {
                 is AgentStep.Reply -> step.text.takeIf { it.isNotBlank() }?.let { AgentChatItem.Assistant(it) }

@@ -21,6 +21,14 @@ class AgentSession(
     private val history = mutableListOf<AgentContent>()
     private var rounds = 0
 
+    /** Called for each step (model turn, tool run) so the chat can show the work as it happens. */
+    @Volatile
+    var onTrace: ((AgentTraceStep) -> Unit)? = null
+
+    private fun trace(step: AgentTraceStep) {
+        onTrace?.invoke(step)
+    }
+
     private class Pending(
         val change: ProposedChange,
         val callIndex: Int,
@@ -66,6 +74,8 @@ class AgentSession(
             else -> toolbox.commit(p.change)
         }
         lastChangeResult = result
+        val (resultText, failed) = AgentTrace.describeResult(result)
+        trace(AgentTraceStep(if (confirm) "Running the change you confirmed" else "Change not run", resultText, isError = failed))
         p.responses[p.callIndex] = AgentPart.ToolResult(p.callName, result, p.callId)
         history += AgentContent(AgentContent.Role.USER, p.responses.map { it ?: AgentPart.ToolResult("unknown", mapOf("status" to "skipped")) })
         return if (continueLoop) runLoop() else AgentStep.Reply("")
@@ -84,13 +94,20 @@ class AgentSession(
         while (rounds < maxRounds) {
             rounds++
             trimHistory()
+            val askedAt = System.currentTimeMillis()
             val turn = try {
                 provider.nextTurn(history.toList(), toolbox.specs)
             } catch (e: AiProviderException) {
+                trace(AgentTraceStep("Asked ${provider.displayName}", "Failed", System.currentTimeMillis() - askedAt, isError = true))
                 return AgentStep.Failed(e.message ?: "The AI is unavailable right now.")
             }
             history += turn
             val calls = turn.parts.filterIsInstance<AgentPart.ToolCall>()
+            trace(AgentTraceStep(
+                "Asked ${provider.displayName}",
+                if (calls.isEmpty()) "Wrote the answer" else "Wants to run: " + calls.joinToString(", ") { it.name },
+                System.currentTimeMillis() - askedAt
+            ))
             if (calls.isEmpty()) {
                 val text = turn.parts.filterIsInstance<AgentPart.Text>().joinToString("\n") { it.text }.trim()
                 return AgentStep.Reply(text.ifBlank { "I don't have an answer for that. Could you rephrase?" })
@@ -99,6 +116,7 @@ class AgentSession(
             val responses = arrayOfNulls<AgentPart.ToolResult>(calls.size)
             var waiting: Pending? = null
             calls.forEachIndexed { i, call ->
+                val startedAt = System.currentTimeMillis()
                 responses[i] = when {
                     !toolbox.isKnown(call.name) ->
                         AgentPart.ToolResult(call.name, mapOf("status" to "error", "message" to "No such tool."), call.id)
@@ -114,6 +132,10 @@ class AgentSession(
                         }
                     }
                 }
+                val done = responses[i]
+                val (resultText, failed) = if (done != null) AgentTrace.describeResult(done.response)
+                    else "Waiting for your confirmation" + (waiting?.change?.affectedCount?.takeIf { it > 0 }?.let { " ($it affected)" } ?: "") to false
+                trace(AgentTraceStep(AgentTrace.describeCall(call.name, call.args), resultText, System.currentTimeMillis() - startedAt, failed))
             }
             val w = waiting
             if (w != null) {

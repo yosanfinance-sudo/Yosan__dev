@@ -12,12 +12,16 @@ const OpenAI = OpenAIModule.default || OpenAIModule;
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 const CLAUDE_MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 const OPENAI_MODEL = process.env.OPENAI_MODEL || 'gpt-5-mini';
+// Groq: OpenAI-compatible chat completions; gpt-oss-120b is a production model with tool use
+const GROQ_MODEL = process.env.GROQ_MODEL || 'openai/gpt-oss-120b';
+const GROQ_BASE_URL = 'https://api.groq.com/openai/v1';
 
 // The app waits up to 130 s for /api/agent, so the upstream call must give up before that
 const UPSTREAM_TIMEOUT_MS = 100000;
 
-const PROVIDERS = ['gemini', 'claude', 'openai'];
-const PROVIDER_LABELS = { gemini: 'Gemini', claude: 'Claude', openai: 'OpenAI' };
+const PROVIDERS = ['gemini', 'claude', 'openai', 'groq'];
+const PROVIDER_LABELS = { gemini: 'Gemini', claude: 'Claude', openai: 'OpenAI', groq: 'Groq' };
+const PROVIDER_MODELS = { gemini: GEMINI_MODEL, claude: CLAUDE_MODEL, openai: OPENAI_MODEL, groq: GROQ_MODEL };
 
 const MAX_CONTENTS = 80;
 const MAX_PARTS_PER_CONTENT = 16;
@@ -65,6 +69,7 @@ function isPlainObject(v) {
 function detectProvider(apiKey) {
   const key = typeof apiKey === 'string' ? apiKey.trim() : '';
   if (key.startsWith('sk-ant-')) return 'claude';
+  if (key.startsWith('gsk_')) return 'groq';
   if (key.startsWith('AIza')) return 'gemini';
   if (key.startsWith('sk-')) return 'openai';
   return null;
@@ -450,10 +455,12 @@ function openAiErrorCode(err) {
   return 'AI_UPSTREAM_ERROR';
 }
 
-async function relayOpenAi(service, { apiKey, contents, functionDeclarations }, system) {
-  const client = new OpenAI({ apiKey: apiKey.trim(), fetch: service.fetchImpl, timeout: UPSTREAM_TIMEOUT_MS, maxRetries: 1 });
+/** OpenAI, and OpenAI-compatible providers (Groq) through [baseURL]. */
+async function relayOpenAi(service, { apiKey, contents, functionDeclarations }, system, provider = 'openai') {
+  const baseURL = provider === 'groq' ? GROQ_BASE_URL : undefined;
+  const client = new OpenAI({ apiKey: apiKey.trim(), fetch: service.fetchImpl, timeout: UPSTREAM_TIMEOUT_MS, maxRetries: 1, ...(baseURL ? { baseURL } : {}) });
   const params = {
-    model: OPENAI_MODEL,
+    model: PROVIDER_MODELS[provider],
     messages: toOpenAiMessages(contents, system),
     max_completion_tokens: 16000
   };
@@ -470,15 +477,15 @@ async function relayOpenAi(service, { apiKey, contents, functionDeclarations }, 
     completion = await client.chat.completions.create(params);
   } catch (err) {
     const code = openAiErrorCode(err);
-    console.warn(`[AGENT_RELAY] OpenAI call failed: ${code} ${(err && err.status) || ''}`);
-    return relayError('openai', code, err && err.status, upstreamDetail((err && err.error && err.error.message) || (err && err.message), apiKey));
+    console.warn(`[AGENT_RELAY] ${PROVIDER_LABELS[provider]} call failed: ${code} ${(err && err.status) || ''}`);
+    return relayError(provider, code, err && err.status, upstreamDetail((err && err.error && err.error.message) || (err && err.message), apiKey));
   }
 
   const choice = completion && Array.isArray(completion.choices) ? completion.choices[0] : null;
   const msg = choice && choice.message;
-  if (!msg) return okTurn('openai', [{ text: EMPTY_ANSWER }], choice && choice.finish_reason, 'openai');
+  if (!msg) return okTurn(provider, [{ text: EMPTY_ANSWER }], choice && choice.finish_reason, provider);
   if (typeof msg.refusal === 'string' && msg.refusal.length > 0) {
-    return okTurn('openai', [{ text: msg.refusal }], 'refusal', 'openai');
+    return okTurn(provider, [{ text: msg.refusal }], 'refusal', provider);
   }
   const truncated = choice.finish_reason === 'length';
   const parts = [];
@@ -497,10 +504,10 @@ async function relayOpenAi(service, { apiKey, contents, functionDeclarations }, 
     parts.push({ text: '(The answer was cut short. Ask me to continue, or ask a narrower question.)' });
   }
   if (choice.finish_reason === 'content_filter' && parts.length === 0) {
-    parts.push({ text: 'OpenAI declined to answer that. Try rephrasing your question.' });
+    parts.push({ text: `${PROVIDER_LABELS[provider]} declined to answer that. Try rephrasing your question.` });
   }
   if (parts.length === 0) parts.push({ text: EMPTY_ANSWER });
-  return okTurn('openai', parts, choice.finish_reason, 'openai');
+  return okTurn(provider, parts, choice.finish_reason, provider);
 }
 
 // ---------------------------------------------------------------- service
@@ -522,9 +529,13 @@ class AgentRelayService {
     }
     const system = buildSystemInstruction(today);
     const request = { apiKey, contents, functionDeclarations };
-    if (resolved === 'claude') return relayClaude(this, request, system);
-    if (resolved === 'openai') return relayOpenAi(this, request, system);
-    return relayGemini(this, request, system);
+    let result;
+    if (resolved === 'claude') result = await relayClaude(this, request, system);
+    else if (resolved === 'openai' || resolved === 'groq') result = await relayOpenAi(this, request, system, resolved);
+    else result = await relayGemini(this, request, system);
+    // The app shows which model answered in the chat's step list
+    if (result.body && result.body.success) result.body.model = PROVIDER_MODELS[resolved];
+    return result;
   }
 }
 

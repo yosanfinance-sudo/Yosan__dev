@@ -139,10 +139,11 @@ fun YosanAiChatScreen(
                     if (state.items.isEmpty()) {
                         item(key = "welcome") { WelcomeBlock(onPick = { submit(it) }) }
                     }
-                    items(state.items, key = { it.id }) { item ->
+                    items(state.items, key = { if (it is AgentChatItem.Steps) it.stepsId else it.id }) { item ->
                         when (item) {
                             is AgentChatItem.User -> UserBubble(item.text)
                             is AgentChatItem.Assistant -> AssistantBubble(item.text, item.isError)
+                            is AgentChatItem.Steps -> StepsCard(item)
                             is AgentChatItem.Change -> ChangeCard(
                                 item = item,
                                 enabled = !state.isWorking,
@@ -261,6 +262,67 @@ private fun AssistantBubble(text: String, isError: Boolean) {
     ) {
         Box(Modifier.padding(12.dp)) {
             MarkdownContent(content = text, textColor = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** The agent's work for one message: expanded while it runs, tap the header to fold it after. */
+@Composable
+private fun StepsCard(item: AgentChatItem.Steps) {
+    var expanded by rememberSaveable(item.stepsId) { mutableStateOf(true) }
+    val showSteps = expanded || item.running
+    Surface(
+        shape = AppShapes.Card,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().testTag("agent_steps")
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !item.running) { expanded = !expanded }
+            ) {
+                if (item.running) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (item.running) "Working… ${item.steps.size} steps" else "Steps (${item.steps.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!item.running) {
+                    Text(if (showSteps) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (showSteps) {
+                item.steps.forEachIndexed { i, step ->
+                    Row(Modifier.padding(top = 6.dp)) {
+                        Text(
+                            "${i + 1}.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(22.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(step.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            val meta = listOfNotNull(
+                                step.detail,
+                                step.durationMs?.let { if (it >= 1000) String.format(java.util.Locale.US, "%.1f s", it / 1000.0) else "$it ms" }
+                            ).joinToString(" · ")
+                            if (meta.isNotEmpty()) {
+                                Text(
+                                    meta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (step.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

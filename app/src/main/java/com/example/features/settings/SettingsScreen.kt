@@ -884,13 +884,13 @@ fun SettingsScreen(
                 AppleSettingsGroup(
                     title = "AI assistant",
                     modifier = Modifier.tourAnchor("settings_ai"),
-                    footer = "Yosan AI answers questions about your money and tidies categories and budgets after you confirm. Works with a Google Gemini, Anthropic Claude or OpenAI key. Reading statements with AI needs a Gemini key."
+                    footer = "Yosan AI answers questions about your money and tidies categories and budgets after you confirm. Works with a Google Gemini, Anthropic Claude, OpenAI or Groq key. Reading statements with AI needs a Gemini key."
                 ) {
                     val detectedProvider = com.example.features.ai.agent.AiKeyProvider.detect(currentGeminiKey)
                     AppleSettingsRow(
                         title = "AI API key",
                         subtitle = when {
-                            currentGeminiKey.isBlank() -> "Tap to add a Gemini, Claude or OpenAI key"
+                            currentGeminiKey.isBlank() -> "Tap to add a Gemini, Claude, OpenAI or Groq key"
                             detectedProvider != null -> "${detectedProvider.label} • Assistant active"
                             else -> "Configured • Assistant active"
                         },
@@ -3580,7 +3580,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
-                        text = "Paste an API key from Google Gemini, Anthropic Claude or OpenAI to turn on Yosan AI. Yosan detects which one it is. The key is kept on this phone and sent only to pass your questions to that provider.",
+                        text = "Paste an API key from Google Gemini, Anthropic Claude, OpenAI or Groq to turn on Yosan AI. Yosan detects which one it is. The key is kept on this phone and sent only to pass your questions to that provider.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 20.sp
@@ -3590,11 +3590,11 @@ fun SettingsScreen(
                         value = keyInput,
                         onValueChange = { keyInput = it },
                         label = { Text("API key") },
-                        placeholder = { Text("AIza... / sk-ant-... / sk-...") },
+                        placeholder = { Text("AIza... / sk-ant-... / sk-... / gsk_...") },
                         supportingText = {
                             Text(
                                 when {
-                                    keyInput.isBlank() -> "Gemini keys start with AIza, Claude keys with sk-ant-, OpenAI keys with sk-"
+                                    keyInput.isBlank() -> "Gemini keys start with AIza, Claude sk-ant-, OpenAI sk-, Groq gsk_"
                                     detectedProvider != null -> "Detected: ${detectedProvider.label}"
                                     else -> "Unknown key type. It will be tried as a Google Gemini key."
                                 }
