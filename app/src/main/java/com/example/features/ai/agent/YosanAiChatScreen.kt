@@ -28,8 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.ui.components.MarkdownContent
 import com.example.ui.theme.AppShapes
@@ -79,6 +77,7 @@ val YOSAN_AI_SUGGESTIONS = listOf(
  * Full-screen agent chat. [onUndo] runs the app's normal undo for an applied change
  * (FinanceViewModel.undoAction), so it reverses exactly like a manual edit.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YosanAiChatScreen(
     chatViewModel: AgentChatViewModel,
@@ -87,17 +86,11 @@ fun YosanAiChatScreen(
     /** Which provider the user's key belongs to, shown under the title. */
     providerLabel: String = "AI"
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        // The dialog window fits itself inside the system bars, so the input bar never sits under the
-        // gesture/navigation bar; the keyboard resizes it (insets are not delivered to an edge-to-edge dialog)
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true)
-    ) {
-        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        SideEffect {
-            @Suppress("DEPRECATION")
-            dialogWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        }
+    // A full-screen layer in the activity's own window (not a Dialog): that window is edge-to-edge
+    // with adjustResize, so navigation-bar and keyboard insets reach this layout and the input bar
+    // stays above both
+    Box(Modifier.fillMaxSize().testTag("yosan_ai_chat")) {
+        androidx.activity.compose.BackHandler(onBack = onDismiss)
         val state by chatViewModel.state.collectAsState()
         var input by rememberSaveable { mutableStateOf("") }
         val listState = rememberLazyListState()
@@ -115,7 +108,8 @@ fun YosanAiChatScreen(
             )
         }
 
-        LaunchedEffect(state.items.size, state.isWorking) {
+        val imeVisible = WindowInsets.isImeVisible
+        LaunchedEffect(state.items.size, state.isWorking, imeVisible) {
             val count = state.items.size + if (state.isWorking) 1 else 0
             if (count > 0) listState.animateScrollToItem(count - 1)
         }
