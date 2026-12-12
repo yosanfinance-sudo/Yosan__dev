@@ -140,4 +140,52 @@ class BackupPinTest {
             target.close()
         }
     }
+
+    @Test
+    fun serverBackupIsPinLockedAndNeverPlain() = runBlocking {
+        val source = newDb()
+        val target = newDb()
+        try {
+            source.accountDao().insertAccount(AccountEntity(accountName = "Main", bankName = "HDFC", accountNumberMasked = "XX1234"))
+            val raw = BackupService.generateBackupJsonObject(source).toString()
+
+            // No PIN: nothing to upload
+            assertNull(BackupService.serverBackupPayload(raw, null))
+            assertNull(BackupService.serverBackupPayload(raw, ""))
+
+            // With a PIN: the same locked format as Drive and file backups, no readable records
+            val locked = BackupService.serverBackupPayload(raw, "482913")!!
+            assertTrue(BackupEncryptionUtil.isPinProtected(locked))
+            assertFalse(locked.contains("XX1234"))
+
+            // The server adds its own fields to what it stores; the backup still opens with the PIN
+            val stored = org.json.JSONObject(locked).apply {
+                put("application", "Yosan Finance")
+                put("backup_id", "abc")
+                put("version", 3)
+                put("transaction_count", 0)
+                put("checksum", "x")
+                put("updated_at", "2026-12-12T00:00:00Z")
+            }.toString()
+            assertEquals(raw, BackupEncryptionUtil.decryptWithPin(stored, "482913"))
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            BackupPinStore.set(context, BackupPinStore.activeUserKey(context), "482913")
+            val restored = BackupService.restoreBackupJson(stored, target, clearExisting = true, context = context)
+            assertTrue(restored.message, restored.success)
+            assertEquals(listOf("Main"), target.accountDao().getAllAccountsList().map { it.accountName })
+
+            // Old plain server backups still restore
+            val plainTarget = newDb()
+            try {
+                val plain = BackupService.restoreBackupJson(raw, plainTarget, clearExisting = true)
+                assertTrue(plain.message, plain.success)
+                assertEquals(1, plainTarget.accountDao().getAllAccountsList().size)
+            } finally {
+                plainTarget.close()
+            }
+        } finally {
+            source.close()
+            target.close()
+        }
+    }
 }

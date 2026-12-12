@@ -198,10 +198,22 @@ class SyncManager(
             // 2. Fallback to backend drive route if backend is reachable
             val api = ApiClient.getAuthApi(context)
             val backupJson = BackupService.generateBackupJsonObject(database, nextVersion)
+            // The server copy is locked with the backup PIN (asks for one if none is set yet)
+            val backupPin = com.example.utils.BackupPinStore.pinForNewBackup(
+                context, com.example.utils.BackupPinStore.activeUserKey(context), interactive = true
+            )
+            val lockedJson = BackupService.serverBackupPayload(backupJson.toString(), backupPin)
+            if (lockedJson == null) {
+                val errMsg = "Set a backup PIN to back up to the Yosan server. Nothing was uploaded."
+                _syncStatus.value = _syncStatus.value.copy(state = SyncState.FAILED, errorMessage = errMsg)
+                database.syncDao().setMetadata(SyncMetadataEntity("sync_status", "FAILED"))
+                onResult?.invoke(false, errMsg)
+                return@withContext false
+            }
             val moshi = com.squareup.moshi.Moshi.Builder().build()
             val mapAdapter = moshi.adapter(Map::class.java)
             @Suppress("UNCHECKED_CAST")
-            val payloadMap = mapAdapter.fromJson(backupJson.toString()) as? Map<String, Any?>
+            val payloadMap = mapAdapter.fromJson(lockedJson) as? Map<String, Any?>
 
             val response = api.backupNow(com.example.data.remote.BackupNowRequest(payload = payloadMap))
             if (response.isSuccessful && response.body()?.success == true) {
