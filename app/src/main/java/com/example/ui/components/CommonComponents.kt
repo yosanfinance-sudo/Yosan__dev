@@ -389,7 +389,7 @@ fun TransactionItemCard(
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete Transaction",
+                        contentDescription = "Delete transaction",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.size(18.dp)
                     )
@@ -461,7 +461,7 @@ fun SmartRulePromptDialog(
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Default.AutoAwesome,
-                                contentDescription = "Auto Rule",
+                                contentDescription = "Auto rule",
                                 tint = LendingIndigo,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -486,7 +486,7 @@ fun SmartRulePromptDialog(
                 OutlinedTextField(
                     value = editableKeyword,
                     onValueChange = { editableKeyword = it },
-                    label = { Text("Matching Keyword") },
+                    label = { Text("Matching keyword") },
                     singleLine = true,
                     shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth()
@@ -520,7 +520,7 @@ fun SmartRulePromptDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Target Category: ",
+                        text = "Target category: ",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -535,7 +535,7 @@ fun SmartRulePromptDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     TextButton(onClick = onDismiss) {
-                        Text("Not Now")
+                        Text("Not now")
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -547,7 +547,7 @@ fun SmartRulePromptDialog(
                         shape = AppShapes.Card,
                         enabled = editableKeyword.isNotBlank()
                     ) {
-                        Text("Save Rule")
+                        Text("Save rule")
                     }
                 }
             }
@@ -736,7 +736,7 @@ fun OnboardingPreferencesDialog(
                     FilterChip(
                         selected = !isDark,
                         onClick = { isDark = false },
-                        label = { Text("Light Mode") },
+                        label = { Text("Light mode") },
                         leadingIcon = {
                             Icon(Icons.Default.LightMode, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
@@ -745,7 +745,7 @@ fun OnboardingPreferencesDialog(
                     FilterChip(
                         selected = isDark,
                         onClick = { isDark = true },
-                        label = { Text("Dark Mode") },
+                        label = { Text("Dark mode") },
                         leadingIcon = {
                             Icon(Icons.Default.DarkMode, contentDescription = null, modifier = Modifier.size(16.dp))
                         },
@@ -811,7 +811,7 @@ fun OnboardingPreferencesDialog(
                     shape = AppShapes.Card,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("Get Started", fontWeight = FontWeight.Bold)
+                    Text("Get started", fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -286,7 +286,7 @@ fun OnboardingScreen(
                                     Spacer(modifier = Modifier.height(14.dp))
 
                                     Text(
-                                        text = "Registration Confirmed!",
+                                        text = "Registration confirmed!",
                                         style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onSurface
@@ -338,7 +338,7 @@ fun OnboardingScreen(
                                                 )
                                                 Spacer(modifier = Modifier.width(10.dp))
                                                 Text(
-                                                    text = "Default Account: Cash in Hand",
+                                                    text = "Default account: Cash in hand",
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -380,7 +380,7 @@ fun OnboardingScreen(
                                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                                     ) {
                                         Text(
-                                            text = "Enter Dashboard",
+                                            text = "Enter dashboard",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -436,7 +436,7 @@ fun OnboardingScreen(
                                     OutlinedTextField(
                                         value = userName,
                                         onValueChange = { userName = it },
-                                        label = { Text("Display Name") },
+                                        label = { Text("Display name") },
                                         placeholder = { Text("Enter your name (optional)") },
                                         leadingIcon = {
                                             Icon(
@@ -569,7 +569,7 @@ fun OnboardingScreen(
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(
-                                            text = "Continue Offline",
+                                            text = "Continue offline",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary
@@ -653,7 +653,7 @@ fun OnboardingScreen(
                                     ) {
                                         Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Restore Backup", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                                        Text("Restore backup", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
@@ -688,7 +688,7 @@ fun OnboardingScreen(
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Backup Found!",
+                        text = "Backup found!",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -795,7 +795,7 @@ fun OnboardingScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text("Restore Backup", fontWeight = FontWeight.Bold)
+                    Text("Restore backup", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -809,7 +809,7 @@ fun OnboardingScreen(
                     },
                     enabled = !isRestoringFromBackup
                 ) {
-                    Text("Skip & Start Fresh")
+                    Text("Skip & start fresh")
                 }
             }
         )
@@ -818,7 +818,7 @@ fun OnboardingScreen(
     if (showServerConfigDialog) {
         AlertDialog(
             onDismissRequest = { showServerConfigDialog = false },
-            title = { Text("Backend Server Configuration", fontWeight = FontWeight.Bold) },
+            title = { Text("Backend server configuration", fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -861,7 +861,7 @@ fun OnboardingScreen(
                         showServerConfigDialog = false
                     }
                 ) {
-                    Text("Reset Default")
+                    Text("Reset default")
                 }
             }
         )
@@ -884,7 +884,7 @@ fun OnboardingScreen(
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Restore Backup", fontWeight = FontWeight.Bold)
+                    Text("Restore backup", fontWeight = FontWeight.Bold)
                 }
             },
             text = {
@@ -921,7 +921,7 @@ fun OnboardingScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Google Drive (Cloud Versions)",
+                                    text = "Google Drive (cloud versions)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -960,7 +960,7 @@ fun OnboardingScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Device Storage (JSON File)",
+                                    text = "Device storage (JSON file)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -1003,7 +1003,7 @@ fun OnboardingScreen(
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Drive Backup Versions", fontWeight = FontWeight.Bold)
+                        Text("Drive backup versions", fontWeight = FontWeight.Bold)
                     }
                     IconButton(
                         onClick = { loadDriveBackupVersions() },
@@ -1176,7 +1176,7 @@ fun OnboardingScreen(
                                             } else {
                                                 Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Restore This Version")
+                                                Text("Restore this version")
                                             }
                                         }
                                     }
@@ -1212,7 +1212,7 @@ fun OnboardingScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Switch Account",
+                        text = "Switch account",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -1336,7 +1336,7 @@ fun OnboardingScreen(
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Icon(
                                                     imageVector = Icons.Default.Fingerprint,
-                                                    contentDescription = "Biometric Protected",
+                                                    contentDescription = "Biometric protected",
                                                     tint = MaterialTheme.colorScheme.primary,
                                                     modifier = Modifier.size(15.dp)
                                                 )
@@ -1344,7 +1344,7 @@ fun OnboardingScreen(
                                         }
                                         if (!showEmailOnly) {
                                             Text(
-                                                text = if (isTargetOffline) "Offline Profile" else acc.email,
+                                                text = if (isTargetOffline) "Offline profile" else acc.email,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -1382,7 +1382,7 @@ fun OnboardingScreen(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Add or Use Another Account")
+                        Text("Add or use another account")
                     }
                 }
             },
@@ -1400,7 +1400,7 @@ fun OnboardingScreen(
         val displayName = targetAcc.name.ifBlank { targetAcc.email.ifBlank { "Offline Profile" } }
         AlertDialog(
             onDismissRequest = { accountToRemove = null },
-            title = { Text("Remove Account", fontWeight = FontWeight.Bold) },
+            title = { Text("Remove account", fontWeight = FontWeight.Bold) },
             text = {
                 Text("Remove $displayName from saved accounts on this device? Your stored data in the database will not be deleted.")
             },

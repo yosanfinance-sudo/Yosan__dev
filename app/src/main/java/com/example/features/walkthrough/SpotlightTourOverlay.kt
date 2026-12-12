@@ -257,7 +257,7 @@ fun SpotlightTourOverlay(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Close Tour",
+                                    contentDescription = "Close tour",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp)
                                 )

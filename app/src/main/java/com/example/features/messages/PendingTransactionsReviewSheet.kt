@@ -88,7 +88,7 @@ fun PendingTransactionsReviewSheet(
             ) {
                 Column {
                     Text(
-                        text = "Detected Transactions",
+                        text = "Detected transactions",
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -121,7 +121,7 @@ fun PendingTransactionsReviewSheet(
                         )
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "All Caught Up!",
+                            text = "All caught up!",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -551,7 +551,7 @@ private fun PendingItemCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Select Bank Account *",
+                    text = "Select bank account *",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = if (selectedAccount == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -595,7 +595,7 @@ private fun PendingItemCard(
 
             // 2. Category Selection Chips
             Text(
-                text = "Assign Category & Subcategory:",
+                text = "Assign category & subcategory:",
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -703,7 +703,7 @@ private fun PendingItemCard(
                     onClick = {
                         val acc = selectedAccount
                         if (acc == null) {
-                            Toast.makeText(context, "Please select a Bank Account first", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Please select a bank account first", Toast.LENGTH_SHORT).show()
                             return@Button
                         }
                         onApprove(

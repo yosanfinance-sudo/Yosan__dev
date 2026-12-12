@@ -108,7 +108,7 @@ fun InvestmentsScreen(
                     .tourAnchor("investments_summary")
             ) {
                 Text(
-                    text = "Investments & Assets",
+                    text = "Investments & assets",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -125,14 +125,14 @@ fun InvestmentsScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricCard(
-                        title = "Total Invested Assets",
+                        title = "Total invested assets",
                         amount = investTotal,
                         icon = Icons.Default.TrendingUp,
                         iconColor = CobaltBlue,
                         modifier = Modifier.weight(1f)
                     )
                     MetricCard(
-                        title = "Asset Classes",
+                        title = "Asset classes",
                         amount = investmentSummaries.size.toDouble(),
                         icon = Icons.Default.PieChart,
                         iconColor = MaterialTheme.colorScheme.primary,
@@ -210,9 +210,9 @@ fun InvestmentsScreen(
             item(contentType = "empty_state") {
                 EmptyState(
                     icon = Icons.Outlined.TrendingUp,
-                    title = "No Investments Logged",
+                    title = "No investments logged",
                     description = "Record stocks, mutual funds, SIPs, gold, or deposits to keep track of asset investments.",
-                    actionText = "Log Investment",
+                    actionText = "Log investment",
                     onActionClick = onAddInvestmentClick
                 )
             }
@@ -262,7 +262,7 @@ fun InvestmentSetCard(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Clear Group")
+                    Text("Clear group")
                 }
             },
             dismissButton = {
@@ -328,7 +328,7 @@ fun InvestmentSetCard(
                     ) {
                         Icon(
                             Icons.Default.DeleteOutline,
-                            contentDescription = "Clear Investment Group",
+                            contentDescription = "Clear investment group",
                             tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -345,7 +345,7 @@ fun InvestmentSetCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Total Invested", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Total invested", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = CurrencyFormatter.formatInr(summary.totalInvested),
                         style = MaterialTheme.typography.titleMedium,
@@ -407,7 +407,7 @@ fun InvestmentSetCard(
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Add Entry", fontSize = 11.sp)
+                    Text("Add entry", fontSize = 11.sp)
                 }
             }
 
@@ -453,7 +453,7 @@ fun InvestmentSetCard(
                             ) {
                                 Icon(
                                     Icons.Default.Close,
-                                    contentDescription = "Delete Investment Record",
+                                    contentDescription = "Delete investment record",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp)
                                 )

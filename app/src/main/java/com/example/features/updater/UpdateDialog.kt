@@ -58,7 +58,7 @@ fun UpdateDialog(
             },
             title = {
                 Text(
-                    text = "Back Up Data Before Updating?",
+                    text = "Back up data before updating?",
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -102,7 +102,7 @@ fun UpdateDialog(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
-                    Text(if (isBackingUp) "Backing Up..." else "Back Up & Update")
+                    Text(if (isBackingUp) "Backing Up..." else "Back up & update")
                 }
             },
             dismissButton = {
@@ -124,7 +124,7 @@ fun UpdateDialog(
                         },
                         enabled = !isBackingUp
                     ) {
-                        Text("Update Without Backup")
+                        Text("Update without backup")
                     }
                 }
             },
@@ -146,7 +146,7 @@ fun UpdateDialog(
                         strokeWidth = 3.dp
                     )
                 },
-                title = { Text("Checking for Updates") },
+                title = { Text("Checking for updates") },
                 text = { Text("Connecting to GitHub to see if a newer version is available...") },
                 confirmButton = {
                     TextButton(onClick = onDismiss) {
@@ -168,7 +168,7 @@ fun UpdateDialog(
                         modifier = Modifier.size(36.dp)
                     )
                 },
-                title = { Text("You're Up to Date!") },
+                title = { Text("You're up to date!") },
                 text = {
                     Text("You are using the latest version of Yosan (v${state.currentVersion}). No update is needed at this time.")
                 },
@@ -197,7 +197,7 @@ fun UpdateDialog(
                 },
                 title = {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Update Available", fontWeight = FontWeight.Bold)
+                        Text("Update available", fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(4.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -226,7 +226,7 @@ fun UpdateDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "What's New in this Update:",
+                                    text = "What's new in this update:",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -240,7 +240,7 @@ fun UpdateDialog(
                             Spacer(modifier = Modifier.height(6.dp))
                         } else {
                             Text(
-                                text = "What's New in this Update:",
+                                text = "What's new in this update:",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -275,7 +275,7 @@ fun UpdateDialog(
                         },
                         shape = AppShapes.Card
                     ) {
-                        Text("Update Now")
+                        Text("Update now")
                     }
                 },
                 dismissButton = {
@@ -363,7 +363,7 @@ fun UpdateDialog(
                         modifier = Modifier.size(36.dp)
                     )
                 },
-                title = { Text("Update Ready") },
+                title = { Text("Update ready") },
                 text = {
                     Text("The latest update has been downloaded. Click 'Install' to apply the update.")
                 },
@@ -395,7 +395,7 @@ fun UpdateDialog(
                         modifier = Modifier.size(36.dp)
                     )
                 },
-                title = { Text("Update Failed") },
+                title = { Text("Update failed") },
                 text = { Text(state.message) },
                 confirmButton = {
                     Button(onClick = onDismiss, shape = AppShapes.Card) {

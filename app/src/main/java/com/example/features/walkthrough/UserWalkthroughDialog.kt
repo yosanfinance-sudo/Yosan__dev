@@ -276,7 +276,7 @@ val WALKTHROUGH_MODULES = listOf(
     ),
     WalkthroughModule(
         id = 13,
-        title = "Settings & Privacy Guide",
+        title = "Settings & privacy guide",
         subtitle = "Managing preferences, backups & security",
         icon = Icons.Default.Settings,
         iconTint = CobaltBlue,
@@ -352,7 +352,7 @@ fun UserWalkthroughDialog(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "In-App User Walkthrough",
+                            text = "In-App user walkthrough",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold

@@ -116,7 +116,7 @@ fun StatementComparerDialog(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Statement Flow Audit",
+                                text = "Statement flow audit",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -154,7 +154,7 @@ fun StatementComparerDialog(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Perfect Match • No Discrepancies",
+                                    text = "Perfect match • No discrepancies",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = IncomeGreen
@@ -207,7 +207,7 @@ fun StatementComparerDialog(
                 // Discrepancy List or All Transactions Overview
                 if (discrepancies.isNotEmpty()) {
                     Text(
-                        text = "Itemized Mismatches (Statement vs App)",
+                        text = "Itemized mismatches (statement vs app)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -307,7 +307,7 @@ fun StatementComparerDialog(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Statements & Changes are Synced",
+                                text = "Statements & changes are synced",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -328,7 +328,7 @@ fun StatementComparerDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = AppShapes.Card
                 ) {
-                    Text("Close Comparer")
+                    Text("Close comparer")
                 }
             }
         }

@@ -242,7 +242,7 @@ fun TransactionsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Official Expenses Detected",
+                        text = "Official expenses detected",
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -379,7 +379,7 @@ fun TransactionsScreen(
                     OutlinedTextField(
                         value = batchCompanyName,
                         onValueChange = { batchCompanyName = it },
-                        label = { Text("Company / Client Name") },
+                        label = { Text("Company / client name") },
                         placeholder = { Text("e.g. TCS, Infosys, Client XYZ") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -388,7 +388,7 @@ fun TransactionsScreen(
 
                     if (existingCompanyNames.isNotEmpty()) {
                         Text(
-                            text = "Recent Companies:",
+                            text = "Recent companies:",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -412,7 +412,7 @@ fun TransactionsScreen(
                     OutlinedTextField(
                         value = batchOfficialCategory,
                         onValueChange = { batchOfficialCategory = it },
-                        label = { Text("Expense Category") },
+                        label = { Text("Expense category") },
                         placeholder = { Text("e.g. Travel, Client Meal, Supplies") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
@@ -426,7 +426,7 @@ fun TransactionsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Record as Official Expense",
+                                text = "Record as official expense",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -590,7 +590,7 @@ fun TransactionsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Clear Selection",
+                            contentDescription = "Clear selection",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -619,7 +619,7 @@ fun TransactionsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Business,
-                            contentDescription = "Assign Company",
+                            contentDescription = "Assign company",
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -632,7 +632,7 @@ fun TransactionsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Category,
-                            contentDescription = "Categorize Selected",
+                            contentDescription = "Categorize selected",
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -647,7 +647,7 @@ fun TransactionsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DeleteOutline,
-                            contentDescription = "Delete Selected",
+                            contentDescription = "Delete selected",
                             tint = ExpenseRed,
                             modifier = Modifier.size(22.dp)
                         )
@@ -663,7 +663,7 @@ fun TransactionsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Statement Records",
+                    text = "Statement records",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -678,27 +678,27 @@ fun TransactionsScreen(
                     StatementHeaderAction(
                         icon = Icons.Default.AddCircleOutline,
                         label = "Add",
-                        contentDescription = "Add Transaction",
+                        contentDescription = "Add transaction",
                         onClick = onOpenAddSheet
                     )
                     StatementHeaderAction(
                         icon = Icons.Default.CompareArrows,
                         label = "Audit",
-                        contentDescription = "Audit / Comparer",
+                        contentDescription = "Audit / comparer",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { showComparerDialog = true }
                     )
                     StatementHeaderAction(
                         icon = Icons.Default.FileUpload,
                         label = "Import",
-                        contentDescription = "Import Statement",
+                        contentDescription = "Import statement",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = onNavigateToImport
                     )
                     StatementHeaderAction(
                         icon = Icons.Default.DeleteOutline,
                         label = "Delete",
-                        contentDescription = if (isFilterApplied) "Delete filtered" else "Delete All",
+                        contentDescription = if (isFilterApplied) "Delete filtered" else "Delete all",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         onClick = { showDeleteAllDialog = true }
                     )
@@ -814,7 +814,7 @@ fun TransactionsScreen(
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear Filters",
+                                    contentDescription = "Clear filters",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -863,7 +863,7 @@ fun TransactionsScreen(
                             HapticHelper.vibrateTick(context)
                             if (isCashSelected) viewModel.setAccountFilter(null) else viewModel.setAccountFilter(cashAccount?.id ?: -999L)
                         },
-                        label = { Text("Hand Cash") },
+                        label = { Text("Hand cash") },
                         leadingIcon = {
                             Icon(Icons.Default.Payments, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
@@ -881,7 +881,7 @@ fun TransactionsScreen(
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear Category Filter",
+                                    contentDescription = "Clear category filter",
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -900,7 +900,7 @@ fun TransactionsScreen(
                             trailingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear Month Filter",
+                                    contentDescription = "Clear month filter",
                                     modifier = Modifier.size(14.dp)
                                 )
                             }
@@ -1052,9 +1052,9 @@ fun TransactionsScreen(
             if (allTransactions.isEmpty()) {
                 EmptyState(
                     icon = Icons.Outlined.ReceiptLong,
-                    title = "No Statements Recorded",
+                    title = "No statements recorded",
                     description = "Import your bank Excel statement or add transactions manually to get started.",
-                    actionText = "Import Statement",
+                    actionText = "Import statement",
                     onActionClick = onNavigateToImport
                 )
             } else if (selectedCategory != null) {
@@ -1062,7 +1062,7 @@ fun TransactionsScreen(
                     icon = Icons.Outlined.Category,
                     title = "No $selectedCategory Statements",
                     description = "No transaction records found under category '$selectedCategory'.",
-                    actionText = "Show All Statements",
+                    actionText = "Show all statements",
                     onActionClick = { viewModel.setCategoryFilter(null) }
                 )
             } else if (selectedType != null) {
@@ -1070,15 +1070,15 @@ fun TransactionsScreen(
                     icon = if (selectedType == TransactionType.INCOME) Icons.Outlined.Savings else Icons.Outlined.ReceiptLong,
                     title = if (selectedType == TransactionType.INCOME) "No Income Transactions" else "No Expense Transactions",
                     description = "No ${selectedType?.name?.lowercase()} statements found. Switch to All or import more statements.",
-                    actionText = "Show All Statements",
+                    actionText = "Show all statements",
                     onActionClick = { viewModel.setTypeFilter(null) }
                 )
             } else {
                 EmptyState(
                     icon = Icons.Outlined.SearchOff,
-                    title = "No Matching Transactions",
+                    title = "No matching transactions",
                     description = "Try adjusting your search keywords or clearing filters.",
-                    actionText = "Clear Filters",
+                    actionText = "Clear filters",
                     onActionClick = { viewModel.clearFilters() }
                 )
             }
@@ -1117,7 +1117,7 @@ fun TransactionsScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.PushPin,
-                                    contentDescription = "Pinned Selection",
+                                    contentDescription = "Pinned selection",
                                     tint = FilterSelectionBlue,
                                     modifier = Modifier.size(16.dp)
                                 )
@@ -1392,7 +1392,7 @@ fun TransactionsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "All Accounts",
+                                            text = "All accounts",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isAllSelected) FilterSelectionBlue else MaterialTheme.colorScheme.onSurface
@@ -1476,7 +1476,7 @@ fun TransactionsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "All Categories",
+                                            text = "All categories",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isAllSelected) FilterSelectionBlue else MaterialTheme.colorScheme.onSurface
@@ -1594,7 +1594,7 @@ fun TransactionsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "All Months",
+                                            text = "All months",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isAllSelected) FilterSelectionBlue else MaterialTheme.colorScheme.onSurface

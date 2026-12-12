@@ -82,7 +82,7 @@ fun LendingScreen(
                     .tourAnchor("lend_summary")
             ) {
                 Text(
-                    text = "Money Lent & Outstanding",
+                    text = "Money lent & outstanding",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -99,7 +99,7 @@ fun LendingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricCard(
-                        title = "Total Lent",
+                        title = "Total lent",
                         amount = summary.moneyLent,
                         icon = Icons.Default.Handshake,
                         iconColor = LendingIndigo,
@@ -200,9 +200,9 @@ fun LendingScreen(
             item {
                 EmptyState(
                     icon = Icons.Outlined.Handshake,
-                    title = "No Loans Found",
+                    title = "No loans found",
                     description = "When you lend money to friends or contacts, record it here to track outstanding amounts separately from expenses.",
-                    actionText = "Lend Money",
+                    actionText = "Lend money",
                     onActionClick = onAddLoanClick
                 )
             }
@@ -258,7 +258,7 @@ fun LendingScreen(
                     OutlinedTextField(
                         value = repayAmountText,
                         onValueChange = { repayAmountText = it },
-                        label = { Text("Repayment Amount (₹)") },
+                        label = { Text("Repayment amount (₹)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -272,14 +272,14 @@ fun LendingScreen(
                     OutlinedTextField(
                         value = repayMethod,
                         onValueChange = { repayMethod = it },
-                        label = { Text("Payment Method (UPI, Cash, etc.)") },
+                        label = { Text("Payment method (UPI, cash, etc.)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = repayNotesText,
                         onValueChange = { repayNotesText = it },
-                        label = { Text("Notes (Optional)") },
+                        label = { Text("Notes (optional)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -305,7 +305,7 @@ fun LendingScreen(
                         repayingLoan = null
                     }
                 ) {
-                    Text("Save Repayment")
+                    Text("Save repayment")
                 }
             },
             dismissButton = {
@@ -349,7 +349,7 @@ fun LendSetCard(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete & Unlink")
+                    Text("Delete & unlink")
                 }
             },
             dismissButton = {
@@ -406,7 +406,7 @@ fun LendSetCard(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = if (isSettled) "Fully Settled" else "${CurrencyFormatter.formatInr(loan.remainingAmount)} Due",
+                            text = if (isSettled) "Fully settled" else "${CurrencyFormatter.formatInr(loan.remainingAmount)} Due",
                             color = statusColor,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
@@ -420,7 +420,7 @@ fun LendSetCard(
                     ) {
                         Icon(
                             Icons.Default.DeleteOutline,
-                            contentDescription = "Delete Lend Set",
+                            contentDescription = "Delete lend set",
                             tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -460,7 +460,7 @@ fun LendSetCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Total Lent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Total lent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = CurrencyFormatter.formatInr(loan.amount),
                         style = MaterialTheme.typography.titleMedium,
@@ -469,7 +469,7 @@ fun LendSetCard(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Repaid / Recovered", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Repaid / recovered", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = CurrencyFormatter.formatInr(loan.amountRepaid),
                         style = MaterialTheme.typography.titleMedium,
@@ -526,7 +526,7 @@ fun LendSetCard(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Repayment", fontSize = 11.sp)
+                        Text("Add repayment", fontSize = 11.sp)
                     }
                 }
             }
@@ -555,7 +555,7 @@ fun LendSetCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = tx.description.ifBlank { "Repayment Received" },
+                                    text = tx.description.ifBlank { "Repayment received" },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium
                                 )

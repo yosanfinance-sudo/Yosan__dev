@@ -586,7 +586,7 @@ fun QuickCashBottomSheetContent(
                 ) {
                     Column {
                         Text(
-                            text = "New Record",
+                            text = "New record",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -765,7 +765,7 @@ fun QuickCashBottomSheetContent(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Description (e.g. Food, Travel, Salary)") },
+                    label = { Text("Description (e.g. Food, travel, salary)") },
                     shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
@@ -776,7 +776,7 @@ fun QuickCashBottomSheetContent(
                 if (selectedTab != AddTab.TRANSFER) {
                     // Category Selector (Exact FilterChip format from AddTransactionSheet with Database Categories)
                     Text(
-                        text = "Select Category",
+                        text = "Select category",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -901,7 +901,7 @@ fun QuickCashBottomSheetContent(
                 } else {
                     // Transfer Accounts (From and To)
                     Text(
-                        text = "From Account",
+                        text = "From account",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -940,7 +940,7 @@ fun QuickCashBottomSheetContent(
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Text(
-                        text = "To Account",
+                        text = "To account",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -983,7 +983,7 @@ fun QuickCashBottomSheetContent(
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Notes (Optional)") },
+                    label = { Text("Notes (optional)") },
                     shape = AppShapes.Card,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 2
@@ -1040,7 +1040,7 @@ fun QuickCashBottomSheetContent(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Save Record",
+                                text = "Save record",
                                 fontWeight = FontWeight.Bold
                             )
                         }

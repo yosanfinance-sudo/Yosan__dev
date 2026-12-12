@@ -544,7 +544,7 @@ fun ReportsScreen(
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                             ) {
                                 Text(
-                                    text = "Clear All",
+                                    text = "Clear all",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.error
@@ -552,7 +552,7 @@ fun ReportsScreen(
                                 Spacer(modifier = Modifier.width(3.dp))
                                 Icon(
                                     imageVector = Icons.Default.Close,
-                                    contentDescription = "Clear All",
+                                    contentDescription = "Clear all",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -589,7 +589,7 @@ fun ReportsScreen(
                             onClick = { selectedAccountId = null },
                             label = { Text(acc?.bankName ?: "Account") },
                             trailingIcon = {
-                                Icon(Icons.Default.Close, contentDescription = "Clear Account", modifier = Modifier.size(12.dp))
+                                Icon(Icons.Default.Close, contentDescription = "Clear account", modifier = Modifier.size(12.dp))
                             }
                         )
                     }
@@ -602,7 +602,7 @@ fun ReportsScreen(
                             onClick = { selectedCategoryName = null },
                             label = { Text(selectedCategoryName ?: "Category") },
                             trailingIcon = {
-                                Icon(Icons.Default.Close, contentDescription = "Clear Category", modifier = Modifier.size(12.dp))
+                                Icon(Icons.Default.Close, contentDescription = "Clear category", modifier = Modifier.size(12.dp))
                             }
                         )
                     }
@@ -795,7 +795,7 @@ fun ReportsScreen(
                             ) {
                                 Image(
                                     bitmap = currentImageBitmap,
-                                    contentDescription = "PDF Report Preview",
+                                    contentDescription = "PDF report preview",
                                     contentScale = ContentScale.FillWidth,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -819,7 +819,7 @@ fun ReportsScreen(
                                     Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.VisibilityOff,
-                                            contentDescription = "Report Hidden - Tap to unhide",
+                                            contentDescription = "Report hidden - tap to unhide",
                                             tint = MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(32.dp)
                                         )
@@ -875,20 +875,20 @@ fun ReportsScreen(
 
         AlertDialog(
             onDismissRequest = { showCustomDateDialog = false },
-            title = { Text("Select Custom Date Range", fontWeight = FontWeight.Bold) },
+            title = { Text("Select custom date range", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(text = "Specify start and end dates (yyyy-MM-dd):", style = MaterialTheme.typography.bodySmall)
                     OutlinedTextField(
                         value = tempStart,
                         onValueChange = { tempStart = it },
-                        label = { Text("From Date (yyyy-MM-dd)") },
+                        label = { Text("From date (yyyy-MM-dd)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = tempEnd,
                         onValueChange = { tempEnd = it },
-                        label = { Text("To Date (yyyy-MM-dd)") },
+                        label = { Text("To date (yyyy-MM-dd)") },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -899,7 +899,7 @@ fun ReportsScreen(
                     customEndDate = tempEnd.trim()
                     showCustomDateDialog = false
                 }) {
-                    Text("Apply Filter")
+                    Text("Apply filter")
                 }
             },
             dismissButton = {
@@ -1121,7 +1121,7 @@ fun ReportsScreen(
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
                                         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            Text("Custom Date Range", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                            Text("Custom date range", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                             OutlinedTextField(
                                                 value = draftCustomStart,
                                                 onValueChange = { draftCustomStart = it },
@@ -1169,7 +1169,7 @@ fun ReportsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "All Accounts",
+                                            text = "All accounts",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isAllSelected) FilterSelectionBlue else MaterialTheme.colorScheme.onSurface
@@ -1253,7 +1253,7 @@ fun ReportsScreen(
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
-                                            text = "All Categories",
+                                            text = "All categories",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = if (isAllSelected) FontWeight.Bold else FontWeight.Normal,
                                             color = if (isAllSelected) FilterSelectionBlue else MaterialTheme.colorScheme.onSurface
@@ -1351,8 +1351,8 @@ fun ReportsScreen(
 
 }
 private enum class FlipkartFilterCategory(val label: String) {
-    REPORT_TYPE("Report Type"),
-    DATE_RANGE("Date Range"),
-    ACCOUNT("Bank Account"),
+    REPORT_TYPE("Report type"),
+    DATE_RANGE("Date range"),
+    ACCOUNT("Bank account"),
     CATEGORY("Category")
 }

@@ -53,8 +53,8 @@ import java.util.Date
 import java.util.Locale
 
 enum class BudgetMainTab(val label: String) {
-    TARGETS("Category Targets"),
-    OVERVIEW("Month Summary")
+    TARGETS("Category targets"),
+    OVERVIEW("Month summary")
 }
 
 private fun formatBudgetAmount(amount: Double, privacyEnabled: Boolean, isRevealed: Boolean): String {
@@ -150,21 +150,21 @@ fun BudgetPlannerScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         MetricCard(
-                            title = "Total Budget",
+                            title = "Total budget",
                             amount = budgetOverview.totalBudget,
                             icon = Icons.Default.Savings,
                             iconColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.width(150.dp)
                         )
                         MetricCard(
-                            title = "Total Spent",
+                            title = "Total spent",
                             amount = budgetOverview.totalSpent,
                             icon = Icons.Default.TrendingDown,
                             iconColor = ExpenseRed,
                             modifier = Modifier.width(150.dp)
                         )
                         MetricCard(
-                            title = if (budgetOverview.totalRemaining >= 0) "Remaining" else "Over Budget",
+                            title = if (budgetOverview.totalRemaining >= 0) "Remaining" else "Over budget",
                             amount = kotlin.math.abs(budgetOverview.totalRemaining),
                             icon = Icons.Default.AccountBalanceWallet,
                             iconColor = if (budgetOverview.totalRemaining >= 0) IncomeGreen else ExpenseRed,
@@ -174,10 +174,10 @@ fun BudgetPlannerScreen(
                             (budgetOverview.totalSpent / budgetOverview.totalBudget * 100.0)
                         } else 0.0
                         MetricCard(
-                            title = "Budget Health",
+                            title = "Budget health",
                             amount = 0.0,
                             customValueText = String.format(Locale.US, "%.0f%%", percentUsed),
-                            subtitle = if (budgetOverview.totalRemaining >= 0) "Within Limits" else "Exceeded",
+                            subtitle = if (budgetOverview.totalRemaining >= 0) "Within limits" else "Exceeded",
                             icon = Icons.Default.PieChart,
                             iconColor = if (budgetOverview.totalRemaining >= 0) IncomeGreen else ExpenseRed,
                             modifier = Modifier.width(150.dp)
@@ -206,7 +206,7 @@ fun BudgetPlannerScreen(
                         text = {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
-                                    text = "Category Targets",
+                                    text = "Category targets",
                                     fontWeight = if (currentMainTab == BudgetMainTab.TARGETS) FontWeight.Bold else FontWeight.Normal
                                 )
                                 if (budgetOverview.categoryBreakdowns.isNotEmpty()) {
@@ -236,7 +236,7 @@ fun BudgetPlannerScreen(
                         },
                         text = {
                             Text(
-                                text = "Month Summary",
+                                text = "Month summary",
                                 fontWeight = if (currentMainTab == BudgetMainTab.OVERVIEW) FontWeight.Bold else FontWeight.Normal
                             )
                         }
@@ -272,7 +272,7 @@ fun BudgetPlannerScreen(
                             },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous Month", modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous month", modifier = Modifier.size(18.dp))
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -315,7 +315,7 @@ fun BudgetPlannerScreen(
                             },
                             modifier = Modifier.size(32.dp)
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next Month", modifier = Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next month", modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -437,7 +437,7 @@ fun BudgetPlannerScreen(
                                     FilterChip(
                                         selected = selectedCategoryFilter == null,
                                         onClick = { selectedCategoryFilter = null },
-                                        label = { Text("All Categories") }
+                                        label = { Text("All categories") }
                                     )
                                 }
                                 items(distinctCategories) { cat ->
@@ -492,7 +492,7 @@ fun BudgetPlannerScreen(
                                     },
                                     shape = AppShapes.Card
                                 ) {
-                                    Text("Copy Prev")
+                                    Text("Copy prev")
                                 }
                             }
                         }
@@ -504,9 +504,9 @@ fun BudgetPlannerScreen(
                     item {
                         EmptyState(
                             icon = Icons.Outlined.Savings,
-                            title = "No Budget Targets Found",
+                            title = "No budget targets found",
                             description = "Set monthly spending limits for categories to monitor your expenses and stay on track.",
-                            actionText = "Set Target",
+                            actionText = "Set target",
                             onActionClick = {
                                 editingProgressItem = null
                                 showSetBudgetDialog = true
@@ -549,7 +549,7 @@ fun BudgetPlannerScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Monthly Budget Ledger Summary",
+                                    text = "Monthly budget ledger summary",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -575,15 +575,15 @@ fun BudgetPlannerScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column {
-                                    Text("Total Budget", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Total budget", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(formatBudgetAmount(budgetOverview.totalBudget, privacyEnabled, isRevealed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Column {
-                                    Text("Total Spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Total spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(formatBudgetAmount(budgetOverview.totalSpent, privacyEnabled, isRevealed), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = ExpenseRed)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
-                                    Text("Net Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Net balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(
                                         formatBudgetAmount(kotlin.math.abs(budgetOverview.totalRemaining), privacyEnabled, isRevealed),
                                         style = MaterialTheme.typography.titleSmall,
@@ -616,7 +616,7 @@ fun BudgetPlannerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Copy Previous Month's Budgets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("Copy previous month's budgets", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text("Replicate all category spending targets from the previous calendar month.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(modifier = Modifier.width(10.dp))
@@ -646,7 +646,7 @@ fun BudgetPlannerScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "Status Distribution",
+                            text = "Status distribution",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -661,7 +661,7 @@ fun BudgetPlannerScreen(
                                 shape = AppShapes.Card
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("On Track", color = IncomeGreen, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text("On track", color = IncomeGreen, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                     Text("${onTrackItems.size} Categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -671,7 +671,7 @@ fun BudgetPlannerScreen(
                                 shape = AppShapes.Card
                             ) {
                                 Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Nearing Limit", color = OutstandingAmber, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    Text("Nearing limit", color = OutstandingAmber, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                                     Text("${warningItems.size} Categories", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 }
                             }
@@ -695,7 +695,7 @@ fun BudgetPlannerScreen(
     deletingBudgetId?.let { bId ->
         AlertDialog(
             onDismissRequest = { deletingBudgetId = null },
-            title = { Text("Delete Budget Target?", fontWeight = FontWeight.Bold) },
+            title = { Text("Delete budget target?", fontWeight = FontWeight.Bold) },
             text = { Text("Are you sure you want to delete this category budget target? Existing transactions will not be affected.") },
             confirmButton = {
                 Button(
@@ -705,7 +705,7 @@ fun BudgetPlannerScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete Target")
+                    Text("Delete target")
                 }
             },
             dismissButton = {
@@ -766,9 +766,9 @@ fun CategoryBudgetCard(
     }
 
     val statusLabel = when (progress.status) {
-        BudgetStatus.ON_TRACK -> "On Track"
-        BudgetStatus.WARNING -> "Nearing Limit"
-        BudgetStatus.EXCEEDED -> "Over Budget"
+        BudgetStatus.ON_TRACK -> "On track"
+        BudgetStatus.WARNING -> "Nearing limit"
+        BudgetStatus.EXCEEDED -> "Over budget"
     }
 
     val statusIcon = when (progress.status) {
@@ -961,7 +961,7 @@ fun SetBudgetDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Select Category
-                Text("Select Category", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text("Select category", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 LazyRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -994,7 +994,7 @@ fun SetBudgetDialog(
                             FilterChip(
                                 selected = selectedSubcat == null,
                                 onClick = { selectedSubcat = null },
-                                label = { Text("Entire Category") }
+                                label = { Text("Entire category") }
                             )
                         }
                         items(availableSubcategories) { sub ->
@@ -1015,7 +1015,7 @@ fun SetBudgetDialog(
                         amountText = it.filter { ch -> ch.isDigit() || ch == '.' }
                         errorMessage = null
                     },
-                    label = { Text("Monthly Budget Amount") },
+                    label = { Text("Monthly budget amount") },
                     prefix = { Text("₹ ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = AppShapes.Card,
@@ -1035,7 +1035,7 @@ fun SetBudgetDialog(
                     Checkbox(checked = isRecurring, onCheckedChange = { isRecurring = it })
                     Spacer(modifier = Modifier.width(6.dp))
                     Column {
-                        Text("Recurring Monthly Budget", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        Text("Recurring monthly budget", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             text = if (isRecurring) "Applies automatically every month" else "Applies only to $selectedMonth",
                             style = MaterialTheme.typography.bodySmall,
@@ -1078,7 +1078,7 @@ fun SetBudgetDialog(
                 },
                 shape = AppShapes.Card
             ) {
-                Text("Save Target")
+                Text("Save target")
             }
         },
         dismissButton = {

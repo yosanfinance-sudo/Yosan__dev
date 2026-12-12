@@ -184,7 +184,7 @@ fun DailySpendingCalendarSheet(
                         },
                         modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous Month", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous month", modifier = Modifier.size(18.dp))
                     }
 
                     IconButton(
@@ -198,7 +198,7 @@ fun DailySpendingCalendarSheet(
                         },
                         modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next Month", modifier = Modifier.size(18.dp))
+                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next month", modifier = Modifier.size(18.dp))
                     }
                 }
             }

@@ -160,12 +160,12 @@ fun ExcelSyncScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Excel Backup & Sync",
+                                    text = "Excel backup & sync",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = "Statement, Categories & Rules Sync",
+                                    text = "Statement, categories & rules sync",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -187,7 +187,7 @@ fun ExcelSyncScreen(
 
                     // Selected File info
                     Text(
-                        text = "Linked Backup File:",
+                        text = "Linked backup file:",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -267,7 +267,7 @@ fun ExcelSyncScreen(
                     ) {
                         Column {
                             Text(
-                                text = "Last Synced",
+                                text = "Last synced",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -340,7 +340,7 @@ fun ExcelSyncScreen(
                         ) {
                             Icon(Icons.Default.AddBox, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("New Backup", maxLines = 1)
+                            Text("New backup", maxLines = 1)
                         }
                     }
 
@@ -360,7 +360,7 @@ fun ExcelSyncScreen(
                             ) {
                                 Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Quick Re-sync", fontSize = 12.sp, maxLines = 1)
+                                Text("Quick re-sync", fontSize = 12.sp, maxLines = 1)
                             }
 
                             OutlinedButton(
@@ -382,7 +382,7 @@ fun ExcelSyncScreen(
                             ) {
                                 Icon(Icons.Default.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Open in App", fontSize = 12.sp, maxLines = 1)
+                                Text("Open in app", fontSize = 12.sp, maxLines = 1)
                             }
                         }
                     }
@@ -413,7 +413,7 @@ fun ExcelSyncScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Excel View (Spreadsheet Preview)",
+                                text = "Excel view (spreadsheet preview)",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -672,7 +672,7 @@ fun ConflictResolutionCard(
                         shape = RoundedCornerShape(8.dp),
                         contentPadding = PaddingValues(vertical = 4.dp)
                     ) {
-                        Text("Keep App", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        Text("Keep app", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }
 
