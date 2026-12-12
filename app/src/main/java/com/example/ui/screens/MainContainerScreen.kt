@@ -738,25 +738,6 @@ fun MainContainerScreen(
                 )
             }
 
-            if (showAiChatSheet) {
-                // Bound to the profile that is open now; another profile gets a fresh chat on its own database
-                val aiEmail = userProfile?.email ?: appPreferences.lastUserEmail
-                val aiKey = appPreferences.getGeminiApiKeyForUser(aiEmail)
-                val aiUserKey = com.example.data.local.AppDatabase.getActiveUserKey()
-                val agentChatViewModel: com.example.features.ai.agent.AgentChatViewModel = viewModel()
-                LaunchedEffect(aiUserKey, aiKey) {
-                    if (aiKey.isBlank()) showAiChatSheet = false else agentChatViewModel.bind(aiUserKey, aiKey)
-                }
-                if (aiKey.isNotBlank()) {
-                    com.example.features.ai.agent.YosanAiChatScreen(
-                        chatViewModel = agentChatViewModel,
-                        onUndo = { actionId -> viewModel.undoAction(actionId) },
-                        onDismiss = { showAiChatSheet = false },
-                        providerLabel = com.example.features.ai.agent.AiKeyProvider.of(aiKey).label
-                    )
-                }
-            }
-
             if (showAddSheet) {
                 AddTransactionSheet(
                     viewModel = viewModel,
@@ -825,6 +806,26 @@ fun MainContainerScreen(
             }
         }
     }
+        // Drawn over the whole screen, outside the Scaffold, so neither its padding nor the tab bar
+        // shifts or covers the chat; the chat handles the system bars and keyboard itself
+        if (showAiChatSheet) {
+            // Bound to the profile that is open now; another profile gets a fresh chat on its own database
+            val aiEmail = userProfile?.email ?: appPreferences.lastUserEmail
+            val aiKey = appPreferences.getGeminiApiKeyForUser(aiEmail)
+            val aiUserKey = com.example.data.local.AppDatabase.getActiveUserKey()
+            val agentChatViewModel: com.example.features.ai.agent.AgentChatViewModel = viewModel()
+            LaunchedEffect(aiUserKey, aiKey) {
+                if (aiKey.isBlank()) showAiChatSheet = false else agentChatViewModel.bind(aiUserKey, aiKey)
+            }
+            if (aiKey.isNotBlank()) {
+                com.example.features.ai.agent.YosanAiChatScreen(
+                    chatViewModel = agentChatViewModel,
+                    onUndo = { actionId -> viewModel.undoAction(actionId) },
+                    onDismiss = { showAiChatSheet = false },
+                    providerLabel = com.example.features.ai.agent.AiKeyProvider.of(aiKey).label
+                )
+            }
+        }
 
         // Voice-over: the guided tour's narration, or the title and text of a first-run spotlight step
         val spotlightStepForVoice = SpotlightTourManager.activeStep

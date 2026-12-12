@@ -91,6 +91,16 @@ fun YosanAiChatScreen(
     // stays above both
     Box(Modifier.fillMaxSize().testTag("yosan_ai_chat")) {
         androidx.activity.compose.BackHandler(onBack = onDismiss)
+        // The activity pans its window for the keyboard by default, which pushed the header off the
+        // top and, with imePadding, left a gap above the keyboard. While the chat is open the window
+        // keeps its size and the keyboard inset alone lifts the input bar.
+        val hostWindow = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
+        DisposableEffect(hostWindow) {
+            val previous = hostWindow?.attributes?.softInputMode
+            @Suppress("DEPRECATION")
+            hostWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            onDispose { if (previous != null) hostWindow.setSoftInputMode(previous) }
+        }
         val state by chatViewModel.state.collectAsState()
         var input by rememberSaveable { mutableStateOf("") }
         val listState = rememberLazyListState()
@@ -112,6 +122,13 @@ fun YosanAiChatScreen(
         LaunchedEffect(state.items.size, state.isWorking, imeVisible) {
             val count = state.items.size + if (state.isWorking) 1 else 0
             if (count > 0) listState.animateScrollToItem(count - 1)
+        }
+        // The keyboard slides in over a few frames; once the list has shrunk, show the latest message again
+        LaunchedEffect(imeVisible) {
+            if (!imeVisible) return@LaunchedEffect
+            kotlinx.coroutines.delay(350)
+            val count = listState.layoutInfo.totalItemsCount
+            if (count > 0) listState.animateScrollToItem(count - 1, scrollOffset = Int.MAX_VALUE / 2)
         }
 
         fun submit(text: String) {
