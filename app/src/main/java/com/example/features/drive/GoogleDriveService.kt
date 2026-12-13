@@ -367,6 +367,33 @@ class GoogleDriveService(
         null
     }
 
+    /**
+     * A cheap fingerprint of the user's current backup on Drive (file id and modified time), without
+     * downloading it. "" when there is no backup yet, null when Drive could not be checked.
+     * A change since this phone last wrote or read it means another phone backed up in between.
+     */
+    suspend fun getBackupMarker(driveToken: String, userEmail: String? = null): String? = withContext(Dispatchers.IO) {
+        try {
+            val rootFolderId = getOrCreateRootFolder(driveToken) ?: return@withContext null
+            val manifestName = getBackupManifestFileName(userEmail)
+            val names = listOf(manifestName, "detailsaboutbackup.json").distinct()
+            for (name in names) {
+                val res = driveApi.listFiles(
+                    bearerToken = "Bearer $driveToken",
+                    query = "name = '$name' and '$rootFolderId' in parents and trashed = false",
+                    fields = "files(id, modifiedTime)"
+                )
+                if (!res.isSuccessful) return@withContext null
+                val file = res.body()?.files?.maxByOrNull { it.modifiedTime ?: "" } ?: continue
+                return@withContext "${file.id}@${file.modifiedTime.orEmpty()}"
+            }
+            ""
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not check the Drive backup: ${e.message}")
+            null
+        }
+    }
+
     suspend fun getLatestBackupContent(driveToken: String, userEmail: String? = null): String? = withContext(Dispatchers.IO) {
         try {
             val rootFolderId = getOrCreateRootFolder(driveToken) ?: return@withContext null

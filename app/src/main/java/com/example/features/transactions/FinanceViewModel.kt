@@ -1172,7 +1172,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun saveBackupToStorageUri(context: Context, uri: Uri, onDone: (Boolean) -> Unit) = transactionCoordinator.saveBackupToStorageUri(context, uri, onDone)
     fun saveBackupToDownloads(context: Context, onDone: (Boolean) -> Unit) = transactionCoordinator.saveBackupToDownloads(context, onDone)
     fun restoreBackup(context: Context, uri: Uri, onDone: (Boolean) -> Unit) = transactionCoordinator.restoreBackup(context, uri, onDone)
-    fun restoreBackupFromJson(jsonString: String, onDone: (Boolean) -> Unit) = transactionCoordinator.restoreBackupFromJsonString(jsonString, onDone)
+    fun restoreBackupFromJson(jsonString: String, onDone: (Boolean) -> Unit) = transactionCoordinator.restoreBackupFromJsonString(jsonString, getApplication<Application>(), onDone)
     fun restoreOriginalTransactionFlow(tx: TransactionEntity) = transactionCoordinator.restoreOriginalTransactionFlow(tx)
     fun restoreAllOriginalFlows(txList: List<TransactionEntity>) = transactionCoordinator.restoreAllOriginalFlows(txList)
 

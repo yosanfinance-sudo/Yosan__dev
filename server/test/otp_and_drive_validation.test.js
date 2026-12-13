@@ -195,4 +195,34 @@ test('Email OTP and Google Drive Email Validation Test Suite', async (t) => {
     const parsed = JSON.parse(afterRes.body.backupJson);
     assert.strictEqual(parsed.version, 1);
   });
+
+  await t.test('13. PIN-locked backup: the envelope is stored and returned untouched, versions still count up', async () => {
+    const envelope = {
+      application: 'Yosan Finance',
+      encrypted: true,
+      version: 2,
+      format: 3,
+      keyType: 'pin',
+      algorithm: 'AES-256-GCM',
+      kdf: 'PBKDF2WithHmacSHA256',
+      iterations: 600000,
+      salt: 'c2FsdHNhbHRzYWx0c2FsdA==',
+      iv: 'aXZpdml2aXZpdml2',
+      ciphertext: 'Y2lwaGVydGV4dA=='
+    };
+    const first = await api('/api/drive/backup/now', { method: 'POST', token: testUserToken, body: JSON.stringify({ payload: { ...envelope } }) });
+    assert.strictEqual(first.status, 200);
+    const second = await api('/api/drive/backup/now', { method: 'POST', token: testUserToken, body: JSON.stringify({ payload: { ...envelope, ciphertext: 'bmV3ZXJjaXBoZXJ0ZXh0' } }) });
+    assert.strictEqual(second.status, 200);
+    assert.ok(second.body.version > first.body.version);
+
+    const fetched = await api(`/api/drive/backup/version/${second.body.version}`, { token: testUserToken });
+    assert.strictEqual(fetched.status, 200);
+    const stored = JSON.parse(fetched.body.backupJson);
+    for (const key of ['encrypted', 'version', 'format', 'keyType', 'iterations', 'salt', 'iv']) {
+      assert.deepStrictEqual(stored[key], envelope[key], key);
+    }
+    assert.strictEqual(stored.ciphertext, 'bmV3ZXJjaXBoZXJ0ZXh0');
+    assert.strictEqual(stored.backup_version, second.body.version);
+  });
 });

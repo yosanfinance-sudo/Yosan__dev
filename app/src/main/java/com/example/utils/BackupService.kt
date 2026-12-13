@@ -474,7 +474,9 @@ object BackupService {
             val pin = BackupPinPrompter.askPin(error) ?: return null to "Restore cancelled. Nothing was changed."
             try {
                 val plain = BackupEncryptionUtil.decryptWithPin(json, pin)
-                if (context != null && userKey != null && saved == null) BackupPinStore.set(context, userKey, pin)
+                // Keep the PIN that opened it: this phone's next backups then open with the same PIN as the
+                // phone that made this one, instead of a different PIN typed here earlier
+                if (context != null && userKey != null && pin.trim() != saved) BackupPinStore.set(context, userKey, pin)
                 return plain to ""
             } catch (_: BackupEncryptionUtil.WrongBackupPinException) {
                 error = "That PIN didn't unlock this backup. Try again."

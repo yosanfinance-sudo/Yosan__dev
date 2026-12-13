@@ -940,10 +940,11 @@ class TransactionCoordinator(
         }
     }
 
-    fun restoreBackupFromJsonString(jsonString: String, onDone: (Boolean) -> Unit) {
+    fun restoreBackupFromJsonString(jsonString: String, context: Context? = null, onDone: (Boolean) -> Unit) {
         scope.launch(Dispatchers.IO) {
             try {
-                val result = BackupService.restoreBackupJson(jsonString, database, interactive = true)
+                // With a context the PIN that opens it is kept, so this phone's next backups use the same PIN
+                val result = BackupService.restoreBackupJson(jsonString, database, context = context, interactive = true)
                 if (result.success) {
                     recalculateAllAccountBalances()
                     onTransactionMutated()

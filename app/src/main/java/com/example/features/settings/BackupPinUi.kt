@@ -49,7 +49,8 @@ fun BackupPinPromptHost() {
         is BackupPinPrompter.Request.Enter -> BackupPinEnterDialog(
             error = r.error,
             onSubmit = { r.reply.complete(it) },
-            onDismiss = { r.reply.complete(null) }
+            onDismiss = { r.reply.complete(null) },
+            onForgot = if (r.forNewBackups) ({ r.reply.complete(BackupPinPrompter.FORGOT_PIN) }) else null
         )
         null -> Unit
     }
@@ -125,7 +126,8 @@ fun BackupPinSetDialog(
 fun BackupPinEnterDialog(
     error: String?,
     onSubmit: (String) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onForgot: (() -> Unit)? = null
 ) {
     var pin by remember { mutableStateOf("") }
     var usePassphrase by remember { mutableStateOf(false) }
@@ -133,11 +135,15 @@ fun BackupPinEnterDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text("Enter backup PIN", fontWeight = FontWeight.SemiBold) },
+        title = { Text(if (onForgot != null) "Enter your backup PIN" else "Enter backup PIN", fontWeight = FontWeight.SemiBold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    text = "This backup is locked. Enter the backup PIN it was made with. Nothing changes until it's unlocked.",
+                    text = if (onForgot != null) {
+                        "Your backups are already locked with a backup PIN. Enter that PIN so this phone's backups use the same one and open on all your phones."
+                    } else {
+                        "This backup is locked. Enter the backup PIN it was made with. Nothing changes until it's unlocked."
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -147,6 +153,11 @@ fun BackupPinEnterDialog(
                 }
                 TextButton(onClick = { usePassphrase = !usePassphrase }) {
                     Text(if (usePassphrase) "Use a number PIN instead" else "I used a passphrase")
+                }
+                if (onForgot != null) {
+                    TextButton(onClick = onForgot) {
+                        Text("Forgot it? Set a new PIN")
+                    }
                 }
             }
         },

@@ -555,7 +555,10 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                syncManager.setStorageMode(mode)
+                syncManager.setStorageMode(mode)?.let { reason ->
+                    onResult?.invoke(false, reason)
+                    return@launch
+                }
                 val current = authRepository.getProfileOnce()
                 if (current != null) {
                     val updated = current.copy(storagePreference = mode.key, updatedAt = System.currentTimeMillis())
@@ -685,15 +688,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val app: android.app.Application = getApplication()
             if (BackupPinStore.pinForNewBackup(app, BackupPinStore.activeUserKey(app), interactive = true) == null) {
-                onResult?.invoke(false, "Set a backup PIN to back up. It locks your backups.")
+                onResult?.invoke(false, "Enter or set your backup PIN to back up. It locks your backups.")
                 return@launch
             }
             _isLoading.value = true
-            syncManager.triggerSync { success, message ->
+            syncManager.triggerSync(userRequested = true, onResult = { success, message ->
                 _isLoading.value = false
                 refreshDriveStatus()
                 onResult?.invoke(success, message)
-            }
+            })
         }
     }
 

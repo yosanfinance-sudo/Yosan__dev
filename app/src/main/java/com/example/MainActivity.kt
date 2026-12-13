@@ -49,6 +49,9 @@ class MainActivity : FragmentActivity() {
         // Silently wake up Render backend in background if cold-started
         ApiClient.prewarmBackend(applicationContext)
 
+        // A new phone checks a typed backup PIN against the account's newest backup
+        com.example.utils.BackupPinStore.latestBackupLoader = { ctx -> com.example.features.sync.LatestBackupLoader.load(ctx) }
+
         // Schedule background periodic update checks so notification pops automatically when an update is sent
         com.example.features.updater.UpdateCheckJobService.schedulePeriodicCheck(applicationContext)
         com.example.features.updater.UpdateCheckJobService.scheduleAlarmCheck(applicationContext)
