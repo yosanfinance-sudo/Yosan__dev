@@ -152,7 +152,13 @@ fun YosanAiChatScreen(
                     IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close") }
                     Column(Modifier.weight(1f)) {
                         Text("Yosan AI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("$providerLabel with your key · changes need your OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val usage by AiUsageTracker.current.collectAsState()
+                        Text(
+                            if (usage.isLimited) "$providerLabel with your key · ${usage.today} of ${usage.limit} requests today"
+                            else "$providerLabel with your key · ${usage.today} requests today",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (usage.isReached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     IconButton(onClick = { showHistory = true }, enabled = !state.isWorking, modifier = Modifier.testTag("yosan_ai_history")) {
                         Icon(Icons.Default.History, contentDescription = "Chat history")

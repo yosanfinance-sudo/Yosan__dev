@@ -87,4 +87,21 @@ class AppLockGateTest {
         assertTrue(AppLockSession.isWithinPromptGrace(now = 1_000_000L + AppLockSession.GRACE_MS - 1))
         assertFalse(AppLockSession.isWithinPromptGrace(now = 1_000_000L + AppLockSession.GRACE_MS + 1))
     }
+
+    @Test
+    fun rebuiltOrRestartedAppHonoursTheTimeout() {
+        AppLockSession.resetForTest()
+        val now = 1_000_000_000L
+        // Fresh process
+        assertTrue(AppLockSession.shouldLockOnLaunch("u", 300, backgroundAt = 0L, now = now))
+        assertFalse(AppLockSession.shouldLockOnLaunch("u", 300, backgroundAt = now - 10_000, now = now))
+        assertTrue(AppLockSession.shouldLockOnLaunch("u", 300, backgroundAt = now - 360_000, now = now))
+        assertTrue(AppLockSession.shouldLockOnLaunch("u", 0, backgroundAt = now - 1_000, now = now))
+        // Same process, screen rebuilt by Android
+        AppLockSession.markUnlocked("u", now)
+        assertFalse(AppLockSession.shouldLockOnLaunch("u", 300, backgroundAt = 0L, now = now))
+        assertFalse(AppLockSession.shouldLockOnLaunch("u", 30, backgroundAt = now - 10_000, now = now))
+        assertTrue(AppLockSession.shouldLockOnLaunch("u", 30, backgroundAt = now - 40_000, now = now))
+        assertTrue(AppLockSession.shouldLockOnLaunch("u", 0, backgroundAt = now - 1, now = now))
+    }
 }

@@ -31,6 +31,7 @@ class GoogleDriveService(
     private val tokenManager: SecureTokenManager
 ) {
     private val TAG = "GoogleDriveService"
+    private val MAX_OLDER_BACKUPS_TO_TRY = 15
     private val driveApi: GoogleDriveApi = ApiClient.getGoogleDriveApi()
 
     // Last Drive HTTP failure, used to explain what went wrong (expired access, full Drive)
@@ -713,6 +714,40 @@ class GoogleDriveService(
         }
     }
 
+    /**
+     * The newest backup didn't open with the PIN the user typed. Before 1.1.62 a second phone
+     * could overwrite the newest backups with ones locked by a PIN typed there, so the user's own
+     * PIN may still open an older backup. Finds the newest of [older] that one of the typed PINs
+     * opens and, if the user agrees, restores it and keeps that PIN on this phone. Null when none
+     * opens or the user says no.
+     */
+    private suspend fun restoreOlderBackupOpenedByTypedPin(
+        database: AppDatabase,
+        driveToken: String,
+        older: List<DriveBackupVersionDto>,
+        userEmail: String?
+    ): DriveOperationResult<RestoreResult>? {
+        val pins = BackupService.lastRejectedPins
+        if (pins.isEmpty()) return null
+        for (backup in older.filter { it.fileId.isNotBlank() }.take(MAX_OLDER_BACKUPS_TO_TRY)) {
+            val json = downloadJsonFile(driveToken, backup.fileId) ?: continue
+            if (!com.example.utils.BackupEncryptionUtil.isPinProtected(json)) continue
+            val pin = pins.firstOrNull { com.example.utils.BackupPinStore.opensBackup(json, it) } ?: continue
+            val whenMade = backup.createdTime?.take(10)?.let { " from $it" }.orEmpty()
+            val agreed = com.example.utils.BackupPinPrompter.confirm(
+                title = "Restore an older backup?",
+                message = "Your newest backup is locked with a different PIN, probably set on another phone. " +
+                    "Your PIN opens an older backup$whenMade. Restoring it replaces the data on this phone with that backup; " +
+                    "anything added after it won't be there."
+            )
+            if (!agreed) return null
+            // The restore opens it with the PIN saved on this phone, and later backups use it too
+            com.example.utils.BackupPinStore.set(context, com.example.utils.BackupPinStore.activeUserKey(context), pin)
+            return restoreFileFromDrive(database, backup.fileId, userEmail)
+        }
+        return null
+    }
+
     suspend fun restoreLatestFromDrive(
         database: AppDatabase,
         userEmail: String? = null
@@ -729,7 +764,13 @@ class GoogleDriveService(
             val allBackups = listAllDriveBackups(driveToken, userEmail)
             val latest = allBackups.firstOrNull()
             if (latest != null && latest.fileId.isNotBlank()) {
-                return@withContext restoreFileFromDrive(database, latest.fileId, userEmail)
+                val result = restoreFileFromDrive(database, latest.fileId, userEmail)
+                if (result is DriveOperationResult.Error && result.code == "BACKUP_PIN") {
+                    restoreOlderBackupOpenedByTypedPin(database, driveToken, allBackups.drop(1), userEmail)?.let {
+                        return@withContext it
+                    }
+                }
+                return@withContext result
             }
 
             // Fallback to searching manifest/versions content

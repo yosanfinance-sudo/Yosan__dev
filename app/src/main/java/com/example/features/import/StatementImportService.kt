@@ -185,7 +185,7 @@ object StatementImportService {
                 if (doc.isEncrypted) {
                     try { doc.setAllSecurityToBeRemoved(true) } catch (_: Throwable) {}
                 }
-                val stripper = PDFTextStripper()
+                val stripper = WrapAwarePdfTextStripper()
                 stripper.sortByPosition = true
                 val sb = java.lang.StringBuilder()
                 val totalPages = doc.numberOfPages
@@ -194,7 +194,7 @@ object StatementImportService {
                     stripper.endPage = page
                     sb.append(stripper.getText(doc)).append("\n")
                 }
-                return sb.toString()
+                return joinWrappedLines(sb.toString().lines()).joinToString("\n")
             }
         } catch (e: Throwable) {
             val msg = e.message?.lowercase() ?: ""
@@ -441,11 +441,11 @@ object StatementImportService {
                         doc.setAllSecurityToBeRemoved(true)
                     } catch (_: Throwable) {}
                 }
-                val stripper = PDFTextStripper()
+                val stripper = WrapAwarePdfTextStripper()
                 stripper.sortByPosition = true
                 stripper.startPage = 1
                 stripper.endPage = doc.numberOfPages
-                val text = stripper.getText(doc)
+                val text = joinWrappedLines(stripper.getText(doc).lines()).joinToString("\n")
                 if (text.isNotBlank()) {
                     return text
                 }
@@ -769,6 +769,42 @@ object StatementImportService {
         )
     }
 
+    /**
+     * Joins each line the PDF extractor marked as cut at the column edge with the next one, without
+     * a space ("compa" + "ny" = "company", "UPI/669" + "203156430" = "UPI/669203156430"), and
+     * drops the marks.
+     */
+    /**
+     * Duplicate check that ignores spacing, so a statement imported before the wrap fix
+     * ("compa ny") still matches the same row imported now ("company").
+     */
+    internal fun sameDescription(a: String, b: String): Boolean =
+        a.equals(b, ignoreCase = true) ||
+            a.filterNot { it.isWhitespace() }.equals(b.filterNot { it.isWhitespace() }, ignoreCase = true)
+
+    internal fun joinWrappedLines(lines: List<String>): List<String> {
+        val mark = WrapAwarePdfTextStripper.WRAP_JOIN
+        if (lines.none { it.indexOf(mark) >= 0 }) return lines
+        val out = mutableListOf<String>()
+        val pending = StringBuilder()
+        for (line in lines) {
+            val trimmed = line.trim()
+            if (trimmed.endsWith(mark)) {
+                pending.append(trimmed.dropLast(1).replace(mark.toString(), ""))
+                continue
+            }
+            out += if (pending.isNotEmpty()) {
+                val joined = pending.toString() + trimmed.replace(mark.toString(), "")
+                pending.clear()
+                joined
+            } else {
+                line.replace(mark.toString(), "")
+            }
+        }
+        if (pending.isNotEmpty()) out += pending.toString()
+        return out
+    }
+
     fun parseStatementText(
         content: String,
         rules: List<CategorizationRuleEntity> = emptyList(),
@@ -782,7 +818,7 @@ object StatementImportService {
 
         val detectedBank = bankOverride ?: detectBank(content, fileName)
 
-        val rawLines = content.lines()
+        val rawLines = joinWrappedLines(content.lines())
             .map { it.trim() }
             .filter { it.isNotBlank() }
 
@@ -925,7 +961,7 @@ object StatementImportService {
             val finalAmount = if (finalDebit > 0.0) finalDebit else finalCredit
             val isDup = existingTransactions.any {
                 it.transactionDate == row.date &&
-                        it.description.equals(row.description, ignoreCase = true) &&
+                        sameDescription(it.description, row.description) &&
                         Math.abs(it.debitAmount - finalDebit) < 0.01 &&
                         Math.abs(it.creditAmount - finalCredit) < 0.01
             }
@@ -1052,7 +1088,7 @@ object StatementImportService {
 
             val isDup = existingTransactions.any {
                 it.transactionDate == normDate &&
-                        it.description.equals(desc, ignoreCase = true) &&
+                        sameDescription(it.description, desc) &&
                         Math.abs(it.amount - finalAmount) < 0.01
             }
             if (isDup) duplicates++

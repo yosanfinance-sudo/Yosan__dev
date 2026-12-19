@@ -68,7 +68,7 @@ class AgentChatViewModel(application: Application) : AndroidViewModel(applicatio
         val app = getApplication<Application>()
         makeSession = {
             sessionFactory?.invoke(userKey, apiKey) ?: AgentSession(
-                provider = RelayAgentProvider(app, apiKey),
+                provider = LimitedAiProvider(RelayAgentProvider(app, apiKey), AiUsageTracker.forUser(app, userKey)),
                 toolbox = AgentToolbox(AppDatabase.getDatabaseForUser(app, userKey), userKey),
                 isStillActiveUser = { AppDatabase.sanitizeUserKey(AppDatabase.getActiveUserKey()) == AppDatabase.sanitizeUserKey(userKey) }
             )

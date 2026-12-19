@@ -484,13 +484,20 @@ fun OfficialExpensesScreen(
                                 Text("Reopen", fontSize = 12.sp, color = OutstandingAmber)
                             }
 
+                            var confirmClaimsDelete by remember { mutableStateOf(false) }
+                            if (confirmClaimsDelete) {
+                                com.example.ui.components.ConfirmDeleteDialog(
+                                    title = "Delete ${selectedExpenseIds.size} claims?",
+                                    message = "The selected official claims will be deleted. Their bank transactions stay, and the keyword won't log them again.",
+                                    onConfirm = {
+                                        viewModel.deleteCompanyExpenses(selectedExpenseIds.toList())
+                                        selectedExpenseIds.clear()
+                                    },
+                                    onDismiss = { confirmClaimsDelete = false }
+                                )
+                            }
                             IconButton(
-                                onClick = {
-                                    selectedExpenseIds.forEach { id ->
-                                        viewModel.deleteCompanyExpense(id)
-                                    }
-                                    selectedExpenseIds.clear()
-                                },
+                                onClick = { confirmClaimsDelete = true },
                                 modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
@@ -1132,7 +1139,7 @@ fun AdvanceSetCard(
             onDismissRequest = { showDeleteSetConfirm = false },
             title = { Text("Delete Advance Set #${summary.advanceId}?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("This will remove this advance set and unlink all associated expenses. Transactions will remain in your history but will no longer be tagged with #${summary.advanceId}.")
+                Text("This removes advance set #${summary.advanceId}: the advance you added by hand is deleted, and other transactions and claims stay but lose the #${summary.advanceId} tag. You can undo this from Undo & action history.")
             },
             confirmButton = {
                 Button(

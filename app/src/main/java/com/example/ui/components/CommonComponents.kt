@@ -382,9 +382,18 @@ fun TransactionItemCard(
             }
 
             if (onDelete != null) {
+                var confirmDelete by remember { mutableStateOf(false) }
+                if (confirmDelete) {
+                    ConfirmDeleteDialog(
+                        title = "Delete transaction?",
+                        message = "'${transaction.description.take(40)}' and the official claim or loan logged from it will be deleted.",
+                        onConfirm = onDelete,
+                        onDismiss = { confirmDelete = false }
+                    )
+                }
                 Spacer(modifier = Modifier.width(4.dp))
                 IconButton(
-                    onClick = onDelete,
+                    onClick = { confirmDelete = true },
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
@@ -1237,4 +1246,40 @@ fun RankedBarCard(
             }
         }
     }
+}
+
+/**
+ * The warning shown before anything is deleted. [message] says what goes; deletes can be undone
+ * from Undo & action history, which the dialog says unless [undoable] is false.
+ */
+@Composable
+fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "Delete",
+    undoable: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            Text(
+                if (undoable) "$message You can undo this from Undo & action history." else "$message This can't be undone."
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onDismiss()
+                    onConfirm()
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+            ) { Text(confirmLabel) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
 }

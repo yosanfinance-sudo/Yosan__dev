@@ -138,13 +138,13 @@ fun UndoHistoryDialog(
                         val action = undoHistory[index]
                         val icon = when (action.actionType) {
                             "CHANGE_CATEGORY", "BULK_CATEGORIZE" -> Icons.Default.Category
-                            "DELETE_TRANSACTION", "BULK_DELETE" -> Icons.Default.DeleteOutline
+                            "DELETE_TRANSACTION", "BULK_DELETE", "DELETE_RECORDS" -> Icons.Default.DeleteOutline
                             "ADD_RULE", "EDIT_RULE", "DELETE_RULE", "APPLY_RULE", "AI_RECATEGORIZE", "AI_ADD_RULE", "AI_ADD_TRANSACTION", "AI_SET_BUDGET" -> Icons.Default.AutoAwesome
                             "CHANGE_TYPE" -> Icons.Default.SyncAlt
                             else -> Icons.Default.Edit
                         }
                         val iconTint = when (action.actionType) {
-                            "DELETE_TRANSACTION", "BULK_DELETE" -> ExpenseRed
+                            "DELETE_TRANSACTION", "BULK_DELETE", "DELETE_RECORDS" -> ExpenseRed
                             "ADD_RULE", "EDIT_RULE", "DELETE_RULE", "APPLY_RULE" -> LendingIndigo
                             "CHANGE_CATEGORY", "BULK_CATEGORIZE" -> MaterialTheme.colorScheme.primary
                             else -> MaterialTheme.colorScheme.secondary

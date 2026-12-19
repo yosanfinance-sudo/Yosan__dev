@@ -1,5 +1,7 @@
 package com.example.features.transactions.coordinator
 
+import androidx.room.withTransaction
+
 import com.example.data.local.AppDatabase
 import com.example.data.local.entity.AccountEntity
 import com.example.data.local.entity.LoanEntity
@@ -24,8 +26,19 @@ class LendingCoordinator(
     private val getLoansUseCase: GetLoansUseCase,
     private val allTransactionsFlow: StateFlow<List<TransactionEntity>>,
     private val accountsFlow: StateFlow<List<AccountEntity>>,
-    private val showMessage: (String) -> Unit
+    private val showMessage: (String) -> Unit,
+    private val undoCoordinator: UndoCoordinator? = null
 ) {
+    /** One undo entry for a delete: [txs] as they were (deleted or changed), [records] everything else. */
+    private suspend fun recordDeleteUndo(description: String, txs: List<TransactionEntity>, records: com.example.utils.DeletedRecords) {
+        undoCoordinator?.recordUndoAction(
+            actionType = UndoCoordinator.DELETE_RECORDS,
+            description = description,
+            previousTxs = txs,
+            snapshotJson = com.example.utils.DeletedRecords.wrap(records)
+        )
+    }
+
     val loans: StateFlow<List<LoanEntity>> = getLoansUseCase()
         .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -206,19 +219,36 @@ class LendingCoordinator(
 
     fun deleteRepayment(repaymentId: Long, loanId: Long) {
         scope.launch {
+            val repayment = database.loanRepaymentDao().getAllRepaymentsList().firstOrNull { it.id == repaymentId }
+            val loanBefore = database.loanDao().getLoanById(loanId)
             repository.deleteRepayment(repaymentId, loanId)
+            recordDeleteUndo(
+                "Deleted repayment of ₹${repayment?.amount ?: 0.0}",
+                emptyList(),
+                com.example.utils.DeletedRecords(repayments = listOfNotNull(repayment), loans = listOfNotNull(loanBefore))
+            )
             showMessage("Repayment deleted and loan balance updated")
         }
     }
 
     fun deleteLoan(id: Long) {
         scope.launch {
-            database.loanRepaymentDao().deleteRepaymentsForLoan(id)
+            val loan = database.loanDao().getLoanById(id)
+            val repayments = database.loanRepaymentDao().getAllRepaymentsList().filter { it.loanId == id }
             val linkedTxs = database.transactionDao().getAllTransactionsList().filter { it.linkedLoanId == id }
-            if (linkedTxs.isNotEmpty()) {
-                database.transactionDao().deleteTransactions(linkedTxs.map { it.id })
+            database.withTransaction {
+                database.loanRepaymentDao().deleteRepaymentsForLoan(id)
+                if (linkedTxs.isNotEmpty()) {
+                    com.example.utils.DeletedRecords.tombstone(database, linkedTxs)
+                    database.transactionDao().deleteTransactions(linkedTxs.map { it.id })
+                }
+                repository.deleteLoan(id)
             }
-            repository.deleteLoan(id)
+            recordDeleteUndo(
+                "Deleted loan${loan?.let { " for ${it.personName}" }.orEmpty()}",
+                linkedTxs,
+                com.example.utils.DeletedRecords(loans = listOfNotNull(loan), repayments = repayments)
+            )
             showMessage("Loan and linked records deleted")
         }
     }
@@ -235,6 +265,7 @@ class LendingCoordinator(
             }
             for (tx in matchingTxs) {
                 if (deleteInflowTx && (tx.transactionType == TransactionType.BORROWING || tx.creditAmount > 0) && tx.isManual) {
+                    com.example.utils.DeletedRecords.tombstone(database, listOf(tx))
                     repository.deleteTransaction(tx.id)
                 } else {
                     val cleanNotes = tx.notes.replace(idPattern, "").trim()
@@ -246,6 +277,9 @@ class LendingCoordinator(
                         )
                     )
                 }
+            }
+            if (matchingTxs.isNotEmpty()) {
+                recordDeleteUndo("Deleted borrow set '#$cleanId'", matchingTxs, com.example.utils.DeletedRecords())
             }
             showMessage("Borrow set '#$cleanId' deleted and unlinked")
         }
@@ -338,6 +372,8 @@ class LendingCoordinator(
             val cleanId = lendTag.trim().removePrefix("#")
             val idPattern = Regex("""#?$cleanId\b""", RegexOption.IGNORE_CASE)
 
+            val loanBefore = loanId?.let { database.loanDao().getLoanById(it) }
+            val repaymentsBefore = if (loanId != null) database.loanRepaymentDao().getAllRepaymentsList().filter { it.loanId == loanId } else emptyList()
             if (loanId != null) {
                 database.loanRepaymentDao().deleteRepaymentsForLoan(loanId)
                 repository.deleteLoan(loanId)
@@ -352,6 +388,7 @@ class LendingCoordinator(
             }
             for (tx in matchingTxs) {
                 if (deleteLendTx && (tx.transactionType == TransactionType.LENDING || tx.debitAmount > 0) && tx.isManual) {
+                    com.example.utils.DeletedRecords.tombstone(database, listOf(tx))
                     repository.deleteTransaction(tx.id)
                 } else {
                     val cleanNotes = tx.notes.replace(idPattern, "").trim()
@@ -365,6 +402,11 @@ class LendingCoordinator(
                     )
                 }
             }
+            recordDeleteUndo(
+                "Deleted lend record '#$cleanId'",
+                matchingTxs,
+                com.example.utils.DeletedRecords(loans = listOfNotNull(loanBefore), repayments = repaymentsBefore)
+            )
             showMessage("Lend record '#$cleanId' deleted")
         }
     }

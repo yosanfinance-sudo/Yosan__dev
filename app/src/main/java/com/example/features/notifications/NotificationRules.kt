@@ -84,7 +84,7 @@ object NotificationRules {
     /** Personal expenses only: company (official) expenses, lending, transfers etc. are excluded. */
     fun isPersonalExpense(tx: TransactionEntity): Boolean =
         tx.transactionType == TransactionType.EXPENSE &&
-            !tx.categoryName.equals("Official Expense", ignoreCase = true)
+            !com.example.features.transactions.coordinator.OfficialKeywordTagger.isOfficialCategoryName(tx.categoryName)
 
     /**
      * Which threshold to announce now. [percent] is the current use of a budget; [thresholds] are

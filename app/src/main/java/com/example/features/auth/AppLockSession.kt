@@ -52,6 +52,26 @@ object AppLockSession {
     fun isWithinPromptGrace(now: Long = System.currentTimeMillis()): Boolean =
         (isPromptShowing && now - promptShownAt < PROMPT_MAX_MS) || now - lastVerifiedAt < GRACE_MS
 
+    /**
+     * Whether a new app screen (a cold start, or the screen Android rebuilt after reclaiming it in
+     * the background) must open locked, honouring the auto-lock timeout. Before this the screen
+     * always opened locked, so the app locked at once whatever timeout was chosen whenever Android
+     * recreated it.
+     *
+     * [backgroundAt] is when the user last left the app (0 when they haven't since returning).
+     */
+    fun shouldLockOnLaunch(userKey: String, timeoutSeconds: Int, backgroundAt: Long, now: Long = System.currentTimeMillis()): Boolean {
+        val leftApp = backgroundAt > 0L && backgroundAt <= now
+        val timedOut = !leftApp || timeoutSeconds <= 0 || now - backgroundAt >= timeoutSeconds * 1000L
+        return if (isUnlocked(userKey)) {
+            // Same process, screen rebuilt: lock only if the user was away long enough
+            leftApp && timedOut
+        } else {
+            // Fresh process: lock unless the user left only moments ago, within the timeout
+            timedOut
+        }
+    }
+
     /** The lock must be shown when it is on for a signed-in user who has not unlocked yet. */
     fun mustLock(lockEnabled: Boolean, userSignedIn: Boolean, userKey: String): Boolean =
         lockEnabled && userSignedIn && !isUnlocked(userKey)

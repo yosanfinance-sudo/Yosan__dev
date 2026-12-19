@@ -99,7 +99,14 @@ object BackupPinPrompter {
             val error: String?,
             val forNewBackups: Boolean = false
         ) : Request()
+        /** A yes/no question; the reply is [CONFIRMED] for yes and null for no. */
+        data class Confirm(override val reply: CompletableDeferred<String?>, val title: String, val message: String) : Request()
     }
+
+    const val CONFIRMED = "__yosan_confirmed__"
+
+    /** Asks a yes/no question; false when there's no screen to ask on or the user says no. */
+    suspend fun confirm(title: String, message: String): Boolean = ask { Request.Confirm(it, title, message) } == CONFIRMED
 
     /** Reply from the "enter your existing PIN" dialog when the user forgot it and wants a new one. */
     const val FORGOT_PIN = "__yosan_forgot_backup_pin__"

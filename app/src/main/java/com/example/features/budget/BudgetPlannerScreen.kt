@@ -732,7 +732,8 @@ fun BudgetPlannerScreen(
                 editingProgressItem = null
             },
             onDelete = { bId ->
-                viewModel.deleteBudget(bId)
+                // Ask first, like the other budget delete
+                deletingBudgetId = bId
                 showSetBudgetDialog = false
                 editingProgressItem = null
             }

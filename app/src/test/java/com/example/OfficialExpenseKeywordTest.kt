@@ -150,6 +150,17 @@ class OfficialKeywordTaggerTest {
     }
 
     @Test
+    fun keywordSplitByAStatementWrapStillMatches() {
+        val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger
+        assertTrue(tagger.matchesKeyword("company", "YESB0YBLUPI/UPI/634212185772/compa ny /BRANCH"))
+        assertTrue(tagger.matchesKeyword("company", "co mp any"))
+        assertFalse(tagger.matchesKeyword("company", "compa nyx"))
+        assertTrue(tagger.isOfficialCategoryName("Official Expenses"))
+        assertTrue(tagger.isOfficialCategoryName("official expense"))
+        assertFalse(tagger.isOfficialCategoryName("Food"))
+    }
+
+    @Test
     fun anyOfSeveralKeywordsMatches() {
         val tagger = com.example.features.transactions.coordinator.OfficialKeywordTagger
         assertEquals(listOf("Acme", "Client X"), tagger.keywords(" Acme ,, Client X; "))

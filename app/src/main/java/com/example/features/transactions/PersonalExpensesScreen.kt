@@ -45,7 +45,7 @@ fun PersonalExpensesScreen(
     val personalTxs = remember(allTransactions) {
         allTransactions.filter {
             it.transactionType == TransactionType.EXPENSE &&
-                    !it.categoryName.equals("Official Expense", ignoreCase = true)
+                    !com.example.features.transactions.coordinator.OfficialKeywordTagger.isOfficialCategoryName(it.categoryName)
         }
     }
 

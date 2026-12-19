@@ -199,6 +199,27 @@ fun MainContainerScreen(
 
     // Real-time spending alerts (big spend, budget 80%/100%) whenever transactions change
     val allTransactionsForAlerts by viewModel.allTransactions.collectAsState()
+
+    // Build the Reports screen's default report in the background once the data is in, so its
+    // first opening shows the preview at once instead of a loading card
+    val reportsDataLoaded by viewModel.isDataLoaded.collectAsState()
+    val reportLoans by viewModel.loans.collectAsState()
+    val reportClaims by viewModel.companyExpenses.collectAsState()
+    val reportAccounts by viewModel.accounts.collectAsState()
+    val reportCategories by viewModel.categories.collectAsState()
+    LaunchedEffect(reportsDataLoaded, allTransactionsForAlerts.size, reportLoans.size, reportClaims.size, reportAccounts.size, userProfile?.name) {
+        if (!reportsDataLoaded || allTransactionsForAlerts.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(2500L) // let the dashboard settle first
+        com.example.features.reports.ReportsPreviewCache.prewarmDefaultReport(
+            context = context.applicationContext,
+            transactions = allTransactionsForAlerts,
+            loans = reportLoans,
+            companyExpenses = reportClaims,
+            accounts = reportAccounts,
+            categories = reportCategories,
+            userName = userProfile?.name
+        )
+    }
     LaunchedEffect(allTransactionsForAlerts) {
         kotlinx.coroutines.delay(1500) // let a batch of inserts settle
         val userKey = com.example.data.local.AppDatabase.getActiveUserKey()

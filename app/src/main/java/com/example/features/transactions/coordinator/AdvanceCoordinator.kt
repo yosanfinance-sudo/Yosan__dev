@@ -24,7 +24,8 @@ class AdvanceCoordinator(
     private val scope: CoroutineScope,
     private val allTransactionsFlow: StateFlow<List<TransactionEntity>>,
     private val companyExpensesFlow: StateFlow<List<CompanyExpenseEntity>>,
-    private val showMessage: (String) -> Unit
+    private val showMessage: (String) -> Unit,
+    private val undoCoordinator: UndoCoordinator? = null
 ) {
     val advanceSummaries: StateFlow<List<AdvanceSummary>> = combine(
         allTransactionsFlow,
@@ -142,6 +143,7 @@ class AdvanceCoordinator(
 
             for (tx in matchingTxs) {
                 if (deleteInflowTx && (tx.transactionType == TransactionType.INCOME || tx.creditAmount > 0) && tx.isManual) {
+                    com.example.utils.DeletedRecords.tombstone(database, listOf(tx))
                     repository.deleteTransaction(tx.id)
                 } else {
                     val cleanNotes = tx.notes.replace(idPattern, "").trim()
@@ -160,6 +162,15 @@ class AdvanceCoordinator(
                 repository.updateCompanyExpense(comp.copy(notes = newNotes))
             }
 
+            if (matchingTxs.isNotEmpty() || matchingComp.isNotEmpty()) {
+                // Undo puts back the deleted inflow and the links (claims come back with their notes)
+                undoCoordinator?.recordUndoAction(
+                    actionType = UndoCoordinator.DELETE_RECORDS,
+                    description = "Deleted advance set '#$cleanAdvId'",
+                    previousTxs = matchingTxs,
+                    snapshotJson = com.example.utils.DeletedRecords.wrap(com.example.utils.DeletedRecords(companyExpenses = matchingComp))
+                )
+            }
             showMessage("Advance set '#$cleanAdvId' deleted and completely removed")
         }
     }

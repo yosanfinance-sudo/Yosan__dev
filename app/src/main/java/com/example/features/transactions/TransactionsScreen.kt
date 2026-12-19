@@ -647,11 +647,20 @@ fun TransactionsScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Category", fontSize = 12.sp)
                     }
+                    var confirmBulkDelete by remember { mutableStateOf(false) }
+                    if (confirmBulkDelete) {
+                        com.example.ui.components.ConfirmDeleteDialog(
+                            title = "Delete ${selectedTxIds.size} transactions?",
+                            message = "The selected transactions, and official claims or loans logged from them, will be deleted.",
+                            onConfirm = {
+                                viewModel.deleteTransactions(selectedTxIds.toList())
+                                selectedTxIds.clear()
+                            },
+                            onDismiss = { confirmBulkDelete = false }
+                        )
+                    }
                     IconButton(
-                        onClick = {
-                            viewModel.deleteTransactions(selectedTxIds.toList())
-                            selectedTxIds.clear()
-                        },
+                        onClick = { confirmBulkDelete = true },
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(

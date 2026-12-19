@@ -457,7 +457,17 @@ object BackupService {
      * Opens a PIN-locked backup: the PIN saved on this phone first, then (when [interactive])
      * asks the user. Returns the plain JSON, or null and a message. Never touches the database.
      */
+    /**
+     * The PINs the user typed in the last restore that failed with a wrong PIN. A Drive restore uses
+     * them to look for an older backup they do open: before 1.1.62 another phone could overwrite the
+     * newest backup with one locked by a different PIN, so the user's own PIN only opens older ones.
+     */
+    @Volatile
+    var lastRejectedPins: List<String> = emptyList()
+        private set
+
     private suspend fun unlockPinBackup(context: Context?, json: String, interactive: Boolean): Pair<String?, String> {
+        lastRejectedPins = emptyList()
         val userKey = context?.let { BackupPinStore.activeUserKey(it) }
         val saved = if (context != null && userKey != null) BackupPinStore.get(context, userKey) else null
         if (saved != null) {
@@ -470,8 +480,12 @@ object BackupService {
             return null to "This backup is locked with a backup PIN. Restore it from Settings to enter the PIN."
         }
         var error: String? = null
+        val rejected = mutableListOf<String>()
         repeat(5) {
-            val pin = BackupPinPrompter.askPin(error) ?: return null to "Restore cancelled. Nothing was changed."
+            val pin = BackupPinPrompter.askPin(error) ?: run {
+                lastRejectedPins = rejected.toList()
+                return null to "Restore cancelled. Nothing was changed."
+            }
             try {
                 val plain = BackupEncryptionUtil.decryptWithPin(json, pin)
                 // Keep the PIN that opened it: this phone's next backups then open with the same PIN as the
@@ -479,9 +493,11 @@ object BackupService {
                 if (context != null && userKey != null && pin.trim() != saved) BackupPinStore.set(context, userKey, pin)
                 return plain to ""
             } catch (_: BackupEncryptionUtil.WrongBackupPinException) {
-                error = "That PIN didn't unlock this backup. Try again."
+                rejected += pin.trim()
+                error = "That PIN didn't unlock this backup. It may have been made on another phone with a different PIN. Try again, or tap Cancel and Yosan will look for an older backup your PIN opens."
             }
         }
+        lastRejectedPins = rejected.toList()
         return null to "Wrong backup PIN. Nothing was changed."
     }
 

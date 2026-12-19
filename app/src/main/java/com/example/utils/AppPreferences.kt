@@ -154,6 +154,11 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getInt(KEY_APP_LOCK_TIMEOUT_SECONDS, 30)
         set(value) = prefs.edit().putInt(KEY_APP_LOCK_TIMEOUT_SECONDS, value).apply()
 
+    /** When the user last left the app (0 while it's open); kept so the auto-lock timeout survives Android recreating or killing the app. */
+    var appLockBackgroundAt: Long
+        get() = prefs.getLong("app_lock_background_at", 0L)
+        set(value) = prefs.edit().putLong("app_lock_background_at", value).apply()
+
     fun getAppLockTimeoutForUser(userEmail: String?): Int {
         val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
             "guest"

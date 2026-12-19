@@ -36,8 +36,12 @@ class CompanyExpenseCoordinator(
     private val _pendingCompanyExpenses = MutableStateFlow<List<CompanyExpensePrompt>>(emptyList())
     val pendingCompanyExpenses: StateFlow<List<CompanyExpensePrompt>> = _pendingCompanyExpenses.asStateFlow()
 
+    /** One scan at a time: two overlapping scans could both log the same claim. */
+    private val scanMutex = kotlinx.coroutines.sync.Mutex()
+
     fun scanForCompanyExpenses() {
         scope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            scanMutex.lock()
             try {
                 // No keyword until the user sets one, so Official Expenses start empty.
                 // Read the active user's own keyword: the global one may belong to another account.
@@ -55,7 +59,10 @@ class CompanyExpenseCoordinator(
                 val transactions = database.transactionDao().getAllTransactionsList()
                 val expenses = database.companyExpenseDao().getAllCompanyExpensesList()
 
-                // Check for Reimbursements against outstanding company expenses
+                // Check for Reimbursements against outstanding company expenses. A match only
+                // raises its prompt: the debits below are still logged (the scan used to stop here,
+                // so keyword expenses never reached Official Expenses while a match was waiting).
+                var reimbursementPrompt: CompanyExpensePrompt? = null
                 if (expenses.isNotEmpty()) {
                     val credits = transactions.filter {
                         (it.creditAmount > 0.0 || (it.amount > 0.0 && it.transactionType == TransactionType.INCOME)) &&
@@ -70,7 +77,7 @@ class CompanyExpenseCoordinator(
                         val creditAmt = if (credit.creditAmount > 0.0) credit.creditAmount else credit.amount
                         val match = outstandingExpenses.firstOrNull { Math.abs(it.amount - creditAmt) < 0.01 }
                         if (match != null) {
-                            _companyExpensePrompt.value = CompanyExpensePrompt(
+                            reimbursementPrompt = CompanyExpensePrompt(
                                 transactionId = credit.id,
                                 description = credit.description,
                                 amount = creditAmt,
@@ -78,7 +85,7 @@ class CompanyExpenseCoordinator(
                                 isReimbursement = true,
                                 matchingExpenseId = match.id
                             )
-                            return@launch
+                            break
                         }
                     }
                 }
@@ -86,9 +93,11 @@ class CompanyExpenseCoordinator(
                 // Only rows the user filed as official, or that their own keyword matches. Built-in
                 // words ("company", "official", ...) used to flag ordinary expenses with no keyword set.
                 val debits = transactions.filter { OfficialKeywordTagger.isOfficialCandidate(it, customKeyword) }
+                // Claims the user deleted stay deleted: the scan must not log them again
+                val dismissed = DismissedClaims.read(database)
                 val unlogged = debits.filter { debit ->
                     val debitAmt = if (debit.debitAmount > 0.0) debit.debitAmount else debit.amount
-                    !expenses.any {
+                    DismissedClaims.key(debit.transactionDate, debitAmt, debit.description) !in dismissed && !expenses.any {
                         it.date == debit.transactionDate && Math.abs(it.amount - debitAmt) < 0.01 && it.reason.equals(debit.description, ignoreCase = true)
                     }
                 }.map { debit ->
@@ -105,7 +114,7 @@ class CompanyExpenseCoordinator(
                 // Keyword or Official Expense matches are logged automatically; the rest (e.g. a
                 // custom category holding the keyword) ask first.
                 val autoIds = debits.filter { debit ->
-                    debit.categoryName.equals("Official Expense", ignoreCase = true) || hasKeyword(debit.description)
+                    OfficialKeywordTagger.isOfficialCategoryName(debit.categoryName) || hasKeyword(debit.description)
                 }.map { it.id }.toSet()
                 val (autoLog, needsPrompt) = unlogged.partition { it.transactionId in autoIds }
                 if (autoLog.isNotEmpty()) {
@@ -118,10 +127,16 @@ class CompanyExpenseCoordinator(
                 }
 
                 _pendingCompanyExpenses.value = needsPrompt
-                if (needsPrompt.isNotEmpty()) {
+                if (reimbursementPrompt != null) {
+                    _companyExpensePrompt.value = reimbursementPrompt
+                } else if (needsPrompt.isNotEmpty()) {
                     _companyExpensePrompt.value = needsPrompt.first()
                 }
-            } catch (e: Exception) { android.util.Log.w("YosanDB", "Operation non-fatal failure", e) }
+            } catch (e: Exception) {
+                android.util.Log.w("YosanDB", "Operation non-fatal failure", e)
+            } finally {
+                scanMutex.unlock()
+            }
         }
     }
 
@@ -167,6 +182,12 @@ class CompanyExpenseCoordinator(
                     if (prefs.hasStoredOfficialExpenseKeyword()) "" else OfficialKeywordTagger.LEGACY_DEFAULT_KEYWORD
                 }
                 prefs.setOfficialExpenseKeywordForUser(userEmail, clean)
+                // The scan reads the keyword of the open profile; save it there too, so a keyword
+                // typed while the email isn't loaded yet still reaches Official Expenses
+                val activeKey = com.example.data.local.AppDatabase.getActiveUserKey()
+                if (com.example.data.local.AppDatabase.sanitizeUserKey(userEmail) != activeKey) {
+                    prefs.setOfficialExpenseKeywordForUser(activeKey, clean)
+                }
                 prefs.officialExpenseKeyword = clean
 
                 val reverted = keywordTagger.revert(clean, legacyKeyword)
@@ -414,10 +435,24 @@ class CompanyExpenseCoordinator(
         }
     }
 
-    fun deleteCompanyExpense(id: Long) {
+    fun deleteCompanyExpense(id: Long) = deleteCompanyExpenses(listOf(id))
+
+    /** Deletes the claims as one step that Undo puts back; the keyword scan won't log them again. */
+    fun deleteCompanyExpenses(ids: Collection<Long>) {
+        if (ids.isEmpty()) return
         scope.launch {
-            repository.deleteCompanyExpense(id)
-            showMessage("Company expense removed")
+            val claims = ids.distinct().mapNotNull { database.companyExpenseDao().getExpenseById(it) }
+            if (claims.isEmpty()) return@launch
+            database.withTransaction {
+                claims.forEach { database.companyExpenseDao().deleteCompanyExpense(it.id) }
+                DismissedClaims.add(database, claims)
+            }
+            undoCoordinator?.recordUndoAction(
+                actionType = UndoCoordinator.DELETE_RECORDS,
+                description = if (claims.size == 1) "Deleted official claim '${claims[0].reason.take(24)}'" else "Deleted ${claims.size} official claims",
+                snapshotJson = com.example.utils.DeletedRecords.wrap(com.example.utils.DeletedRecords(companyExpenses = claims))
+            )
+            showMessage(if (claims.size == 1) "Official claim deleted" else "${claims.size} official claims deleted")
         }
     }
 
@@ -496,5 +531,41 @@ class CompanyExpenseCoordinator(
     fun clearPrompts() {
         _companyExpensePrompt.value = null
         _pendingCompanyExpenses.value = emptyList()
+    }
+}
+
+/**
+ * Official claims the user deleted. The keyword scan would otherwise log them again on its next
+ * run (it logs every keyword expense that has no claim), so deleting a claim never stuck.
+ * Undoing the delete takes the claim off this list.
+ */
+object DismissedClaims {
+    private const val KEY = "official_claims_dismissed"
+
+    fun key(date: String, amount: Double, reason: String) =
+        "$date|${Math.round(amount * 100)}|${reason.trim().lowercase()}"
+
+    fun key(claim: CompanyExpenseEntity) = key(claim.date, claim.amount, claim.reason)
+
+    suspend fun read(database: AppDatabase): Set<String> =
+        runCatching {
+            val arr = org.json.JSONArray(database.syncDao().getMetadataValue(KEY).orEmpty().ifBlank { "[]" })
+            (0 until arr.length()).map { arr.getString(it) }.toSet()
+        }.getOrDefault(emptySet())
+
+    private suspend fun write(database: AppDatabase, keys: Set<String>) {
+        database.syncDao().setMetadata(
+            com.example.data.local.entity.SyncMetadataEntity(KEY, org.json.JSONArray(keys.toList()).toString())
+        )
+    }
+
+    suspend fun add(database: AppDatabase, claims: List<CompanyExpenseEntity>) {
+        if (claims.isEmpty()) return
+        write(database, read(database) + claims.map { key(it) })
+    }
+
+    suspend fun remove(database: AppDatabase, claims: List<CompanyExpenseEntity>) {
+        if (claims.isEmpty()) return
+        write(database, read(database) - claims.map { key(it) }.toSet())
     }
 }

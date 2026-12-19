@@ -35,7 +35,8 @@ class StatementImportCoordinator(
     private val scope: CoroutineScope,
     private val allTransactionsFlow: StateFlow<List<TransactionEntity>>,
     private val showMessage: (String) -> Unit,
-    private val onImportSuccess: () -> Unit
+    private val onImportSuccess: () -> Unit,
+    private val undoCoordinator: UndoCoordinator? = null
 ) {
     private val _importPreview = MutableStateFlow<ImportPreviewResult?>(null)
     val importPreview: StateFlow<ImportPreviewResult?> = _importPreview.asStateFlow()
@@ -390,15 +391,21 @@ class StatementImportCoordinator(
         scope.launch(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
             try {
                 _isImporting.value = true
+                val importBefore = database.statementImportDao().getImportById(importId)
+                val rowsBefore = database.transactionDao().getTransactionsByImportIdList(importId)
                 database.withTransaction {
-                    val syncIds = database.transactionDao().getTransactionsByImportIdList(importId)
-                        .map { it.syncId }.filter { it.isNotBlank() }
-                    database.syncDao().insertDeletedTransactions(
-                        syncIds.map { com.example.data.local.entity.DeletedTransactionEntity(it) }
-                    )
+                    com.example.utils.DeletedRecords.tombstone(database, rowsBefore)
                     database.transactionDao().deleteTransactionsByImportId(importId)
                     database.statementImportDao().deleteImport(importId)
                 }
+                undoCoordinator?.recordUndoAction(
+                    actionType = UndoCoordinator.DELETE_RECORDS,
+                    description = "Deleted statement '${importBefore?.fileName ?: "import"}' (${rowsBefore.size} rows)",
+                    previousTxs = rowsBefore,
+                    snapshotJson = com.example.utils.DeletedRecords.wrap(
+                        com.example.utils.DeletedRecords(statementImports = listOfNotNull(importBefore))
+                    )
+                )
                 // Recalculate every account, not just [accountId]: the statement's rows may sit on another
                 // account or be unassigned (accountId 0, counted towards the primary account).
                 transactionRepository.recalculateAllAccountBalances()

@@ -252,7 +252,7 @@ fun InvestmentSetCard(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Clear Investment Group '${summary.categoryName}'?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("This will remove this investment group classification. Transactions will be moved back to general expenses.")
+                Text("This removes the investment group. Its transactions move back to Personal Expense. You can undo this from Undo & action history.")
             },
             confirmButton = {
                 Button(
@@ -447,8 +447,17 @@ fun InvestmentSetCard(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.width(6.dp))
+                            var confirmDeleteTx by remember { mutableStateOf(false) }
+                            if (confirmDeleteTx) {
+                                com.example.ui.components.ConfirmDeleteDialog(
+                                    title = "Delete investment record?",
+                                    message = "'${tx.description.take(40)}' will be deleted.",
+                                    onConfirm = { onUnlinkTransaction(tx.id) },
+                                    onDismiss = { confirmDeleteTx = false }
+                                )
+                            }
                             IconButton(
-                                onClick = { onUnlinkTransaction(tx.id) },
+                                onClick = { confirmDeleteTx = true },
                                 modifier = Modifier.size(24.dp)
                             ) {
                                 Icon(

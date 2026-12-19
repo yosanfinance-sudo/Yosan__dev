@@ -79,12 +79,19 @@ object ReportsPreviewCache {
     var cacheKey: String? = null
     var cachedFile: File? = null
     var cachedBitmaps: List<Bitmap> = emptyList()
+    /** The cached preview holds only the first page(s); the screen renders the rest from [cachedFile]. */
+    @Volatile
+    var isPartial: Boolean = false
+    /** True while the Reports screen is open; the warm-up then leaves the cache alone. */
+    @Volatile
+    var isScreenVisible: Boolean = false
 
-    fun update(key: String, file: File, bitmaps: List<Bitmap>) {
+    fun update(key: String, file: File, bitmaps: List<Bitmap>, partial: Boolean = false) {
         val old = cachedBitmaps
         cacheKey = key
         cachedFile = file
         cachedBitmaps = bitmaps
+        isPartial = partial
         old.forEach { bmp ->
             if (!bitmaps.contains(bmp) && !bmp.isRecycled) {
                 try { bmp.recycle() } catch (_: Exception) {}
@@ -92,6 +99,33 @@ object ReportsPreviewCache {
         }
     }
 
+    /** The cache key of a report; the screen and the warm-up must build it the same way. */
+    fun keyFor(
+        reportType: ReportType,
+        dateRange: DateRangeFilter,
+        customStart: String,
+        customEnd: String,
+        accountId: Long?,
+        categoryName: String?,
+        dataVersion: Int,
+        userName: String?
+    ) = "${reportType.name}_${dateRange.name}_${customStart}_${customEnd}_${accountId}_${categoryName}_${dataVersion}_$userName"
+
+    /** Fingerprint of a report's data, so any edit (not only adds and deletes) refreshes it. */
+    fun dataVersion(
+        transactions: List<TransactionEntity>,
+        loans: List<LoanEntity>,
+        companyExpenses: List<CompanyExpenseEntity>,
+        accounts: List<AccountEntity>,
+        categories: List<CategoryEntity>
+    ): Int = java.util.Objects.hash(transactions, loans, companyExpenses, accounts, categories)
+
+    /**
+     * Builds the report the Reports screen opens with (Overall summary, All time) in the background
+     * and renders its first page, so the first visit shows it at once instead of a loading card
+     * while every transaction is laid out. Runs only while the screen is closed and hasn't cached a
+     * full preview yet.
+     */
     suspend fun prewarmDefaultReport(
         context: Context,
         transactions: List<TransactionEntity>,
@@ -101,62 +135,64 @@ object ReportsPreviewCache {
         categories: List<CategoryEntity>,
         userName: String?
     ) {
-        if (cachedBitmaps.isNotEmpty() || transactions.isEmpty()) return
-        withContext(Dispatchers.IO) {
+        // A full preview the screen made already is never replaced; an earlier warm-up page is, when data changed
+        if ((cachedBitmaps.isNotEmpty() && !isPartial) || transactions.isEmpty() || isScreenVisible) return
+        withContext(Dispatchers.Default) {
             try {
-                val key = "OVERALL_SUMMARY_ALL_TIME_______${transactions.size}_${transactions.firstOrNull()?.id}_${transactions.lastOrNull()?.id}_${loans.size}_${companyExpenses.size}_$userName"
+                // The same filtering the screen applies for its default filters
+                val range = DateRangeFilter.ALL_TIME
+                val txs = transactions.filter { ExportService.matchesDateRange(it.transactionDate, range, "", "") }
+                val lns = loans.filter { ExportService.matchesDateRange(it.lentDate, range, "", "") }
+                val comps = companyExpenses.filter { ExportService.matchesDateRange(it.date, range, "", "") }
+                val key = keyFor(
+                    ReportType.OVERALL_SUMMARY, range, "", "", null, null,
+                    dataVersion(txs, lns, comps, accounts, categories), userName
+                )
                 if (cacheKey == key && cachedBitmaps.isNotEmpty()) return@withContext
 
-                val summary = withContext(Dispatchers.Default) {
-                    FinancialCalculationService.calculateSummary(transactions, loans, companyExpenses, accounts)
-                }
-                val catExp = withContext(Dispatchers.Default) {
-                    FinancialCalculationService.calculateCategoryExpenseBreakdown(transactions, categories)
-                }
-                val catInc = withContext(Dispatchers.Default) {
-                    FinancialCalculationService.calculateCategoryIncomeBreakdown(transactions, categories)
-                }
-                val monthly = withContext(Dispatchers.Default) {
-                    FinancialCalculationService.calculateMonthlyTrends(transactions)
-                }
+                val summary = FinancialCalculationService.calculateSummary(txs, lns, comps, accounts)
+                val catExp = FinancialCalculationService.calculateCategoryExpenseBreakdown(txs, categories)
+                val catInc = FinancialCalculationService.calculateCategoryIncomeBreakdown(txs, categories)
+                val monthly = FinancialCalculationService.calculateMonthlyTrends(txs)
 
-                val file = ExportService.generatePdfReport(
-                    context = context,
-                    summary = summary,
-                    categoryExpenseBreakdown = catExp,
-                    categoryIncomeBreakdown = catInc,
-                    monthlyTrends = monthly,
-                    loans = loans,
-                    allTransactions = transactions,
-                    companyExpenses = companyExpenses,
-                    userName = userName,
-                    reportType = ReportType.OVERALL_SUMMARY,
-                    periodLabel = "All Time",
-                    accounts = accounts
-                )
+                val file = withContext(Dispatchers.IO) {
+                    ExportService.generatePdfReport(
+                        context = context,
+                        summary = summary,
+                        categoryExpenseBreakdown = catExp,
+                        categoryIncomeBreakdown = catInc,
+                        monthlyTrends = monthly,
+                        loans = lns,
+                        allTransactions = txs,
+                        companyExpenses = comps,
+                        userName = userName,
+                        reportType = ReportType.OVERALL_SUMMARY,
+                        periodLabel = "All Time",
+                        accounts = accounts
+                    )
+                }
 
                 val bitmaps = mutableListOf<Bitmap>()
                 ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                     PdfRenderer(pfd).use { renderer ->
-                        if (renderer.pageCount > 0) {
-                            renderer.openPage(0).use { page ->
-                                val w = (page.width * 1.5f).toInt()
-                                val h = (page.height * 1.5f).toInt()
-                                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                                val canvas = Canvas(bmp)
-                                canvas.drawColor(android.graphics.Color.WHITE)
-                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                                bitmaps.add(bmp)
-                            }
-                        }
+                        if (renderer.pageCount > 0) bitmaps += renderPage(renderer, 0)
                     }
                 }
-                if (bitmaps.isNotEmpty()) {
-                    update(key, file, bitmaps)
+                // Only the first page is kept, to hold little memory until Reports is opened
+                if (bitmaps.isNotEmpty() && !isScreenVisible && (cachedBitmaps.isEmpty() || isPartial)) {
+                    update(key, file, bitmaps, partial = true)
                 }
             } catch (_: Exception) {}
         }
     }
+
+    fun renderPage(renderer: PdfRenderer, index: Int): Bitmap =
+        renderer.openPage(index).use { page ->
+            val bmp = Bitmap.createBitmap((page.width * 1.5f).toInt(), (page.height * 1.5f).toInt(), Bitmap.Config.ARGB_8888)
+            Canvas(bmp).drawColor(android.graphics.Color.WHITE)
+            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            bmp
+        }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -262,7 +298,11 @@ fun ReportsScreen(
     // Fingerprint of the report's data, so an edit anywhere (amount, category, account,
     // reimbursement) refreshes the live preview, not only adds and deletes.
     val reportDataVersion = remember(filteredTransactions, filteredLoans, filteredCompanyExpenses, accounts, categories) {
-        java.util.Objects.hash(filteredTransactions, filteredLoans, filteredCompanyExpenses, accounts, categories)
+        ReportsPreviewCache.dataVersion(filteredTransactions, filteredLoans, filteredCompanyExpenses, accounts, categories)
+    }
+    DisposableEffect(Unit) {
+        ReportsPreviewCache.isScreenVisible = true
+        onDispose { ReportsPreviewCache.isScreenVisible = false }
     }
 
     LaunchedEffect(
@@ -271,12 +311,32 @@ fun ReportsScreen(
     ) {
         if (!isDataLoaded && allTransactions.isEmpty()) return@LaunchedEffect
 
-        val currentCacheKey = "${selectedReportType.name}_${selectedDateRange.name}_${customStartDate}_${customEndDate}_${selectedAccountId}_${selectedCategoryName}_${reportDataVersion}_${userProfile?.name}"
+        val currentCacheKey = ReportsPreviewCache.keyFor(
+            selectedReportType, selectedDateRange, customStartDate, customEndDate,
+            selectedAccountId, selectedCategoryName, reportDataVersion, userProfile?.name
+        )
 
         if (ReportsPreviewCache.cacheKey == currentCacheKey && ReportsPreviewCache.cachedBitmaps.isNotEmpty()) {
             pdfPreviewBitmaps = ReportsPreviewCache.cachedBitmaps
             generatedFile = ReportsPreviewCache.cachedFile
             isRendering = false
+            // Warmed up in the background with only page 1: render the other pages from the same file
+            val warmFile = ReportsPreviewCache.cachedFile
+            if (ReportsPreviewCache.isPartial && warmFile != null) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        val pages = ReportsPreviewCache.cachedBitmaps.toMutableList()
+                        ParcelFileDescriptor.open(warmFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                            PdfRenderer(pfd).use { renderer ->
+                                for (i in pages.size until renderer.pageCount) pages += ReportsPreviewCache.renderPage(renderer, i)
+                            }
+                        }
+                        val all = pages.toList()
+                        withContext(Dispatchers.Main) { pdfPreviewBitmaps = all }
+                        ReportsPreviewCache.update(currentCacheKey, warmFile, all)
+                    } catch (_: Exception) {}
+                }
+            }
             return@LaunchedEffect
         }
 

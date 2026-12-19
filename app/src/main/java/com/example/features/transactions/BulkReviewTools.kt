@@ -75,7 +75,7 @@ object BulkReviewTools {
     private fun isSafeToRemove(tx: TransactionEntity): Boolean =
         tx.transferId.isNullOrBlank() && tx.linkedLoanId == null && tx.advanceId == null &&
             tx.transactionType != TransactionType.LENDING &&
-            !tx.categoryName.equals("Official Expense", ignoreCase = true)
+            !com.example.features.transactions.coordinator.OfficialKeywordTagger.isOfficialCategoryName(tx.categoryName)
 
     private fun duplicateKey(tx: TransactionEntity): String {
         val identity = if (tx.referenceNumber.isNotBlank()) "ref:${normalize(tx.referenceNumber)}" else "desc:${normalize(tx.description)}"

@@ -121,7 +121,17 @@ class MainActivity : FragmentActivity() {
             var isSplashActive by rememberSaveable { mutableStateOf(true) }
 
             // GPay-Style Security Gatekeeper state
-            var isAppLocked by remember { mutableStateOf(appPreferences.isBiometricEnabledForUser(currentEmail)) }
+            var isAppLocked by remember {
+                val lockOn = appPreferences.isBiometricEnabledForUser(currentEmail)
+                val mustLock = lockOn && com.example.features.auth.AppLockSession.shouldLockOnLaunch(
+                    userKey = activeUserKey,
+                    timeoutSeconds = appPreferences.getAppLockTimeoutForUser(currentEmail),
+                    backgroundAt = appPreferences.appLockBackgroundAt
+                )
+                // Opened within the timeout: count as unlocked so the lock gate below doesn't lock either
+                if (lockOn && !mustLock) com.example.features.auth.AppLockSession.markUnlocked(activeUserKey)
+                mutableStateOf(mustLock)
+            }
             var lockErrorMessage by remember { mutableStateOf<String?>(null) }
             var lastPauseTimestamp by remember { mutableLongStateOf(0L) }
 
@@ -268,11 +278,13 @@ class MainActivity : FragmentActivity() {
                         Lifecycle.Event.ON_RESUME -> isActivityResumed = true
                         Lifecycle.Event.ON_PAUSE -> isActivityResumed = false
                         Lifecycle.Event.ON_STOP -> {
-                            // A fingerprint prompt (e.g. for switching account) can stop the activity on some phones
-                            if (!isAuthenticatingScreenLock && !com.example.features.auth.AppLockSession.isWithinPromptGrace()) {
+                            // A fingerprint prompt (e.g. for switching account) can stop the activity on some phones.
+                            // Rotation / theme changes stop it too, but the user hasn't left the app.
+                            if (!isChangingConfigurations && !isAuthenticatingScreenLock && !com.example.features.auth.AppLockSession.isWithinPromptGrace()) {
                                 val now = System.currentTimeMillis()
                                 if (now - lastUnlockTimestamp > 3000L) {
                                     lastPauseTimestamp = now
+                                    if (!appPreferences.isExternalIntentActive) appPreferences.appLockBackgroundAt = now
                                     val userTimeout = appPreferences.getAppLockTimeoutForUser(currentEmail)
                                     if (userTimeout == 0 && isBiometricEnabled && isAuthenticated && !appPreferences.isExternalIntentActive) {
                                         com.example.features.auth.AppLockSession.relock()
@@ -285,6 +297,9 @@ class MainActivity : FragmentActivity() {
                             com.example.features.updater.UpdateCheckJobService.scheduleOneOffCheck(applicationContext, 8_000L)
                         }
                         Lifecycle.Event.ON_START -> {
+                            // Survives the screen being rebuilt: the time the user left, if this screen didn't see it
+                            if (lastPauseTimestamp == 0L) lastPauseTimestamp = appPreferences.appLockBackgroundAt
+                            appPreferences.appLockBackgroundAt = 0L
                             if (isBiometricEnabled && isAuthenticated) {
                                 val now = System.currentTimeMillis()
                                 if (now - lastUnlockTimestamp < 3000L) {

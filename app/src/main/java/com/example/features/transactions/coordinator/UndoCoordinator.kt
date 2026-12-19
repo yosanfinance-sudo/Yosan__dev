@@ -29,6 +29,13 @@ class UndoCoordinator(
 ) {
     companion object {
         const val CHANGE_OFFICIAL_KEYWORD = "CHANGE_OFFICIAL_KEYWORD"
+        /**
+         * A delete of records other than plain transactions (claims, loans, budgets, sets,
+         * statement imports, accounts). previousState holds deleted transactions; the snapshot
+         * holds a [com.example.utils.DeletedRecords] with everything else.
+         */
+        const val DELETE_RECORDS = "DELETE_RECORDS"
+        const val BULK_COMPANY_ASSIGN = "BULK_COMPANY_ASSIGN"
     }
 
     val undoHistory: StateFlow<List<UndoHistoryEntity>> = repository.undoHistory
@@ -91,15 +98,42 @@ class UndoCoordinator(
                             database.transactionDao().updateTransaction(restored)
                         }
                     }
-                    "DELETE_TRANSACTION", "BULK_DELETE" -> {
+                    "DELETE_TRANSACTION", "BULK_DELETE", DELETE_RECORDS -> {
+                        // Also the claims, loans and other records the delete removed with them
+                        val records = com.example.utils.DeletedRecords.fromJson(action.ruleSnapshotJson)
+                        database.withTransaction {
+                            com.example.utils.DeletedRecords.restoreTransactions(database, prevTxs)
+                            records?.restore(database)
+                            records?.let { DismissedClaims.remove(database, it.companyExpenses) }
+                        }
+                    }
+                    BULK_COMPANY_ASSIGN -> {
+                        val snapshot = runCatching { org.json.JSONObject(action.ruleSnapshotJson.orEmpty()) }.getOrNull()
+                        val createdClaimIds = snapshot?.optJSONArray("createdClaimIds")
+                        val records = com.example.utils.DeletedRecords.fromJson(action.ruleSnapshotJson)
                         database.withTransaction {
                             for (prev in prevTxs) {
-                                val restored = prev.copy(updatedAt = System.currentTimeMillis())
-                                database.transactionDao().insertTransaction(restored)
-                                if (restored.syncId.isNotBlank()) {
-                                    database.syncDao().removeDeletedTransaction(restored.syncId)
+                                val current = database.transactionDao().getTransactionById(prev.id) ?: continue
+                                val expectedNew = newTxMap[prev.id]
+                                // Leave rows the user re-categorised after the assignment
+                                if (expectedNew != null && !current.categoryName.equals(expectedNew.categoryName, ignoreCase = true)) continue
+                                database.transactionDao().updateTransaction(
+                                    current.copy(
+                                        categoryId = prev.categoryId,
+                                        categoryName = prev.categoryName,
+                                        transactionType = prev.transactionType,
+                                        notes = prev.notes,
+                                        updatedAt = System.currentTimeMillis()
+                                    )
+                                )
+                            }
+                            if (createdClaimIds != null) {
+                                for (i in 0 until createdClaimIds.length()) {
+                                    database.companyExpenseDao().deleteCompanyExpense(createdClaimIds.getLong(i))
                                 }
                             }
+                            // Claims the assignment changed or merged away, as they were before
+                            records?.restore(database)
                         }
                     }
                     "APPLY_RULE", "BULK_CATEGORIZE" -> {
