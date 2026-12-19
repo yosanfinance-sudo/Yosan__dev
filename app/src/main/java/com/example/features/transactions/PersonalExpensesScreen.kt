@@ -105,7 +105,7 @@ fun PersonalExpensesScreen(
                     .tourAnchor("personal_summary")
             ) {
                 Text(
-                    text = "Personal Expenses",
+                    text = "Personal expenses",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -122,14 +122,14 @@ fun PersonalExpensesScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricCard(
-                        title = "Total Outflow",
+                        title = "Total outflow",
                         amount = personalExpenseTotal,
                         icon = Icons.Default.TrendingDown,
                         iconColor = ExpenseRed,
                         modifier = Modifier.weight(1f)
                     )
                     MetricCard(
-                        title = "Total Inflow",
+                        title = "Total inflow",
                         amount = personalIncomeTotal,
                         icon = Icons.Default.TrendingUp,
                         iconColor = IncomeGreen,
@@ -232,9 +232,9 @@ fun PersonalExpensesScreen(
             item(contentType = "empty_state") {
                 EmptyState(
                     icon = Icons.Outlined.ReceiptLong,
-                    title = "No Personal Expenses",
+                    title = "No personal expenses",
                     description = "Personal expenses recorded in your statement or manually entered will show up here.",
-                    actionText = "Log Expense",
+                    actionText = "Log expense",
                     onActionClick = onAddExpenseClick
                 )
             }

@@ -29,8 +29,8 @@ import java.lang.ref.WeakReference
 
 enum class RefreshRateMode(val displayName: String, val description: String) {
     ADAPTIVE("Adaptive", "90Hz scrolling, 120Hz transitions, 60Hz static"),
-    HIGH("High Performance", "Locks display to peak refresh rate (120Hz)"),
-    STANDARD("Standard (60Hz)", "Locks display to 60Hz for battery saving")
+    HIGH("High performance", "Locks display to peak refresh rate (120Hz)"),
+    STANDARD("Standard (60hz)", "Locks display to 60Hz for battery saving")
 }
 
 data class DisplayCapabilities(

@@ -272,7 +272,7 @@ fun MainContainerScreen(
             onDismissRequest = { viewModel.dismissCompanyExpensePrompt() },
             title = {
                 Text(
-                    text = if (prompt.isReimbursement) "Detect Reimbursement" else "Detect Official Expense",
+                    text = if (prompt.isReimbursement) "Detect reimbursement" else "Detect official expense",
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -352,16 +352,16 @@ fun MainContainerScreen(
                             Text(
                                 text = when (currentSubScreen) {
                                     SubScreen.RULES -> "Categories & rules"
-                                    SubScreen.COMPANY_EXPENSES -> "Official Expenses"
+                                    SubScreen.COMPANY_EXPENSES -> "Official expenses"
                                     SubScreen.REPORTS -> "Reports"
-                                    SubScreen.IMPORT_STATEMENT -> "Import Statement"
-                                    SubScreen.LENDING -> "Loans & Lending"
-                                    SubScreen.BORROWING -> "Money Borrowed & Debts"
-                                    SubScreen.PERSONAL_EXPENSES -> "Personal Expenses"
-                                    SubScreen.INVESTMENTS -> "Investments & Assets"
+                                    SubScreen.IMPORT_STATEMENT -> "Import statement"
+                                    SubScreen.LENDING -> "Loans & lending"
+                                    SubScreen.BORROWING -> "Money borrowed & debts"
+                                    SubScreen.PERSONAL_EXPENSES -> "Personal expenses"
+                                    SubScreen.INVESTMENTS -> "Investments & assets"
                                     SubScreen.TRANSFERS -> "Rotational / Transfers"
-                                    SubScreen.EXCEL_SYNC -> "Excel Two-Way Sync"
-                                    SubScreen.BUDGET_PLANNER -> "Budget Planner"
+                                    SubScreen.EXCEL_SYNC -> "Excel two-way sync"
+                                    SubScreen.BUDGET_PLANNER -> "Budget planner"
                                     SubScreen.NONE -> ""
                                 },
                                 fontWeight = FontWeight.Bold,
@@ -725,7 +725,7 @@ fun MainContainerScreen(
                                 autoOpenGeminiConfig = true
                             }
                         ) {
-                            Text("Set AI API Key")
+                            Text("Set AI API key")
                         }
                     },
                     dismissButton = {

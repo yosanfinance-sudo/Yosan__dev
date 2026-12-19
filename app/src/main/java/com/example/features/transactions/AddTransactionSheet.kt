@@ -341,7 +341,7 @@ fun AddTransactionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "New Record",
+                    text = "New record",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -425,7 +425,7 @@ fun AddTransactionSheet(
                     }) {
                         Icon(
                             imageVector = Icons.Default.Mic,
-                            contentDescription = "Voice Input",
+                            contentDescription = "Voice input",
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -498,7 +498,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("Description (e.g. Food, Travel, Salary)") },
+                        label = { Text("Description (e.g. Food, travel, salary)") },
                         shape = AppShapes.Card,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -510,7 +510,7 @@ fun AddTransactionSheet(
 
                     // Category Selector (Same FilterChip design format as Transaction Type)
                     Text(
-                        text = "Select Category",
+                        text = "Select category",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -633,7 +633,7 @@ fun AddTransactionSheet(
 
                     if (selectedTab == AddTab.EXPENSE) {
                         Text(
-                            text = "Spend from Advance (Optional)",
+                            text = "Spend from advance (optional)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -678,7 +678,7 @@ fun AddTransactionSheet(
                         OutlinedTextField(
                             value = advanceId,
                             onValueChange = { advanceId = it },
-                            label = { Text("Advance Inflow ID (Unique, Auto-assigned)") },
+                            label = { Text("Advance inflow ID (unique, auto-assigned)") },
                             placeholder = { Text("e.g. ADV-1") },
                             leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
                             shape = AppShapes.Card,
@@ -692,7 +692,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = personName,
                         onValueChange = { personName = it },
-                        label = { Text("Borrower / Person Name") },
+                        label = { Text("Borrower / person name") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
@@ -702,7 +702,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = personPhone,
                         onValueChange = { personPhone = it },
-                        label = { Text("Phone Number (Optional)") },
+                        label = { Text("Phone number (optional)") },
                         leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         shape = AppShapes.Card,
@@ -713,7 +713,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = lendId,
                         onValueChange = { lendId = it },
-                        label = { Text("Lend ID (Unique, Auto-assigned)") },
+                        label = { Text("Lend ID (unique, auto-assigned)") },
                         leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null, tint = LendingIndigo) },
                         shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
@@ -754,7 +754,7 @@ fun AddTransactionSheet(
                         OutlinedTextField(
                             value = expectedDate,
                             onValueChange = { },
-                            label = { Text("Expected Repayment Date (Optional)") },
+                            label = { Text("Expected repayment date (optional)") },
                             leadingIcon = { Icon(Icons.Default.Event, contentDescription = null) },
                             shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth(),
@@ -773,7 +773,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = personName,
                         onValueChange = { personName = it },
-                        label = { Text("Lender / Person Name") },
+                        label = { Text("Lender / person name") },
                         leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
                         shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
@@ -783,7 +783,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = personPhone,
                         onValueChange = { personPhone = it },
-                        label = { Text("Phone Number (Optional)") },
+                        label = { Text("Phone number (optional)") },
                         leadingIcon = { Icon(Icons.Default.Phone, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         shape = AppShapes.Card,
@@ -794,7 +794,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = borrowId,
                         onValueChange = { borrowId = it },
-                        label = { Text("Borrow ID (Unique, Auto-assigned)") },
+                        label = { Text("Borrow ID (unique, auto-assigned)") },
                         leadingIcon = { Icon(Icons.Default.Tag, contentDescription = null, tint = OutstandingAmber) },
                         shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
@@ -835,7 +835,7 @@ fun AddTransactionSheet(
                         OutlinedTextField(
                             value = expectedDate,
                             onValueChange = { },
-                            label = { Text("Expected Repayment Date (Optional)") },
+                            label = { Text("Expected repayment date (optional)") },
                             leadingIcon = { Icon(Icons.Default.Event, contentDescription = null) },
                             shape = AppShapes.Card,
                             modifier = Modifier.fillMaxWidth(),
@@ -892,7 +892,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = companyCategory,
                         onValueChange = { companyCategory = it },
-                        label = { Text("Category (Travel, Food, Cab, Office)") },
+                        label = { Text("Category (travel, food, cab, office)") },
                         shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -901,7 +901,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = companyName,
                         onValueChange = { companyName = it },
-                        label = { Text("Company Name") },
+                        label = { Text("Company name") },
                         shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
@@ -911,7 +911,7 @@ fun AddTransactionSheet(
 
                     // Spend from Advance (Linked Advance Set)
                     Text(
-                        text = "Spend from Advance (Optional)",
+                        text = "Spend from advance (optional)",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -970,7 +970,7 @@ fun AddTransactionSheet(
                         }
                     }
 
-                    Text("From Account", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("From account", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
                     LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(accounts) { acc ->
@@ -993,7 +993,7 @@ fun AddTransactionSheet(
 
                     Spacer(modifier = Modifier.height(12.dp))
 
-                    Text("To Account", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                    Text("To account", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
                     LazyRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(accounts) { acc ->
@@ -1070,7 +1070,7 @@ fun AddTransactionSheet(
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text("Notes (Optional)") },
+                label = { Text("Notes (optional)") },
                 shape = AppShapes.Card,
                 modifier = Modifier.fillMaxWidth(),
                 maxLines = 2
@@ -1267,7 +1267,7 @@ fun AddTransactionSheet(
                 )
             ) {
                 Text(
-                    text = "Save Record",
+                    text = "Save record",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -1281,7 +1281,7 @@ fun AddTransactionSheet(
         val parent = selectedCategory!!
         AlertDialog(
             onDismissRequest = { showAddSubcategoryDialog = false },
-            title = { Text("Add Subcategory") },
+            title = { Text("Add subcategory") },
             text = {
                 Column {
                     Text(
@@ -1293,7 +1293,7 @@ fun AddTransactionSheet(
                     OutlinedTextField(
                         value = newSubcategoryName,
                         onValueChange = { newSubcategoryName = it },
-                        label = { Text("Subcategory Name (e.g. Clothes, Shoes)") },
+                        label = { Text("Subcategory name (e.g. Clothes, shoes)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )

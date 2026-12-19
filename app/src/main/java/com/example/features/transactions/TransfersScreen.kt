@@ -78,7 +78,7 @@ fun TransfersScreen(
                     .tourAnchor("transfers_summary")
             ) {
                 Text(
-                    text = "Rotational / Transfers",
+                    text = "Rotational / transfers",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -95,14 +95,14 @@ fun TransfersScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricCard(
-                        title = "Total Transferred",
+                        title = "Total transferred",
                         amount = transferTotal,
                         icon = Icons.Default.SyncAlt,
                         iconColor = TransferSlate,
                         modifier = Modifier.weight(1f)
                     )
                     MetricCard(
-                        title = "Self Transfers",
+                        title = "Self transfers",
                         amount = transferTxs.size.toDouble(),
                         icon = Icons.Default.AccountBalance,
                         iconColor = MaterialTheme.colorScheme.primary,
@@ -161,9 +161,9 @@ fun TransfersScreen(
             item(contentType = "empty_state") {
                 EmptyState(
                     icon = Icons.Outlined.SyncAlt,
-                    title = "No Transfers Logged",
+                    title = "No transfers logged",
                     description = "Record inter-account transfers to exclude them from expense calculations.",
-                    actionText = "Record Transfer",
+                    actionText = "Record transfer",
                     onActionClick = onAddTransferClick
                 )
             }

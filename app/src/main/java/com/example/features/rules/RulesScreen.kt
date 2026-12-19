@@ -310,7 +310,7 @@ fun RulesScreen(
                                 Button(
                                     onClick = { viewModel.retypeCategories(transferReview.map { it.id }, CategoryType.EXPENSE) },
                                     shape = AppShapes.Card
-                                ) { Text("Move to Expense") }
+                                ) { Text("Move to expense") }
                             }
                         }
                     }

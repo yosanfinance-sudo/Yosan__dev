@@ -17,25 +17,25 @@ import java.io.File
 import java.io.FileOutputStream
 
 enum class ReportType(val displayName: String, val description: String) {
-    OVERALL_SUMMARY("Overall Financial Summary", "Consolidated income, expense, cash flow, debt, and claims performance."),
-    HAND_CASH("Hand Cash Statement", "Statement of physical hand cash transactions, inflows, and balance."),
-    PERSONAL_EXPENSE("Personal Expense Report", "Detailed breakdown of all personal living expenses and outflows."),
-    COMPANY_EXPENSE("Official Company Expenses", "Audit log of official expenses, claim submissions, and reimbursements."),
-    INCOME("Income Report", "All income streams, salary deposits, freelance credits, and refunds."),
-    CATEGORY_SPENDING("Spending by Category", "Distribution of outflows categorized by spending types."),
-    BORROWING("Borrowing Report", "Active and settled debts, borrowings received, and repayments made."),
-    LENDING("Lending Report", "Loans given to contacts, repayments received, and outstanding dues."),
-    INVESTMENT("Investment Report", "Mutual funds, shares, deposits, and long-term asset investments."),
-    TRANSFERS("Transfers & Rotational", "Account-to-account self transfers and rotational transactions.")
+    OVERALL_SUMMARY("Overall financial summary", "Consolidated income, expense, cash flow, debt, and claims performance."),
+    HAND_CASH("Hand cash statement", "Statement of physical hand cash transactions, inflows, and balance."),
+    PERSONAL_EXPENSE("Personal expense report", "Detailed breakdown of all personal living expenses and outflows."),
+    COMPANY_EXPENSE("Official company expenses", "Audit log of official expenses, claim submissions, and reimbursements."),
+    INCOME("Income report", "All income streams, salary deposits, freelance credits, and refunds."),
+    CATEGORY_SPENDING("Spending by category", "Distribution of outflows categorized by spending types."),
+    BORROWING("Borrowing report", "Active and settled debts, borrowings received, and repayments made."),
+    LENDING("Lending report", "Loans given to contacts, repayments received, and outstanding dues."),
+    INVESTMENT("Investment report", "Mutual funds, shares, deposits, and long-term asset investments."),
+    TRANSFERS("Transfers & rotational", "Account-to-account self transfers and rotational transactions.")
 }
 
 enum class DateRangeFilter(val displayName: String) {
-    ALL_TIME("All Time"),
-    THIS_MONTH("This Month"),
-    THIS_YEAR("This Year"),
-    THIS_WEEK("This Week"),
+    ALL_TIME("All time"),
+    THIS_MONTH("This month"),
+    THIS_YEAR("This year"),
+    THIS_WEEK("This week"),
     TODAY("Today"),
-    CUSTOM("Custom Range")
+    CUSTOM("Custom range")
 }
 
 data class ReportBorrowItem(
@@ -541,7 +541,7 @@ object ExportService {
                     val cashOutflow = cashTxs.filter { it.transactionType == TransactionType.EXPENSE || it.debitAmount > 0 }.sumOf { if (it.debitAmount > 0.0) it.debitAmount else it.amount }
                     val inHandCashBalance = cashInflow - cashOutflow
 
-                    canvas.drawText("Overview Summary", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Overview summary", 30f, currentY, sectionTitlePaint)
                     val netCashFlow = summary.totalIncome - summary.totalExpense
                     val overviewMetrics = mutableListOf<Pair<String, Double>>()
                     overviewMetrics.add("Total Inflow / Income" to summary.totalIncome)
@@ -605,7 +605,7 @@ object ExportService {
                         canvas.drawText("Month", 45f, y, textPaint)
                         canvas.drawText("Income", 180f, y, textPaint)
                         canvas.drawText("Expense", 320f, y, textPaint)
-                        canvas.drawText("Net Flow", 450f, y, textPaint)
+                        canvas.drawText("Net flow", 450f, y, textPaint)
                         canvas.drawLine(40f, y + 5f, 555f, y + 5f, linePaint)
 
                         y += 20f
@@ -672,7 +672,7 @@ object ExportService {
                             canvas.drawText("Date", 160f, y, textPaint)
                             canvas.drawText("Lent", 260f, y, textPaint)
                             canvas.drawText("Repaid", 365f, y, textPaint)
-                            canvas.drawText("Due Balance", 470f, y, textPaint)
+                            canvas.drawText("Due balance", 470f, y, textPaint)
                             canvas.drawLine(40f, y + 4f, 555f, y + 4f, linePaint)
                             y += 18f
 
@@ -707,7 +707,7 @@ object ExportService {
                             canvas.drawText("Date", 160f, y, textPaint)
                             canvas.drawText("Borrowed", 260f, y, textPaint)
                             canvas.drawText("Repaid", 365f, y, textPaint)
-                            canvas.drawText("Due Balance", 470f, y, textPaint)
+                            canvas.drawText("Due balance", 470f, y, textPaint)
                             canvas.drawLine(40f, y + 4f, 555f, y + 4f, linePaint)
                             y += 18f
 
@@ -754,7 +754,7 @@ object ExportService {
                             val hdrY = currentY + 26f
                             textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                             canvas.drawText("Date", 45f, hdrY, textPaint)
-                            canvas.drawText("Company Name", 145f, hdrY, textPaint)
+                            canvas.drawText("Company name", 145f, hdrY, textPaint)
                             canvas.drawText("Amount", 370f, hdrY, textPaint)
                             canvas.drawText("Status", 475f, hdrY, textPaint)
                             canvas.drawLine(40f, hdrY + 5f, 555f, hdrY + 5f, linePaint)
@@ -792,7 +792,7 @@ object ExportService {
                             val hdrY = currentY + 26f
                             textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                             canvas.drawText("Date", 45f, hdrY, textPaint)
-                            canvas.drawText("Particulars / Narration", 135f, hdrY, textPaint)
+                            canvas.drawText("Particulars / narration", 135f, hdrY, textPaint)
                             canvas.drawText("Category", 350f, hdrY, textPaint)
                             canvas.drawText("Amount", 480f, hdrY, textPaint)
                             canvas.drawLine(40f, hdrY + 5f, 555f, hdrY + 5f, linePaint)
@@ -820,7 +820,7 @@ object ExportService {
                     val expenses = allTransactions.filter { it.transactionType == TransactionType.EXPENSE }
                     var canvas = startNewPage("Personal Living Expenses & Outflows")
 
-                    canvas.drawText("Personal Expenses Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Personal expenses overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 85f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -830,20 +830,20 @@ object ExportService {
                     val topCat = expenses.groupBy { it.categoryName }.maxByOrNull { it.value.sumOf { tx -> if (tx.debitAmount > 0) tx.debitAmount else tx.amount } }?.key ?: "None"
 
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Personal Outflow:", 45f, y, textPaint)
+                    canvas.drawText("Total personal outflow:", 45f, y, textPaint)
                     val expStr = formatInr(totalExp)
                     negativePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(expStr, 550f - negativePaint.measureText(expStr), y, negativePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Transactions Count:", 45f, y, textPaint)
+                    canvas.drawText("Total transactions count:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText("${expenses.size}", 550f - textPaint.measureText("${expenses.size}"), y, textPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Top Spending Category:", 45f, y, textPaint)
+                    canvas.drawText("Top spending category:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(topCat, 550f - textPaint.measureText(topCat), y, textPaint)
 
@@ -891,7 +891,7 @@ object ExportService {
                 ReportType.COMPANY_EXPENSE -> {
                     var canvas = startNewPage("Official Company Expenses Audit")
 
-                    canvas.drawText("Official Expenses Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Official expenses overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 85f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -902,19 +902,19 @@ object ExportService {
                     val pendingReimb = companyExpenses.filter { !it.isReimbursed }.sumOf { it.amount }
 
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Official Expenses:", 45f, y, textPaint)
+                    canvas.drawText("Total official expenses:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalCompany), 550f - textPaint.measureText(formatInr(totalCompany)), y, textPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Reimbursed to Date:", 45f, y, textPaint)
+                    canvas.drawText("Total reimbursed to date:", 45f, y, textPaint)
                     positivePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalReimbursed), 550f - positivePaint.measureText(formatInr(totalReimbursed)), y, positivePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Pending Claims Outstanding:", 45f, y, textPaint)
+                    canvas.drawText("Pending claims outstanding:", 45f, y, textPaint)
                     negativePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(pendingReimb), 550f - negativePaint.measureText(formatInr(pendingReimb)), y, negativePaint)
 
@@ -963,7 +963,7 @@ object ExportService {
                     val incomeTxs = allTransactions.filter { it.transactionType == TransactionType.INCOME || it.transactionType == TransactionType.REFUND }
                     var canvas = startNewPage("Income Streams & Cash Deposits")
 
-                    canvas.drawText("Income Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Income overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 85f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -973,20 +973,20 @@ object ExportService {
                     val topIncCat = incomeTxs.groupBy { it.categoryName }.maxByOrNull { it.value.sumOf { tx -> if (tx.creditAmount > 0) tx.creditAmount else tx.amount } }?.key ?: "None"
 
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Income Recorded:", 45f, y, textPaint)
+                    canvas.drawText("Total income recorded:", 45f, y, textPaint)
                     val incStr = formatInr(totalInc)
                     positivePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(incStr, 550f - positivePaint.measureText(incStr), y, positivePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Income Inflow Count:", 45f, y, textPaint)
+                    canvas.drawText("Income inflow count:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText("${incomeTxs.size}", 550f - textPaint.measureText("${incomeTxs.size}"), y, textPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Top Income Stream:", 45f, y, textPaint)
+                    canvas.drawText("Top income stream:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(topIncCat, 550f - textPaint.measureText(topIncCat), y, textPaint)
 
@@ -1034,7 +1034,7 @@ object ExportService {
                 ReportType.CATEGORY_SPENDING -> {
                     var canvas = startNewPage("Spending Distribution by Category")
 
-                    canvas.drawText("Category Spending Summary", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Category spending summary", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 65f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -1042,14 +1042,14 @@ object ExportService {
                     var y = currentY + 30f
                     val totalCatExpense = categoryExpenseBreakdown.sumOf { it.amount }
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Outflow Across Categories:", 45f, y, textPaint)
+                    canvas.drawText("Total outflow across categories:", 45f, y, textPaint)
                     negativePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     val catExpStr = formatInr(totalCatExpense)
                     canvas.drawText(catExpStr, 550f - negativePaint.measureText(catExpStr), y, negativePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Active Expense Categories:", 45f, y, textPaint)
+                    canvas.drawText("Active expense categories:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText("${categoryExpenseBreakdown.size}", 550f - textPaint.measureText("${categoryExpenseBreakdown.size}"), y, textPaint)
 
@@ -1078,7 +1078,7 @@ object ExportService {
                 ReportType.BORROWING -> {
                     var canvas = startNewPage("Borrowings & Debt Obligations")
 
-                    canvas.drawText("Borrowing Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Borrowing overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 85f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -1089,19 +1089,19 @@ object ExportService {
                     val remainingDebt = borrows.sumOf { it.remainingDebt }
 
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Borrowed Principal:", 45f, y, textPaint)
+                    canvas.drawText("Total borrowed principal:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalBorrowed), 550f - textPaint.measureText(formatInr(totalBorrowed)), y, textPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Repaid to Date:", 45f, y, textPaint)
+                    canvas.drawText("Total repaid to date:", 45f, y, textPaint)
                     positivePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalRepaid), 550f - positivePaint.measureText(formatInr(totalRepaid)), y, positivePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Remaining Debt (Due):", 45f, y, textPaint)
+                    canvas.drawText("Remaining debt (due):", 45f, y, textPaint)
                     val debtPaint = if (remainingDebt > 0) negativePaint else positivePaint
                     canvas.drawText(formatInr(remainingDebt), 550f - debtPaint.measureText(formatInr(remainingDebt)), y, debtPaint)
 
@@ -1122,7 +1122,7 @@ object ExportService {
                         canvas.drawText("Date", 150f, hdrY, textPaint)
                         canvas.drawText("Borrowed", 240f, hdrY, textPaint)
                         canvas.drawText("Repaid", 345f, hdrY, textPaint)
-                        canvas.drawText("Due Balance", 450f, hdrY, textPaint)
+                        canvas.drawText("Due balance", 450f, hdrY, textPaint)
                         canvas.drawLine(40f, hdrY + 5f, 555f, hdrY + 5f, linePaint)
 
                         var rowY = hdrY + 18f
@@ -1143,7 +1143,7 @@ object ExportService {
                 ReportType.LENDING -> {
                     var canvas = startNewPage("Money Lent & Loan Assets")
 
-                    canvas.drawText("Lending Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Lending overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 85f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -1154,19 +1154,19 @@ object ExportService {
                     val totalDue = loans.sumOf { it.remainingAmount }
 
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Money Lent:", 45f, y, textPaint)
+                    canvas.drawText("Total money lent:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalLent), 550f - textPaint.measureText(formatInr(totalLent)), y, textPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Repaid / Recovered:", 45f, y, textPaint)
+                    canvas.drawText("Total repaid / recovered:", 45f, y, textPaint)
                     positivePaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalRecovered), 550f - positivePaint.measureText(formatInr(totalRecovered)), y, positivePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Outstanding Dues:", 45f, y, textPaint)
+                    canvas.drawText("Total outstanding dues:", 45f, y, textPaint)
                     val duePaint = if (totalDue > 0) negativePaint else positivePaint
                     canvas.drawText(formatInr(totalDue), 550f - duePaint.measureText(formatInr(totalDue)), y, duePaint)
 
@@ -1187,7 +1187,7 @@ object ExportService {
                         canvas.drawText("Date", 150f, hdrY, textPaint)
                         canvas.drawText("Principal", 240f, hdrY, textPaint)
                         canvas.drawText("Repaid", 345f, hdrY, textPaint)
-                        canvas.drawText("Due Balance", 450f, hdrY, textPaint)
+                        canvas.drawText("Due balance", 450f, hdrY, textPaint)
                         canvas.drawLine(40f, hdrY + 5f, 555f, hdrY + 5f, linePaint)
 
                         var rowY = hdrY + 18f
@@ -1210,7 +1210,7 @@ object ExportService {
                     val investments = allTransactions.filter { it.transactionType == TransactionType.INVESTMENT }
                     var canvas = startNewPage("Investments & Long-Term Assets")
 
-                    canvas.drawText("Investments Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Investments overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 65f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -1218,13 +1218,13 @@ object ExportService {
                     var y = currentY + 30f
                     val totalInv = investments.sumOf { if (it.debitAmount > 0) it.debitAmount else it.amount }
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Capital Invested:", 45f, y, textPaint)
+                    canvas.drawText("Total capital invested:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalInv), 550f - textPaint.measureText(formatInr(totalInv)), y, textPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Portfolio Records Count:", 45f, y, textPaint)
+                    canvas.drawText("Portfolio records count:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText("${investments.size}", 550f - textPaint.measureText("${investments.size}"), y, textPaint)
 
@@ -1265,7 +1265,7 @@ object ExportService {
                     val transfers = allTransactions.filter { it.transactionType == TransactionType.TRANSFER }
                     var canvas = startNewPage("Transfers & Rotational Balance Flow")
 
-                    canvas.drawText("Transfers Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Transfers overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 65f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -1273,13 +1273,13 @@ object ExportService {
                     var y = currentY + 30f
                     val totalTransfers = transfers.sumOf { it.amount }
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Rotational Flow:", 45f, y, textPaint)
+                    canvas.drawText("Total rotational flow:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(totalTransfers), 550f - textPaint.measureText(formatInr(totalTransfers)), y, textPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Transfers Count:", 45f, y, textPaint)
+                    canvas.drawText("Transfers count:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText("${transfers.size}", 550f - textPaint.measureText("${transfers.size}"), y, textPaint)
 
@@ -1321,7 +1321,7 @@ object ExportService {
                     }
                     var canvas = startNewPage("Physical Hand Cash & Wallet Balance Flow")
 
-                    canvas.drawText("Hand Cash Overview", 30f, currentY, sectionTitlePaint)
+                    canvas.drawText("Hand cash overview", 30f, currentY, sectionTitlePaint)
                     val cardBottom = currentY + 110f
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBgPaint)
                     canvas.drawRoundRect(30f, currentY + 8f, 565f, cardBottom, 10f, 10f, cardBorderPaint)
@@ -1334,25 +1334,25 @@ object ExportService {
                     val cashBalance = cashInflow - cashOutflow
 
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Hand Cash Inflow:", 45f, y, textPaint)
+                    canvas.drawText("Total hand cash inflow:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(cashInflow), 550f - textPaint.measureText(formatInr(cashInflow)), y, positivePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Hand Cash Outflow:", 45f, y, textPaint)
+                    canvas.drawText("Total hand cash outflow:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText(formatInr(cashOutflow), 550f - textPaint.measureText(formatInr(cashOutflow)), y, negativePaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Net Hand Cash Balance:", 45f, y, textPaint)
+                    canvas.drawText("Net hand cash balance:", 45f, y, textPaint)
                     val netPaint = if (cashBalance >= 0) positivePaint else negativePaint
                     canvas.drawText(formatInr(cashBalance), 550f - textPaint.measureText(formatInr(cashBalance)), y, netPaint)
 
                     y += 22f
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-                    canvas.drawText("Total Cash Transactions:", 45f, y, textPaint)
+                    canvas.drawText("Total cash transactions:", 45f, y, textPaint)
                     textPaint.typeface = Typeface.create("sans-serif", Typeface.BOLD)
                     canvas.drawText("${cashTxs.size}", 550f - textPaint.measureText("${cashTxs.size}"), y, textPaint)
 

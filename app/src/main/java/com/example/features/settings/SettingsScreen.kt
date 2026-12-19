@@ -508,7 +508,7 @@ fun SettingsScreen(
                                         shape = RoundedCornerShape(6.dp)
                                     ) {
                                         Text(
-                                            text = "Offline Mode",
+                                            text = "Offline mode",
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary,
@@ -526,7 +526,7 @@ fun SettingsScreen(
                                     ) {
                                         Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(14.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Link Google Account", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                                        Text("Link Google account", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
@@ -553,7 +553,7 @@ fun SettingsScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.CloudDone,
-                                                contentDescription = "Drive Connection",
+                                                contentDescription = "Drive connection",
                                                 tint = IncomeGreen,
                                                 modifier = Modifier.size(13.dp)
                                             )
@@ -583,13 +583,13 @@ fun SettingsScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.CloudOff,
-                                                contentDescription = "Drive Not Connected",
+                                                contentDescription = "Drive not connected",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(13.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "Local Only",
+                                                text = "Local only",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -937,7 +937,7 @@ fun SettingsScreen(
                                         activity != null -> {
                                             biometricAuthManager.authenticate(
                                                 activity = activity,
-                                                title = if (targetState) "Enable App Lock" else "Disable App Lock",
+                                                title = if (targetState) "Enable app lock" else "Disable app lock",
                                                 subtitle = "Verify your identity to change app security",
                                                 onSuccess = {
                                                     viewModel.setBiometricLock(targetState)
@@ -1332,7 +1332,7 @@ fun SettingsScreen(
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
-                                text = "Designed & Developed by",
+                                text = "Designed & developed by",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                             )
@@ -1367,7 +1367,7 @@ fun SettingsScreen(
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(text = "Local Device Backup", fontWeight = FontWeight.Bold)
+                    Text(text = "Local device backup", fontWeight = FontWeight.Bold)
                 }
             },
             text = {
@@ -1406,7 +1406,7 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text(text = "Save to Device Storage", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text(text = "Save to device storage", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                                 Text(text = "Choose folder and save JSON file", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -1438,7 +1438,7 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text(text = "Quick Save to Downloads", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text(text = "Quick save to downloads", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                                 Text(text = "Instant save to Downloads/Yosan folder", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -1475,7 +1475,7 @@ fun SettingsScreen(
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
-                                Text(text = "Share to Other Apps", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
+                                Text(text = "Share to other apps", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleSmall)
                                 Text(text = "WhatsApp, Gmail, Files, etc.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -1498,7 +1498,7 @@ fun SettingsScreen(
             onDismissRequest = { showEnrollmentDialog = false },
             title = {
                 Text(
-                    text = "No Screen Lock Enrolled",
+                    text = "No screen lock enrolled",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -1516,7 +1516,7 @@ fun SettingsScreen(
                         activity?.let { biometricAuthManager.openEnrollmentSettings(it) }
                     }
                 ) {
-                    Text("Open Settings")
+                    Text("Open settings")
                 }
             },
             dismissButton = {
@@ -1566,7 +1566,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp), tint = IncomeGreen)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Backup Data First", fontWeight = FontWeight.Bold, color = IncomeGreen)
+                            Text("Backup data first", fontWeight = FontWeight.Bold, color = IncomeGreen)
                         }
                     } else {
                         Text("To delete all data of $targetLabel, type \"DELETE\" in the field below:")
@@ -1640,7 +1640,7 @@ fun SettingsScreen(
             },
             title = {
                 Text(
-                    text = "Log Out of Yosan?",
+                    text = "Log out of Yosan?",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -1661,7 +1661,7 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Log Out", fontWeight = FontWeight.Bold)
+                    Text("Log out", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1694,7 +1694,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Switch Account",
+                        text = "Switch account",
                         fontWeight = FontWeight.Bold,
                         style = MaterialTheme.typography.titleMedium
                     )
@@ -1817,7 +1817,7 @@ fun SettingsScreen(
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Icon(
                                                 imageVector = Icons.Default.Fingerprint,
-                                                contentDescription = "Biometric Protected",
+                                                contentDescription = "Biometric protected",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(15.dp)
                                             )
@@ -1834,7 +1834,7 @@ fun SettingsScreen(
                                     }
                                     if (!showEmailOnly) {
                                         Text(
-                                            text = acc.email.ifBlank { "Offline Profile" },
+                                            text = acc.email.ifBlank { "Offline profile" },
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -1875,7 +1875,7 @@ fun SettingsScreen(
                     ) {
                         Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Add Another Account", fontWeight = FontWeight.Bold)
+                        Text("Add another account", fontWeight = FontWeight.Bold)
                     }
                 }
             },
@@ -1914,7 +1914,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(18.dp))
                         Text(
-                            text = "Switching Account",
+                            text = "Switching account",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -1944,7 +1944,7 @@ fun SettingsScreen(
                         modifier = Modifier.size(28.dp)
                     )
                 },
-                title = { Text("Remove Account?", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) },
+                title = { Text("Remove account?", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium) },
                 text = {
                     Text(
                         text = "Are you sure you want to remove \"$targetName\" from this device? Your local saved session and offline login on this device will be cleared.",
@@ -2006,7 +2006,7 @@ fun SettingsScreen(
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     IconButton(onClick = { selectedAccountIds.clear() }) {
-                                        Icon(Icons.Default.Close, contentDescription = "Clear Selection")
+                                        Icon(Icons.Default.Close, contentDescription = "Clear selection")
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
@@ -2026,7 +2026,7 @@ fun SettingsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete Selected",
+                                        contentDescription = "Delete selected",
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(24.dp)
                                     )
@@ -2054,7 +2054,7 @@ fun SettingsScreen(
                                     )
             
                                     Text(
-                                        text = "No Accounts Added",
+                                        text = "No accounts added",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -2263,7 +2263,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Default.Add, contentDescription = "Add")
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Add Account / Wallet")
+                            Text("Add account / wallet")
                         }
                     } else {
                         Text(
@@ -2273,7 +2273,7 @@ fun SettingsScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Text("Select Bank / Institution", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Select bank / institution", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(6.dp))
 
                         val indianBanks = listOf(
@@ -2308,7 +2308,7 @@ fun SettingsScreen(
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
-                        Text("Account Type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Text("Account type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         Spacer(modifier = Modifier.height(6.dp))
                         val types = listOf("Savings", "Current", "Salary", "Wallet", "Credit Card")
                         Row(
@@ -2336,7 +2336,7 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = customAccountName,
                             onValueChange = { customAccountName = it },
-                            label = { Text("Account Name") },
+                            label = { Text("Account name") },
                             placeholder = { Text(if (bankName.isNotBlank()) "$bankName $accountTypeSelected" else "e.g. Primary Savings") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -2347,7 +2347,7 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = accountNumber,
                             onValueChange = { accountNumber = it },
-                            label = { Text("Account Number / Mask (Optional)") },
+                            label = { Text("Account number / mask (optional)") },
                             placeholder = { Text("e.g. •••• 4589 or 4589") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
@@ -2358,7 +2358,7 @@ fun SettingsScreen(
                         OutlinedTextField(
                             value = initialBalance,
                             onValueChange = { initialBalance = it },
-                            label = { Text("Opening / Starting Balance") },
+                            label = { Text("Opening / starting balance") },
                             placeholder = { Text("0.00") },
                             prefix = { Text("₹ ") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -2394,7 +2394,7 @@ fun SettingsScreen(
                                     },
                                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                                 ) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete Account", modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = "Delete account", modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("Delete")
                                 }
@@ -2479,13 +2479,13 @@ fun SettingsScreen(
     if (showEditNameDialog) {
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            title = { Text("Edit User Name", fontWeight = FontWeight.Bold) },
+            title = { Text("Edit user name", fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     OutlinedTextField(
                         value = tempName,
                         onValueChange = { tempName = it },
-                        label = { Text("Your Name") },
+                        label = { Text("Your name") },
                         singleLine = true,
                         shape = AppShapes.Card,
                         modifier = Modifier.fillMaxWidth()
@@ -2575,7 +2575,7 @@ fun SettingsScreen(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = if (isConnected) "Google Drive Connected" else "Connect Google Drive",
+                        text = if (isConnected) "Google Drive connected" else "Connect Google Drive",
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -2650,7 +2650,7 @@ fun SettingsScreen(
                             } else {
                                 Icon(Icons.Default.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Sync & Back Up Now", fontWeight = FontWeight.Bold)
+                                Text("Sync & back up now", fontWeight = FontWeight.Bold)
                             }
                         }
 
@@ -2675,7 +2675,7 @@ fun SettingsScreen(
                             } else {
                                 Icon(Icons.Default.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Restore Latest Backup", fontWeight = FontWeight.SemiBold)
+                                Text("Restore latest backup", fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -2700,7 +2700,7 @@ fun SettingsScreen(
                         ) {
                             Icon(Icons.Default.History, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Choose Backup Version to Restore", fontWeight = FontWeight.SemiBold)
+                            Text("Choose backup version to restore", fontWeight = FontWeight.SemiBold)
                         }
 
                         // 4. Disconnect Google Drive
@@ -2747,7 +2747,7 @@ fun SettingsScreen(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Restricted Permission (drive.file scope)",
+                                        text = "Restricted permission (drive.file scope)",
                                         fontWeight = FontWeight.Bold,
                                         style = MaterialTheme.typography.labelMedium
                                     )
@@ -2860,7 +2860,7 @@ fun SettingsScreen(
             },
             title = {
                 Text(
-                    text = "Use Different Account for Drive?",
+                    text = "Use different account for Drive?",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -2894,7 +2894,7 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("Confirm & Use This Account", fontWeight = FontWeight.Bold)
+                    Text("Confirm & use this account", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -2927,7 +2927,7 @@ fun SettingsScreen(
             },
             title = {
                 Text(
-                    text = "Link Offline Profile to Google?",
+                    text = "Link offline profile to Google?",
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -2962,7 +2962,7 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
-                    Text("Link & Keep My Data", fontWeight = FontWeight.Bold)
+                    Text("Link & keep my data", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -2996,7 +2996,7 @@ fun SettingsScreen(
                             modifier = Modifier.size(24.dp)
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text("Backup Version History", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+                        Text("Backup version history", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     }
                     IconButton(
                         onClick = {
@@ -3265,7 +3265,7 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text("Restoring...")
                     } else {
-                        Text("Confirm Restore")
+                        Text("Confirm restore")
                     }
                 }
             },
@@ -3324,7 +3324,7 @@ fun SettingsScreen(
     if (showServerConfigDialog) {
         AlertDialog(
             onDismissRequest = { showServerConfigDialog = false },
-            title = { Text("Backend Server URL", fontWeight = FontWeight.Bold) },
+            title = { Text("Backend server URL", fontWeight = FontWeight.Bold) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                     Text(
@@ -3361,7 +3361,7 @@ fun SettingsScreen(
                         showServerConfigDialog = false
                     }
                 ) {
-                    Text("Reset Default")
+                    Text("Reset default")
                 }
             }
         )
@@ -3379,7 +3379,7 @@ fun SettingsScreen(
                 Icon(Icons.Default.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
             },
             title = {
-                Text("Delete Account & All Details?", fontWeight = FontWeight.Bold)
+                Text("Delete account & all details?", fontWeight = FontWeight.Bold)
             },
             text = {
                 Column {
@@ -3397,7 +3397,7 @@ fun SettingsScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete Account & Details")
+                    Text("Delete account & details")
                 }
             },
             dismissButton = {
@@ -3574,7 +3574,7 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("AI API Key", fontWeight = FontWeight.Bold)
+                    Text("AI API key", fontWeight = FontWeight.Bold)
                 }
             },
             text = {
@@ -3606,7 +3606,7 @@ fun SettingsScreen(
                             IconButton(onClick = { isKeyVisible = !isKeyVisible }) {
                                 Icon(
                                     imageVector = if (isKeyVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                                    contentDescription = if (isKeyVisible) "Hide Key" else "Show Key"
+                                    contentDescription = if (isKeyVisible) "Hide key" else "Show key"
                                 )
                             }
                         },
@@ -3625,7 +3625,7 @@ fun SettingsScreen(
                         statusNotificationMsg = if (trimmed.isNotBlank()) "${com.example.features.ai.agent.AiKeyProvider.of(trimmed).label} key saved. Yosan AI is now active." else "AI API key removed."
                     }
                 ) {
-                    Text("Save Key")
+                    Text("Save key")
                 }
             },
             dismissButton = {
@@ -3649,7 +3649,7 @@ fun SettingsScreen(
 
         AlertDialog(
             onDismissRequest = { showOfficialKeywordDialog = false },
-            title = { Text("Official Expense Keywords", fontWeight = FontWeight.Bold) },
+            title = { Text("Official expense keywords", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(

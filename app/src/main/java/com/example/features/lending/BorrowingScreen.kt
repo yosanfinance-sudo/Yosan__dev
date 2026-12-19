@@ -192,7 +192,7 @@ fun BorrowingScreen(
                     .tourAnchor("borrow_summary")
             ) {
                 Text(
-                    text = "Money Borrowed & Debts",
+                    text = "Money borrowed & debts",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -209,7 +209,7 @@ fun BorrowingScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     MetricCard(
-                        title = "Total Borrowed",
+                        title = "Total borrowed",
                         amount = totalBorrowed,
                         icon = Icons.Default.CallReceived,
                         iconColor = OutstandingAmber,
@@ -303,9 +303,9 @@ fun BorrowingScreen(
             item {
                 EmptyState(
                     icon = Icons.Outlined.CallReceived,
-                    title = "No Borrow Records",
+                    title = "No borrow records",
                     description = "When you borrow money from friends, contacts, or institutions, record it here with unique #BORROW-X IDs.",
-                    actionText = "Record Borrowing",
+                    actionText = "Record borrowing",
                     onActionClick = onAddBorrowClick
                 )
             }
@@ -352,7 +352,7 @@ fun BorrowingScreen(
                     OutlinedTextField(
                         value = repayAmountText,
                         onValueChange = { repayAmountText = it },
-                        label = { Text("Repayment Amount (₹)") },
+                        label = { Text("Repayment amount (₹)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -366,7 +366,7 @@ fun BorrowingScreen(
                     OutlinedTextField(
                         value = repayNotesText,
                         onValueChange = { repayNotesText = it },
-                        label = { Text("Notes (Optional)") },
+                        label = { Text("Notes (optional)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -395,7 +395,7 @@ fun BorrowingScreen(
                         repayingSummary = null
                     }
                 ) {
-                    Text("Save Repayment")
+                    Text("Save repayment")
                 }
             },
             dismissButton = {
@@ -437,7 +437,7 @@ fun BorrowSetCard(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete & Unlink")
+                    Text("Delete & unlink")
                 }
             },
             dismissButton = {
@@ -496,7 +496,7 @@ fun BorrowSetCard(
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text(
-                            text = if (summary.isSettled) "Fully Settled" else "${CurrencyFormatter.formatInr(summary.remainingDebt)} Due",
+                            text = if (summary.isSettled) "Fully settled" else "${CurrencyFormatter.formatInr(summary.remainingDebt)} Due",
                             color = statusColor,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
@@ -510,7 +510,7 @@ fun BorrowSetCard(
                     ) {
                         Icon(
                             Icons.Default.DeleteOutline,
-                            contentDescription = "Delete Borrow Set",
+                            contentDescription = "Delete borrow set",
                             tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -539,7 +539,7 @@ fun BorrowSetCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Total Borrowed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Total borrowed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = CurrencyFormatter.formatInr(summary.totalBorrowed),
                         style = MaterialTheme.typography.titleMedium,
@@ -548,7 +548,7 @@ fun BorrowSetCard(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Repaid / Settled", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Repaid / settled", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = CurrencyFormatter.formatInr(summary.totalRepaid),
                         style = MaterialTheme.typography.titleMedium,
@@ -605,7 +605,7 @@ fun BorrowSetCard(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add Repayment", fontSize = 11.sp)
+                        Text("Add repayment", fontSize = 11.sp)
                     }
                 }
             }
@@ -635,7 +635,7 @@ fun BorrowSetCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = tx.description.ifBlank { "Settlement Payment" },
+                                    text = tx.description.ifBlank { "Settlement payment" },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium
                                 )

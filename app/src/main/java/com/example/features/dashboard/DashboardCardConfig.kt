@@ -17,10 +17,10 @@ enum class DashboardCardType(
     BORROW("BORROW", "Borrow", "Money borrowed from others and pending debts", Icons.Default.CallReceived),
     INVESTMENT("INVESTMENT", "Investments", "Track stocks, mutual funds, gold, and wealth assets", Icons.Default.TrendingUp),
     ROTATIONAL("ROTATIONAL", "Rotational / Transfers", "Inter-account self transfers and rotational cash flow", Icons.Default.SyncAlt),
-    MONTHLY_BREAKDOWN("MONTHLY", "Monthly Breakdown", "Month-by-month income and expense trends", Icons.Default.TableChart),
+    MONTHLY_BREAKDOWN("MONTHLY", "Monthly breakdown", "Month-by-month income and expense trends", Icons.Default.TableChart),
     CATEGORY_WISE("CATEGORY", "Categories", "Spending or income by category, ranked", Icons.Default.PieChart),
     // Merged into CATEGORY_WISE (Spending/Income switch). Kept so old saved configs still parse; never listed or rendered.
-    INCOME_CATEGORY("INCOME_CAT", "Income by Category", "Merged into Categories", Icons.Default.TrendingUp),
+    INCOME_CATEGORY("INCOME_CAT", "Income by category", "Merged into categories", Icons.Default.TrendingUp),
     HAND_CASH("HAND_CASH", "Cash in Hand", "Physical hand cash ledger and wallet spends", Icons.Default.Payments)
 }
 

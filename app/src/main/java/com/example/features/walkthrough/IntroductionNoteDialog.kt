@@ -78,7 +78,7 @@ fun IntroductionNoteDialog(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Introduction & Overview",
+                            text = "Introduction & overview",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )

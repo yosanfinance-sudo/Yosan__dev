@@ -211,7 +211,7 @@ fun ImportStatementScreen(
             Tab(
                 selected = selectedScreenTab == 0,
                 onClick = { selectedScreenTab = 0 },
-                text = { Text("Import Statement") },
+                text = { Text("Import statement") },
                 icon = { Icon(Icons.Default.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp)) }
             )
             Tab(
@@ -329,7 +329,7 @@ fun ImportStatementScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Upload Bank Statement (Excel / PDF)",
+                                    text = "Upload bank statement (Excel / PDF)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -377,7 +377,7 @@ fun ImportStatementScreen(
                             ) {
                                 Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Select Statement File (.xlsx, .xls, .pdf)")
+                                Text("Select statement file (.xlsx, .xls, .pdf)")
                             }
                         }
                     }
@@ -413,7 +413,7 @@ fun ImportStatementScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = "Document Preview",
+                                            text = "Document preview",
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -463,7 +463,7 @@ fun ImportStatementScreen(
                                                 shape = AppShapes.Card,
                                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                                             ) {
-                                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous Page", modifier = Modifier.size(16.dp))
+                                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous page", modifier = Modifier.size(16.dp))
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Text("Previous")
                                             }
@@ -483,7 +483,7 @@ fun ImportStatementScreen(
                                             ) {
                                                 Text("Next")
                                                 Spacer(modifier = Modifier.width(4.dp))
-                                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next Page", modifier = Modifier.size(16.dp))
+                                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next page", modifier = Modifier.size(16.dp))
                                             }
                                         }
                                     }
@@ -579,7 +579,7 @@ fun ImportStatementScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Or Paste Statement Text",
+                                text = "Or paste statement text",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -599,7 +599,7 @@ fun ImportStatementScreen(
                                 enabled = customText.isNotBlank(),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Parse & Preview Text")
+                                Text("Parse & preview text")
                             }
                         }
                     }
@@ -634,7 +634,7 @@ fun ImportStatementScreen(
                                             color = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = "Bank Override",
+                                            text = "Bank override",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -848,7 +848,7 @@ fun ImportStatementScreen(
             ) {
                 item {
                     Text(
-                        text = "Statement Import History & Audits",
+                        text = "Statement import history & audits",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -883,7 +883,7 @@ fun ImportStatementScreen(
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Text(
-                                    text = "No Imported Statements Yet",
+                                    text = "No imported statements yet",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -928,7 +928,7 @@ fun ImportStatementScreen(
             },
             title = {
                 Text(
-                    text = "Delete Imported Transactions?",
+                    text = "Delete imported transactions?",
                     fontWeight = FontWeight.Bold
                 )
             },
@@ -965,7 +965,7 @@ fun ImportStatementScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = ExpenseRed)
                 ) {
-                    Text("Delete Transactions")
+                    Text("Delete transactions")
                 }
             },
             dismissButton = {
@@ -991,7 +991,7 @@ fun ImportStatementScreen(
                 )
             },
             title = {
-                Text("Password Protected PDF", fontWeight = FontWeight.Bold)
+                Text("Password protected PDF", fontWeight = FontWeight.Bold)
             },
             text = {
                 Column {
@@ -1004,7 +1004,7 @@ fun ImportStatementScreen(
                     OutlinedTextField(
                         value = pdfPasswordInput,
                         onValueChange = { pdfPasswordInput = it },
-                        label = { Text("Statement Password") },
+                        label = { Text("Statement password") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                         visualTransformation = if (isPasswordVisible) androidx.compose.ui.text.input.VisualTransformation.None else androidx.compose.ui.text.input.PasswordVisualTransformation(),
@@ -1030,7 +1030,7 @@ fun ImportStatementScreen(
                     },
                     enabled = pdfPasswordInput.isNotBlank()
                 ) {
-                    Text("Unlock & Import")
+                    Text("Unlock & import")
                 }
             },
             dismissButton = {
@@ -1272,7 +1272,7 @@ fun ImportRowPreviewCard(row: ParsedImportRow, modifier: Modifier = Modifier) {
                 if (row.hasDiscrepancy) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Audit Flag",
+                        text = "Audit flag",
                         color = ExpenseRed,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
@@ -1307,7 +1307,7 @@ fun StatementAuditDetailsDialog(
                     }
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Statement Audit Report", fontWeight = FontWeight.Bold)
+                Text("Statement audit report", fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -1346,42 +1346,42 @@ fun StatementAuditDetailsDialog(
 
                 HorizontalDivider()
 
-                Text("Audit Summary", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                Text("Audit summary", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Parsed Transactions:", style = MaterialTheme.typography.bodySmall)
+                    Text("Total parsed transactions:", style = MaterialTheme.typography.bodySmall)
                     Text("${audit.validCount}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Duplicate Transactions:", style = MaterialTheme.typography.bodySmall)
+                    Text("Duplicate transactions:", style = MaterialTheme.typography.bodySmall)
                     Text("${audit.duplicateCount}", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Withdrawals (Debits):", style = MaterialTheme.typography.bodySmall)
+                    Text("Total withdrawals (debits):", style = MaterialTheme.typography.bodySmall)
                     Text("-${CurrencyFormatter.formatInr(audit.totalDebits)}", fontWeight = FontWeight.SemiBold, color = ExpenseRed, style = MaterialTheme.typography.bodySmall)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Deposits (Credits):", style = MaterialTheme.typography.bodySmall)
+                    Text("Total deposits (credits):", style = MaterialTheme.typography.bodySmall)
                     Text("+${CurrencyFormatter.formatInr(audit.totalCredits)}", fontWeight = FontWeight.SemiBold, color = IncomeGreen, style = MaterialTheme.typography.bodySmall)
                 }
 
                 if (audit.openingBalance != null || audit.closingBalance != null) {
                     HorizontalDivider()
-                    Text("Balance Reconciliation", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
+                    Text("Balance reconciliation", fontWeight = FontWeight.Bold, style = MaterialTheme.typography.bodyMedium)
                     if (audit.openingBalance != null) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Opening Balance:", style = MaterialTheme.typography.bodySmall)
+                            Text("Opening balance:", style = MaterialTheme.typography.bodySmall)
                             Text(CurrencyFormatter.formatInr(audit.openingBalance), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (audit.closingBalance != null) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Statement Closing Balance:", style = MaterialTheme.typography.bodySmall)
+                            Text("Statement closing balance:", style = MaterialTheme.typography.bodySmall)
                             Text(CurrencyFormatter.formatInr(audit.closingBalance), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if (audit.calculatedClosingBalance != null) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Reconciled Balance:", style = MaterialTheme.typography.bodySmall)
+                            Text("Reconciled balance:", style = MaterialTheme.typography.bodySmall)
                             Text(
                                 CurrencyFormatter.formatInr(audit.calculatedClosingBalance),
                                 fontWeight = FontWeight.Bold,
@@ -1391,7 +1391,7 @@ fun StatementAuditDetailsDialog(
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Reconciliation Check:", style = MaterialTheme.typography.bodySmall)
+                        Text("Reconciliation check:", style = MaterialTheme.typography.bodySmall)
                         Text(
                             text = if (audit.balanceReconciliationPassed == true) "PASSED" else if (audit.balanceReconciliationPassed == false) "FAILED" else "INCOMPLETE",
                             fontWeight = FontWeight.Bold,
@@ -1519,22 +1519,22 @@ fun StatementImportHistoryCard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Debits:", style = MaterialTheme.typography.bodySmall)
+                    Text("Total debits:", style = MaterialTheme.typography.bodySmall)
                     Text("-${CurrencyFormatter.formatInr(item.totalDebits)}", color = ExpenseRed, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 }
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Total Credits:", style = MaterialTheme.typography.bodySmall)
+                    Text("Total credits:", style = MaterialTheme.typography.bodySmall)
                     Text("+${CurrencyFormatter.formatInr(item.totalCredits)}", color = IncomeGreen, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 }
                 if (item.openingBalance != null) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Opening Balance:", style = MaterialTheme.typography.bodySmall)
+                        Text("Opening balance:", style = MaterialTheme.typography.bodySmall)
                         Text(CurrencyFormatter.formatInr(item.openingBalance), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 if (item.closingBalance != null) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Closing Balance:", style = MaterialTheme.typography.bodySmall)
+                        Text("Closing balance:", style = MaterialTheme.typography.bodySmall)
                         Text(CurrencyFormatter.formatInr(item.closingBalance), style = MaterialTheme.typography.bodySmall)
                     }
                 }
@@ -1548,7 +1548,7 @@ fun StatementImportHistoryCard(
                 ) {
                     Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Delete Import & Transactions")
+                    Text("Delete import & transactions")
                 }
             }
         }

@@ -47,8 +47,8 @@ import com.example.data.local.entity.TransactionEntity
 import com.example.data.local.entity.TransactionType
 
 enum class OfficialExpenseMainTab(val label: String) {
-    CLAIMS("Official Claims"),
-    ADVANCE("Advance Sets")
+    CLAIMS("Official claims"),
+    ADVANCE("Advance sets")
 }
 
 enum class ClaimStatusFilter(val label: String) {
@@ -176,14 +176,14 @@ fun OfficialExpensesScreen(
                         modifier = Modifier.width(150.dp)
                     )
                     MetricCard(
-                        title = "Pending Claim",
+                        title = "Pending claim",
                         amount = pendingAmount,
                         icon = Icons.Default.AccessTime,
                         iconColor = OutstandingAmber,
                         modifier = Modifier.width(150.dp)
                     )
                     MetricCard(
-                        title = "Applied Claims",
+                        title = "Applied claims",
                         amount = appliedAmount,
                         icon = Icons.Default.HourglassTop,
                         iconColor = CompanySky,
@@ -197,7 +197,7 @@ fun OfficialExpensesScreen(
                         modifier = Modifier.width(150.dp)
                     )
                     MetricCard(
-                        title = "Advance Got",
+                        title = "Advance got",
                         amount = totalAdvanceAmount,
                         icon = Icons.Default.AccountBalanceWallet,
                         iconColor = MaterialTheme.colorScheme.primary,
@@ -230,7 +230,7 @@ fun OfficialExpensesScreen(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Official Claims",
+                                text = "Official claims",
                                 fontWeight = if (currentMainTab == OfficialExpenseMainTab.CLAIMS) FontWeight.Bold else FontWeight.Normal
                             )
                             if (companyExpenses.isNotEmpty()) {
@@ -262,7 +262,7 @@ fun OfficialExpensesScreen(
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Advance Sets",
+                                text = "Advance sets",
                                 fontWeight = if (currentMainTab == OfficialExpenseMainTab.ADVANCE) FontWeight.Bold else FontWeight.Normal
                             )
                             if (advanceSummaries.isNotEmpty()) {
@@ -401,7 +401,7 @@ fun OfficialExpensesScreen(
                                 FilterChip(
                                     selected = selectedCategoryFilter == null,
                                     onClick = { selectedCategoryFilter = null },
-                                    label = { Text("All Categories") }
+                                    label = { Text("All categories") }
                                 )
                             }
                             items(categories) { cat ->
@@ -436,7 +436,7 @@ fun OfficialExpensesScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = { selectedExpenseIds.clear() }, modifier = Modifier.size(32.dp)) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear Selection", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Close, contentDescription = "Clear selection", modifier = Modifier.size(18.dp))
                             }
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
@@ -460,7 +460,7 @@ fun OfficialExpensesScreen(
                                     selectedExpenseIds.clear()
                                 }
                             ) {
-                                Text("Mark Applied", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CompanySky)
+                                Text("Mark applied", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = CompanySky)
                             }
                             TextButton(
                                 onClick = {
@@ -495,7 +495,7 @@ fun OfficialExpensesScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Delete Selected",
+                                    contentDescription = "Delete selected",
                                     tint = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -526,7 +526,7 @@ fun OfficialExpensesScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Advance & Spend Sets Ledger",
+                                text = "Advance & spend sets ledger",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -549,15 +549,15 @@ fun OfficialExpensesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column {
-                                Text("Total Advance Got", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Total advance got", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(CurrencyFormatter.formatInr(totalAdvReceived), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = IncomeGreen)
                             }
                             Column {
-                                Text("Total Spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Total spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(CurrencyFormatter.formatInr(totalAdvSpent), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = CompanySky)
                             }
                             Column(horizontalAlignment = Alignment.End) {
-                                Text("Net Balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Net balance", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     CurrencyFormatter.formatInr(kotlin.math.abs(totalAdvRemaining)),
                                     style = MaterialTheme.typography.titleSmall,
@@ -574,9 +574,9 @@ fun OfficialExpensesScreen(
                 item {
                     EmptyState(
                         icon = Icons.Outlined.AccountBalanceWallet,
-                        title = "No Advance Sets Found",
+                        title = "No advance sets found",
                         description = "Add an income transaction tagged with an Advance ID (e.g. ADV-1) or link expenses to an advance.",
-                        actionText = "Log Advance / Expense",
+                        actionText = "Log advance / expense",
                         onActionClick = onAddExpenseClick
                     )
                 }
@@ -607,36 +607,36 @@ fun OfficialExpensesScreen(
                     ClaimStatusFilter.ALL -> {
                         EmptyState(
                             icon = Icons.Outlined.CheckCircleOutline,
-                            title = "No Official Claims Found",
+                            title = "No official claims found",
                             description = "Log work expenses, client meals, or travel to track pending reimbursements.",
-                            actionText = "Log Official Expense",
+                            actionText = "Log official expense",
                             onActionClick = onAddExpenseClick
                         )
                     }
                     ClaimStatusFilter.PENDING -> {
                         EmptyState(
                             icon = Icons.Outlined.CheckCircleOutline,
-                            title = "No Pending Claims",
+                            title = "No pending claims",
                             description = "All official expenses have been applied or reimbursed. No pending claims.",
-                            actionText = "Log Official Expense",
+                            actionText = "Log official expense",
                             onActionClick = onAddExpenseClick
                         )
                     }
                     ClaimStatusFilter.APPLIED -> {
                         EmptyState(
                             icon = Icons.Outlined.HourglassTop,
-                            title = "No Applied Claims",
+                            title = "No applied claims",
                             description = "Claims submitted for reimbursement will appear here pending settlement.",
-                            actionText = "Add Expense",
+                            actionText = "Add expense",
                             onActionClick = onAddExpenseClick
                         )
                     }
                     ClaimStatusFilter.REIMBURSED -> {
                         EmptyState(
                             icon = Icons.Outlined.ReceiptLong,
-                            title = "No Reimbursements",
+                            title = "No reimbursements",
                             description = "Reimbursed claims will appear here once marked as settled.",
-                            actionText = "Add Expense",
+                            actionText = "Add expense",
                             onActionClick = onAddExpenseClick
                         )
                     }
@@ -726,7 +726,7 @@ fun OfficialExpensesScreen(
                 showEditDialog = false
                 editingExpense = null
             },
-            title = { Text("Edit Official Expense", fontWeight = FontWeight.Bold) },
+            title = { Text("Edit official expense", fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     modifier = Modifier
@@ -737,7 +737,7 @@ fun OfficialExpensesScreen(
                     OutlinedTextField(
                         value = reason,
                         onValueChange = { reason = it },
-                        label = { Text("Reason / Description") },
+                        label = { Text("Reason / description") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = AppShapes.Card
                     )
@@ -758,7 +758,7 @@ fun OfficialExpensesScreen(
                     OutlinedTextField(
                         value = companyName,
                         onValueChange = { companyName = it },
-                        label = { Text("Company / Client Name") },
+                        label = { Text("Company / client name") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = AppShapes.Card
                     )
@@ -795,7 +795,7 @@ fun OfficialExpensesScreen(
                     OutlinedTextField(
                         value = category,
                         onValueChange = { category = it },
-                        label = { Text("Category Name") },
+                        label = { Text("Category name") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = AppShapes.Card
                     )
@@ -810,7 +810,7 @@ fun OfficialExpensesScreen(
                     OutlinedTextField(
                         value = paymentMethod,
                         onValueChange = { paymentMethod = it },
-                        label = { Text("Payment Method") },
+                        label = { Text("Payment method") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = AppShapes.Card
                     )
@@ -818,7 +818,7 @@ fun OfficialExpensesScreen(
                     // Spend from Advance (Optional)
                     if (advanceSummaries.isNotEmpty()) {
                         Text(
-                            text = "Spend from Advance (Optional)",
+                            text = "Spend from advance (optional)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary,
@@ -853,7 +853,7 @@ fun OfficialExpensesScreen(
                     }
                     if (creditTransactions.isNotEmpty()) {
                         Text(
-                            text = "Map Reimbursement from Statement (Optional)",
+                            text = "Map reimbursement from statement (optional)",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = IncomeGreen,
@@ -897,7 +897,7 @@ fun OfficialExpensesScreen(
 
                     // Claim Status Selector
                     Text(
-                        text = "Claim Status",
+                        text = "Claim status",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary,
@@ -940,7 +940,7 @@ fun OfficialExpensesScreen(
                     OutlinedTextField(
                         value = notes,
                         onValueChange = { notes = it },
-                        label = { Text("Notes (Optional)") },
+                        label = { Text("Notes (optional)") },
                         modifier = Modifier.fillMaxWidth(),
                         shape = AppShapes.Card
                     )
@@ -1018,7 +1018,7 @@ fun OfficialExpensesScreen(
         var newCatName by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showAddCategoryDialog = false },
-            title = { Text("Add Official Category", fontWeight = FontWeight.Bold) },
+            title = { Text("Add official category", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1029,7 +1029,7 @@ fun OfficialExpensesScreen(
                     OutlinedTextField(
                         value = newCatName,
                         onValueChange = { newCatName = it },
-                        label = { Text("Category Name (e.g. Travel, Fuel, Supplies)") },
+                        label = { Text("Category name (e.g. Travel, fuel, supplies)") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -1046,7 +1046,7 @@ fun OfficialExpensesScreen(
                         }
                     }
                 ) {
-                    Text("Add Category")
+                    Text("Add category")
                 }
             },
             dismissButton = {
@@ -1096,7 +1096,7 @@ fun OfficialExpensesScreen(
                         showAssignClaimIdDialog = false
                     }
                 ) {
-                    Text("Assign Claim ID")
+                    Text("Assign claim ID")
                 }
             },
             dismissButton = {
@@ -1142,7 +1142,7 @@ fun AdvanceSetCard(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Delete & Unlink")
+                    Text("Delete & unlink")
                 }
             },
             dismissButton = {
@@ -1221,7 +1221,7 @@ fun AdvanceSetCard(
                     ) {
                         Icon(
                             Icons.Default.DeleteOutline,
-                            contentDescription = "Delete Advance Set",
+                            contentDescription = "Delete advance set",
                             tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -1250,7 +1250,7 @@ fun AdvanceSetCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Total Received", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Total received", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = CurrencyFormatter.formatInr(summary.totalReceived),
                         style = MaterialTheme.typography.titleMedium,
@@ -1259,7 +1259,7 @@ fun AdvanceSetCard(
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Total Spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Total spent", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
                         text = CurrencyFormatter.formatInr(summary.totalSpent),
                         style = MaterialTheme.typography.titleMedium,
@@ -1344,7 +1344,7 @@ fun AdvanceSetCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = tx.description.ifBlank { "Personal Spend" },
+                                    text = tx.description.ifBlank { "Personal spend" },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1
@@ -1390,7 +1390,7 @@ fun AdvanceSetCard(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = expItem.reason.ifBlank { "Company Expense" },
+                                    text = expItem.reason.ifBlank { "Company expense" },
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1

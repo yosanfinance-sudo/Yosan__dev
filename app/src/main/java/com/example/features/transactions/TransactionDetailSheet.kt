@@ -59,7 +59,7 @@ fun TransactionDetailSheet(
         val targetType = pendingTypeChange!!
         AlertDialog(
             onDismissRequest = { pendingTypeChange = null },
-            title = { Text("Change Transaction Type?", fontWeight = FontWeight.Bold) },
+            title = { Text("Change transaction type?", fontWeight = FontWeight.Bold) },
             text = {
                 Text("Do you want to reclassify this transaction as ${targetType.name}? This will immediately update your dashboard calculations and financial reports.")
             },
@@ -102,7 +102,7 @@ fun TransactionDetailSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Transaction Details",
+                    text = "Transaction details",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -169,7 +169,7 @@ fun TransactionDetailSheet(
                     .padding(vertical = 8.dp)
             ) {
                 Text(
-                    text = "Transaction Type",
+                    text = "Transaction type",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -264,7 +264,7 @@ fun TransactionDetailSheet(
                     .padding(vertical = 6.dp)
             ) {
                 Text(
-                    text = "Description (Click to append keyword)",
+                    text = "Description (click to append keyword)",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -285,7 +285,7 @@ fun TransactionDetailSheet(
                             OutlinedTextField(
                                 value = editedDescText,
                                 onValueChange = { editedDescText = it },
-                                label = { Text("Add Keyword") },
+                                label = { Text("Add keyword") },
                                 modifier = Modifier.weight(1f),
                                 singleLine = true,
                                 shape = RoundedCornerShape(8.dp)
@@ -301,7 +301,7 @@ fun TransactionDetailSheet(
                                     }
                                 }
                             ) {
-                                Icon(Icons.Default.Check, contentDescription = "Save Keyword", tint = IncomeGreen)
+                                Icon(Icons.Default.Check, contentDescription = "Save keyword", tint = IncomeGreen)
                             }
                             IconButton(
                                 onClick = {
@@ -368,7 +368,7 @@ fun TransactionDetailSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Category Assignment",
+                        text = "Category assignment",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -379,7 +379,7 @@ fun TransactionDetailSheet(
                     ) {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add New", fontSize = 12.sp)
+                        Text("Add new", fontSize = 12.sp)
                     }
                 }
 
@@ -544,7 +544,7 @@ fun TransactionDetailSheet(
                 if (showAddSubcategoryDialog && activeParentCategory != null) {
                     AlertDialog(
                         onDismissRequest = { showAddSubcategoryDialog = false },
-                        title = { Text("Add Subcategory", fontWeight = FontWeight.Bold) },
+                        title = { Text("Add subcategory", fontWeight = FontWeight.Bold) },
                         text = {
                             Column {
                                 Text(
@@ -556,7 +556,7 @@ fun TransactionDetailSheet(
                                 OutlinedTextField(
                                     value = newSubcategoryName,
                                     onValueChange = { newSubcategoryName = it },
-                                    label = { Text("Subcategory Name (e.g. Clothes, Dining)") },
+                                    label = { Text("Subcategory name (e.g. Clothes, dining)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -599,7 +599,7 @@ fun TransactionDetailSheet(
                     it.bankName.ifBlank { it.accountName }.ifBlank { "Primary Account" }
                 }
             } ?: "Primary Account"
-            DetailRow(label = "Bank / Account", value = accountLabel)
+            DetailRow(label = "Bank / account", value = accountLabel)
 
             if (currentTx.debitAmount > 0) {
                 DetailRow(label = "Debit", value = CurrencyFormatter.formatInr(currentTx.debitAmount))
@@ -629,7 +629,7 @@ fun TransactionDetailSheet(
                             .padding(vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Link to Lend Repayment (Money Returned)",
+                            text = "Link to lend repayment (money returned)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = LendingIndigo
@@ -689,7 +689,7 @@ fun TransactionDetailSheet(
                             .padding(vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Link to Reimbursement Claim (Corporate Settled)",
+                            text = "Link to reimbursement claim (corporate settled)",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -743,7 +743,7 @@ fun TransactionDetailSheet(
                             .padding(vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Link to Borrow Repayment",
+                            text = "Link to borrow repayment",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = OutstandingAmber
@@ -789,7 +789,7 @@ fun TransactionDetailSheet(
                             .padding(vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Spend from Advance",
+                            text = "Spend from advance",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -884,7 +884,7 @@ fun TransactionDetailSheet(
                                 }
                                 editedAdvanceIdText = autoGen
                             }) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = "Auto Assign", tint = idColor, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.AutoAwesome, contentDescription = "Auto assign", tint = idColor, modifier = Modifier.size(18.dp))
                             }
                             IconButton(onClick = {
                                 viewModel.updateTransactionAdvanceId(currentTx.id, editedAdvanceIdText)
@@ -982,7 +982,7 @@ fun TransactionDetailSheet(
 
             if (currentTx.categorizationConfidence > 0f) {
                 DetailRow(
-                    label = "Rule Confidence",
+                    label = "Rule confidence",
                     value = "${(currentTx.categorizationConfidence * 100).toInt()}% match"
                 )
             }
@@ -999,7 +999,7 @@ fun TransactionDetailSheet(
             ) {
                 Icon(Icons.Default.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Delete Transaction")
+                Text("Delete transaction")
             }
 
             Spacer(modifier = Modifier.height(24.dp))
@@ -1073,7 +1073,7 @@ fun TransactionDetailSheet(
                                                 },
                                                 modifier = Modifier.size(28.dp)
                                             ) {
-                                                Icon(Icons.Default.Add, contentDescription = "Add Subcategory", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
+                                                Icon(Icons.Default.Add, contentDescription = "Add subcategory", modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary)
                                             }
                                         }
 
@@ -1122,7 +1122,7 @@ fun TransactionDetailSheet(
                             ) {
                                 Icon(Icons.Default.Add, contentDescription = "Add")
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Add Custom Category")
+                                Text("Add custom category")
                             }
                         } else {
                             val parent = categories.firstOrNull { it.id == newCatParentId }
@@ -1185,7 +1185,7 @@ fun TransactionDetailSheet(
         if (showDeleteConfirm) {
             AlertDialog(
                 onDismissRequest = { showDeleteConfirm = false },
-                title = { Text("Delete Transaction?") },
+                title = { Text("Delete transaction?") },
                 text = { Text("Are you sure you want to delete this transaction record?") },
                 confirmButton = {
                     Button(

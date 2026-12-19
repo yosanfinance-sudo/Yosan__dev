@@ -52,7 +52,7 @@ fun UndoHistoryDialog(
     if (showClearConfirm) {
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            title = { Text("Clear Undo History?", fontWeight = FontWeight.Bold) },
+            title = { Text("Clear undo history?", fontWeight = FontWeight.Bold) },
             text = { Text("This will remove all recorded action history. Transactions and rules will remain unchanged.") },
             confirmButton = {
                 Button(
@@ -62,7 +62,7 @@ fun UndoHistoryDialog(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Clear All")
+                    Text("Clear all")
                 }
             },
             dismissButton = {
@@ -87,7 +87,7 @@ fun UndoHistoryDialog(
                         modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "Undo & Recovery", fontWeight = FontWeight.Bold)
+                    Text(text = "Undo & recovery", fontWeight = FontWeight.Bold)
                 }
                 if (undoHistory.isNotEmpty()) {
                     TextButton(
@@ -115,7 +115,7 @@ fun UndoHistoryDialog(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "No Recent Actions",
+                        text = "No recent actions",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -253,7 +253,7 @@ fun DeveloperDetailsDialog(
                     modifier = Modifier.size(24.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
-                Text("Details About the Developer", fontWeight = FontWeight.Bold)
+                Text("Details about the developer", fontWeight = FontWeight.Bold)
             }
         },
         text = {
@@ -281,7 +281,7 @@ fun DeveloperDetailsDialog(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
-                        Text("Engineering Team", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text("Engineering team", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Text("Rooparaj & Gokulraj", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     }
                 }

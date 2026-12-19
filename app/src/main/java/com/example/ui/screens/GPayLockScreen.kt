@@ -81,7 +81,7 @@ fun GPayLockScreen(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = if (isPinModeSelected) "Phone PIN or Password" else "Verify fingerprint to continue",
+                    text = if (isPinModeSelected) "Phone PIN or password" else "Verify fingerprint to continue",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -116,7 +116,7 @@ fun GPayLockScreen(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Fingerprint,
-                                    contentDescription = "Unlock with Fingerprint",
+                                    contentDescription = "Unlock with fingerprint",
                                     modifier = Modifier.size(24.dp),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
@@ -143,7 +143,7 @@ fun GPayLockScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Use PIN or Password",
+                                text = "Use PIN or password",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary
@@ -169,7 +169,7 @@ fun GPayLockScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Password,
-                                contentDescription = "Unlock with PIN / Password",
+                                contentDescription = "Unlock with PIN / password",
                                 modifier = Modifier.size(24.dp),
                                 tint = MaterialTheme.colorScheme.primary
                             )
@@ -179,7 +179,7 @@ fun GPayLockScreen(
                     Spacer(modifier = Modifier.height(14.dp))
 
                     Text(
-                        text = "Enter Device PIN or Password",
+                        text = "Enter device PIN or password",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -201,7 +201,7 @@ fun GPayLockScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Enter PIN / Password",
+                            text = "Enter PIN / password",
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -225,7 +225,7 @@ fun GPayLockScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Use Fingerprint",
+                            text = "Use fingerprint",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary

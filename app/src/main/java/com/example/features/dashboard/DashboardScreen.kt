@@ -239,7 +239,7 @@ fun DashboardScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.CalendarMonth,
-                                contentDescription = "Daily Spending Calendar",
+                                contentDescription = "Daily spending calendar",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -254,7 +254,7 @@ fun DashboardScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.AddCircleOutline,
-                                contentDescription = "Add Transaction",
+                                contentDescription = "Add transaction",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(24.dp)
                             )
@@ -302,7 +302,7 @@ fun DashboardScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = Icons.Default.AccountBalance,
-                                        contentDescription = "Account Balances",
+                                        contentDescription = "Account balances",
                                         tint = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -311,7 +311,7 @@ fun DashboardScreen(
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Account Balances",
+                                    text = "Account balances",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -325,7 +325,7 @@ fun DashboardScreen(
 
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                text = "Total Net Balance",
+                                text = "Total net balance",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -471,7 +471,7 @@ fun DashboardScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Column {
                                 Text(
-                                    text = "Monthly Budget",
+                                    text = "Monthly budget",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -489,7 +489,7 @@ fun DashboardScreen(
 
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
-                            contentDescription = "Open Budget Planner",
+                            contentDescription = "Open budget planner",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -589,7 +589,7 @@ fun DashboardScreen(
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
                                                             imageVector = Icons.Default.Payments,
-                                                            contentDescription = "Hand Cash",
+                                                            contentDescription = "Hand cash",
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(20.dp)
                                                         )
@@ -598,7 +598,7 @@ fun DashboardScreen(
                                                 Spacer(modifier = Modifier.width(12.dp))
                                                 Column {
                                                     Text(
-                                                        text = "Cash in Hand",
+                                                        text = "Cash in hand",
                                                         style = MaterialTheme.typography.titleMedium,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -611,7 +611,7 @@ fun DashboardScreen(
                                             }
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = "View Cash Statement",
+                                                contentDescription = "View cash statement",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
                                                 modifier = Modifier.size(20.dp)
                                             )
@@ -626,7 +626,7 @@ fun DashboardScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "In Hand Balance",
+                                                    text = "In hand balance",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -720,7 +720,7 @@ fun DashboardScreen(
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
                                                             imageVector = Icons.Default.Person,
-                                                            contentDescription = "Personal Expense",
+                                                            contentDescription = "Personal expense",
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
@@ -729,7 +729,7 @@ fun DashboardScreen(
                                                 Spacer(modifier = Modifier.width(10.dp))
                                                 Column {
                                                     Text(
-                                                        text = "Personal Expense",
+                                                        text = "Personal expense",
                                                         style = MaterialTheme.typography.titleMedium,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -751,7 +751,7 @@ fun DashboardScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "Total Outflow",
+                                                    text = "Total outflow",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -769,7 +769,7 @@ fun DashboardScreen(
 
                                             Column(horizontalAlignment = Alignment.End) {
                                                 Text(
-                                                    text = "Total Inflow",
+                                                    text = "Total inflow",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -826,7 +826,7 @@ fun DashboardScreen(
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
                                                             imageVector = Icons.Default.BusinessCenter,
-                                                            contentDescription = "Official Expense",
+                                                            contentDescription = "Official expense",
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
@@ -835,7 +835,7 @@ fun DashboardScreen(
                                                 Spacer(modifier = Modifier.width(10.dp))
                                                 Column {
                                                     Text(
-                                                        text = "Official Expense",
+                                                        text = "Official expense",
                                                         style = MaterialTheme.typography.titleMedium,
                                                         fontWeight = FontWeight.Bold
                                                     )
@@ -849,7 +849,7 @@ fun DashboardScreen(
 
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = "Open Official Expenses",
+                                                contentDescription = "Open official expenses",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -863,7 +863,7 @@ fun DashboardScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "Outstanding Reimbursement",
+                                                    text = "Outstanding reimbursement",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -880,7 +880,7 @@ fun DashboardScreen(
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
                                                 Text(
-                                                    text = "Total Reimbursed",
+                                                    text = "Total reimbursed",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -908,7 +908,7 @@ fun DashboardScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "Claims Status",
+                                                    text = "Claims status",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1001,7 +1001,7 @@ fun DashboardScreen(
 
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = "Open Lending",
+                                                contentDescription = "Open lending",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -1013,7 +1013,7 @@ fun DashboardScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "Pending Collection",
+                                                    text = "Pending collection",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1030,7 +1030,7 @@ fun DashboardScreen(
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
                                                 Text(
-                                                    text = "Total Repaid",
+                                                    text = "Total repaid",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1109,7 +1109,7 @@ fun DashboardScreen(
 
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = "Open Borrowing",
+                                                contentDescription = "Open borrowing",
                                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -1121,7 +1121,7 @@ fun DashboardScreen(
                                         ) {
                                             Column {
                                                 Text(
-                                                    text = "Outstanding Debt",
+                                                    text = "Outstanding debt",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1138,7 +1138,7 @@ fun DashboardScreen(
                                             }
                                             Column(horizontalAlignment = Alignment.End) {
                                                 Text(
-                                                    text = "Total Repaid",
+                                                    text = "Total repaid",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
@@ -1224,7 +1224,7 @@ fun DashboardScreen(
                                         }
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Text(
-                                            text = "Total Invested Assets",
+                                            text = "Total invested assets",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -1281,7 +1281,7 @@ fun DashboardScreen(
                                                     Box(contentAlignment = Alignment.Center) {
                                                         Icon(
                                                             imageVector = Icons.Default.SyncAlt,
-                                                            contentDescription = "Rotational Transfers",
+                                                            contentDescription = "Rotational transfers",
                                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                             modifier = Modifier.size(18.dp)
                                                         )
@@ -1290,7 +1290,7 @@ fun DashboardScreen(
                                                 Spacer(modifier = Modifier.width(10.dp))
                                                 Column {
                                                     Text(
-                                                        text = "Rotational / Transfers",
+                                                        text = "Rotational / transfers",
                                                         style = MaterialTheme.typography.titleMedium,
                                                         fontWeight = FontWeight.Bold
                                                     )
