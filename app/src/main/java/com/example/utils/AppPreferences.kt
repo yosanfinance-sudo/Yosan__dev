@@ -257,11 +257,6 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_INTRO_NOTE_DISMISSED, false)
         set(value) = prefs.edit().putBoolean(KEY_INTRO_NOTE_DISMISSED, value).apply()
 
-    /** The intro sound had its one chance to play, on the first launch. */
-    var isLaunchSoundHandled: Boolean
-        get() = prefs.getBoolean(KEY_LAUNCH_SOUND_HANDLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_LAUNCH_SOUND_HANDLED, value).apply()
-
     fun isIntroNoteDismissedForUser(userEmail: String?): Boolean {
         val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
             "guest"
@@ -950,7 +945,6 @@ class AppPreferences(private val context: Context) {
         const val EXTERNAL_INTENT_GRACE_MS = 3 * 60 * 1000L
         private const val KEY_PRODUCT_TOUR_COMPLETED = "is_product_tour_completed"
         private const val KEY_INTRO_NOTE_DISMISSED = "is_intro_note_dismissed"
-        private const val KEY_LAUNCH_SOUND_HANDLED = "launch_sound_handled"
         private const val KEY_WALKTHROUGH_COMPLETED = "is_walkthrough_completed"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates_enabled"
         private const val KEY_BACKUP_ENCRYPTION_ENABLED = "backup_encryption_enabled"
