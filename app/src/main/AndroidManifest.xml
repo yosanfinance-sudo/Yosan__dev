@@ -68,9 +68,6 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <receiver
-            android:name=".features.updater.UpdateAlarmReceiver"
-            android:exported="false" />
         <service
             android:name=".features.notifications.NotificationCheckJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"

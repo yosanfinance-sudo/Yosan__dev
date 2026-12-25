@@ -22,13 +22,19 @@ class SmsTransactionReceiver : BroadcastReceiver() {
             val fullBody = messages.joinToString(separator = "") { it.messageBody.orEmpty() }
             val timestamp = messages[0].timestampMillis
 
+            // Keeps the process alive until the message is saved; Android may stop it as soon as onReceive returns
+            val pendingResult = goAsync()
             receiverScope.launch {
-                MessageIngestionManager.processIncomingMessage(
-                    context = context,
-                    rawText = fullBody,
-                    source = "SMS: $sender",
-                    timestamp = timestamp
-                )
+                try {
+                    MessageIngestionManager.processIncomingMessage(
+                        context = context.applicationContext,
+                        rawText = fullBody,
+                        source = "SMS: $sender",
+                        timestamp = timestamp
+                    )
+                } finally {
+                    pendingResult?.finish()
+                }
             }
         }
     }

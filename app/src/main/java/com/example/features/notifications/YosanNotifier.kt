@@ -41,7 +41,22 @@ object NotificationTarget {
     const val LENDING = "lending"
     const val REPORTS = "reports"
     const val SETTINGS = "settings"
+    const val BACKUP = "backup"
+    const val PENDING_REVIEW = "review"
+    const val DASHBOARD = "dashboard"
+    private const val TRANSACTION_PREFIX = "transaction:"
+
+    /** Opens one transaction's details. */
+    fun forTransaction(id: Long) = "$TRANSACTION_PREFIX$id"
+
+    fun transactionIdOf(target: String): Long? =
+        if (target.startsWith(TRANSACTION_PREFIX)) target.removePrefix(TRANSACTION_PREFIX).toLongOrNull() else null
 }
+
+/** The section a notification opens. */
+enum class NotificationDestination { UPDATE, BUDGET, TRANSACTION, TRANSACTIONS, PENDING_REVIEW, LENDING, REPORTS, BACKUP_SETTINGS, SETTINGS, DASHBOARD }
+
+data class NotificationRoute(val destination: NotificationDestination, val transactionId: Long? = null)
 
 /** Carries a notification tap from MainActivity (onCreate / onNewIntent) to the UI. */
 object NotificationRouter {
@@ -49,6 +64,22 @@ object NotificationRouter {
     val pendingTarget = MutableStateFlow<String?>(null)
     /** Set when the update notification was tapped; DashboardScreen opens the update dialog. */
     val openUpdateDialog = MutableStateFlow(false)
+
+    /** Where [target] (from [NotificationTarget]) leads; unknown targets open the transactions list. */
+    fun routeFor(target: String): NotificationRoute {
+        NotificationTarget.transactionIdOf(target)?.let { return NotificationRoute(NotificationDestination.TRANSACTION, it) }
+        return NotificationRoute(when (target) {
+            NotificationTarget.UPDATE -> NotificationDestination.UPDATE
+            NotificationTarget.BUDGET -> NotificationDestination.BUDGET
+            NotificationTarget.LENDING -> NotificationDestination.LENDING
+            NotificationTarget.REPORTS -> NotificationDestination.REPORTS
+            NotificationTarget.BACKUP -> NotificationDestination.BACKUP_SETTINGS
+            NotificationTarget.SETTINGS -> NotificationDestination.SETTINGS
+            NotificationTarget.PENDING_REVIEW -> NotificationDestination.PENDING_REVIEW
+            NotificationTarget.DASHBOARD -> NotificationDestination.DASHBOARD
+            else -> NotificationDestination.TRANSACTIONS
+        })
+    }
 
     fun handle(intent: Intent?) {
         val target = intent?.getStringExtra(EXTRA_TARGET) ?: return

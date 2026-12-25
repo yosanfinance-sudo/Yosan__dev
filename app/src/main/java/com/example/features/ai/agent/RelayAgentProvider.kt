@@ -17,6 +17,13 @@ class RelayAgentProvider(
     private val provider: AiKeyProvider = AiKeyProvider.of(apiKey)
 ) : AiProvider {
 
+    /** The model the server reported for the last turn, shown in the chat's step list. */
+    @Volatile
+    private var lastModel: String? = null
+
+    override val displayName: String
+        get() = lastModel?.let { "${provider.label} · $it" } ?: provider.label
+
     override suspend fun nextTurn(history: List<AgentContent>, tools: List<ToolSpec>): AgentContent {
         val body = AgentWire.request(apiKey, provider, history, tools).toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())
@@ -42,6 +49,7 @@ class RelayAgentProvider(
             val detail = json?.optString("detail")?.takeIf { it.isNotBlank() }
             throw AiProviderException(if (detail != null) "$message\n\n${provider.label} said: $detail" else message)
         }
+        lastModel = json.optString("model").takeIf { it.isNotBlank() } ?: lastModel
         return AgentWire.parseContent(json.optJSONObject("content"))
     }
 }
@@ -75,6 +83,27 @@ object AgentWire {
                 is AgentPart.Raw -> JSONObject().put("raw", part.json)
             }
         }))
+
+    /** Reads a content written by [contentJson] (either role), for chat history saved on the phone. */
+    fun parseSaved(content: JSONObject): AgentContent {
+        val role = if (content.optString("role") == "model") AgentContent.Role.MODEL else AgentContent.Role.USER
+        if (role == AgentContent.Role.MODEL) return parseContent(content)
+        val parts = mutableListOf<AgentPart>()
+        val arr = content.optJSONArray("parts") ?: JSONArray()
+        for (i in 0 until arr.length()) {
+            val p = arr.optJSONObject(i) ?: continue
+            val res = p.optJSONObject("functionResponse")
+            when {
+                res != null -> parts += AgentPart.ToolResult(
+                    res.optString("name"),
+                    fromJson(res.optJSONObject("response") ?: JSONObject()),
+                    res.optString("id").takeIf { it.isNotBlank() }
+                )
+                p.has("text") -> parts += AgentPart.Text(p.optString("text"))
+            }
+        }
+        return AgentContent(role, parts)
+    }
 
     fun parseContent(content: JSONObject?): AgentContent {
         val parts = mutableListOf<AgentPart>()

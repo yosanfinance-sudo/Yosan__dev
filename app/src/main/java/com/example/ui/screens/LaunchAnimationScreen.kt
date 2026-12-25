@@ -27,9 +27,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.delay
 
 private val CoinEasing = CubicBezierEasing(0.2f, 1.35f, 0.35f, 1.0f)
@@ -56,21 +59,30 @@ fun LaunchAnimationScreen(
 ) {
     val animTime = remember { androidx.compose.animation.core.Animatable(0f) }
     var hasFinished by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val launchSound = remember { LaunchSoundPlayer(context) }
 
     fun finishEarly() {
         if (!hasFinished) {
             hasFinished = true
+            launchSound.stop()
             onAnimationFinished()
         }
     }
 
     LaunchedEffect(Unit) {
+        launchSound.playOnFirstLaunch()
         animTime.animateTo(
             targetValue = 3600f,
             animationSpec = tween(durationMillis = 3600, easing = LinearEasing)
         )
         delay(100)
         finishEarly()
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { launchSound.stop() }
+    DisposableEffect(Unit) {
+        onDispose { launchSound.stop() }
     }
 
     val timeMs = animTime.value

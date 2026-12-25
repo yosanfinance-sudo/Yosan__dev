@@ -21,11 +21,15 @@ import com.example.utils.BackupPinStore
 import com.example.utils.BackupService
 import com.example.utils.SecureTokenManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -45,15 +49,33 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     private val authRepository: com.example.features.auth.data.AuthRepository
         get() = com.example.features.auth.data.AuthRepository(database)
     private val driveService = GoogleDriveService(application, tokenManager)
-    private var _syncManager: SyncManager? = null
+
+    init {
+        // Before anything opens the active database: on a cold start the key is still "guest", and a
+        // SyncManager created then would back up and merge the guest data instead of the user's
+        startupUserKey()?.let { AppDatabase.setActiveUserKey(it) }
+    }
+
+    private class BoundSync(val database: AppDatabase, val manager: SyncManager)
+    private val boundSync = MutableStateFlow(newBoundSync())
+
+    private fun newBoundSync(): BoundSync = database.let { BoundSync(it, SyncManager(getApplication(), it, tokenManager)) }
+
+    /** Backs up and merges the database that is open now; rebuilt whenever another user's database opens. */
     val syncManager: SyncManager
         get() {
-            val sm = _syncManager
-            if (sm != null) return sm
-            val newSm = SyncManager(getApplication(), database, tokenManager)
-            _syncManager = newSm
-            return newSm
+            if (boundSync.value.database !== database) boundSync.value = newBoundSync()
+            return boundSync.value.manager
         }
+
+    /** The signed-in user stored on this phone, or null when nobody is signed in. */
+    private fun startupUserKey(): String? {
+        val email = tokenManager.getUserEmail()?.takeIf { it.isNotBlank() } ?: return null
+        val hasIdentity = !tokenManager.getGoogleSub().isNullOrBlank() || tokenManager.isEmailVerified()
+        val signedIn = hasIdentity && !tokenManager.getAccessToken().isNullOrBlank() &&
+            !com.example.utils.AppPreferences(getApplication<Application>()).isLoggedOutForUser(email)
+        return email.takeIf { signedIn }
+    }
 
     private fun resolveInitialAuthState(): AuthState {
         val app = getApplication<Application>()
@@ -141,8 +163,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _rememberedAccounts.value = com.example.utils.AppPreferences(app).getRememberedAccounts()
     }
 
-    val storageMode: StateFlow<StorageMode> = syncManager.storageMode
-    val syncStatus: StateFlow<SyncStatusInfo> = syncManager.syncStatus
+    // Follow the current SyncManager, so the screen shows the open account after a switch
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val storageMode: StateFlow<StorageMode> = boundSync.flatMapLatest { it.manager.storageMode }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, syncManager.storageMode.value)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val syncStatus: StateFlow<SyncStatusInfo> = boundSync.flatMapLatest { it.manager.syncStatus }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, syncManager.syncStatus.value)
 
     private var cooldownJob: Job? = null
 
@@ -538,7 +565,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        _syncManager = null
         syncManager.loadInitialStatus()
         com.example.features.notifications.NotificationCheckJobService.schedule(app)
         _user.value = buildLocalUser(updatedProfile)
@@ -601,6 +627,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     return@launch
                 }
 
+                tokenManager.setDriveDisconnectedByUser(false)
                 val effectiveToken = accessToken ?: tokenManager.getDriveAccessToken()
                 if (!effectiveToken.isNullOrBlank()) {
                     tokenManager.saveDriveTokens(
@@ -626,15 +653,14 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                try {
-                    val api = ApiClient.getAuthApi(getApplication())
-                    api.connectDrive(
-                        DriveConnectRequest(
-                            authCode = authCode ?: effectiveToken ?: "direct_drive_token",
-                            driveEmail = cleanDriveEmail
-                        )
-                    )
-                } catch (_: Exception) {}
+                // The Yosan server is only told about a one-time sign-in code. The Drive access token stays
+                // on this phone: the phone talks to Drive itself and the server has no use for it.
+                if (!authCode.isNullOrBlank()) {
+                    try {
+                        ApiClient.getAuthApi(getApplication())
+                            .connectDrive(DriveConnectRequest(authCode = authCode, driveEmail = cleanDriveEmail))
+                    } catch (_: Exception) {}
+                }
 
                 refreshDriveStatus()
                 onResult?.invoke(true, "Google Drive connected and folders initialized")
@@ -706,7 +732,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 // 1. Direct Google Drive version listing
                 val driveToken = driveService.getValidDriveToken() ?: tokenManager.getDriveAccessToken()
                 if (!driveToken.isNullOrBlank()) {
-                    val targetEmail = tokenManager.getDriveEmail() ?: tokenManager.getUserEmail() ?: _user.value?.email
+                    val targetEmail = tokenManager.getUserEmail() ?: _user.value?.email ?: tokenManager.getDriveEmail()
                     val driveBackups = withContext(Dispatchers.IO) {
                         driveService.listAllDriveBackups(driveToken, targetEmail)
                     }
@@ -751,7 +777,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                val targetEmail = tokenManager.getDriveEmail() ?: tokenManager.getUserEmail() ?: _user.value?.email
+                val targetEmail = tokenManager.getUserEmail() ?: _user.value?.email ?: tokenManager.getDriveEmail()
                 val driveToken = driveService.getValidDriveToken() ?: tokenManager.getDriveAccessToken()
 
                 // If fileId is provided and Drive is connected, restore directly from Drive!
@@ -824,7 +850,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 var directError: String? = null
                 val driveToken = driveService.getValidDriveToken()
                 if (!driveToken.isNullOrBlank()) {
-                    val targetEmail = tokenManager.getDriveEmail() ?: tokenManager.getUserEmail() ?: _user.value?.email
+                    val targetEmail = tokenManager.getUserEmail() ?: _user.value?.email ?: tokenManager.getDriveEmail()
                     val driveRes = driveService.restoreLatestFromDrive(database, targetEmail)
                     when (driveRes) {
                         is DriveOperationResult.Success -> {
@@ -869,6 +895,7 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
     fun disconnectGoogleDrive(onResult: ((Boolean, String?) -> Unit)? = null) {
         viewModelScope.launch {
             try {
+                tokenManager.setDriveDisconnectedByUser(true)
                 tokenManager.clearDriveTokens()
                 val api = ApiClient.getAuthApi(getApplication())
                 api.disconnectDrive()
@@ -1068,7 +1095,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     )
                     authRepository.updateProfile(updatedProfile)
 
-                    _syncManager = null
                     syncManager.loadInitialStatus()
                     _user.value = authRes.user
                     _authState.value = AuthState.Authenticated(isNewUser = !updatedProfile.isOnboardingCompleted)
@@ -1249,7 +1275,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 prefs.isLoggedOut = true
             }
             AppDatabase.setActiveUserKey("guest")
-            _syncManager = null
             prefs.isOfflineMode = false
             // Background checks resolve the signed-in user when they run; with nobody signed in, stop them
             com.example.features.notifications.NotificationCheckJobService.cancel(app)
@@ -1286,7 +1311,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             _isLoading.value = true
-            _syncManager = null
             var completed = false
             try {
                 val app = getApplication<Application>()
@@ -1517,7 +1541,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
 
                 // Reset active DB partition to guest
                 AppDatabase.setActiveUserKey("guest")
-                _syncManager = null
                 prefs.isLoggedOut = true
                 prefs.isOfflineMode = false
                 prefs.lastUserName = ""
@@ -1617,7 +1640,13 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 val userDb = AppDatabase.getDatabaseForUser(app, viewModelScope, cleanEmail)
 
                 // 3. Restore/migrate guest records into user's database without duplicates
-                com.example.utils.BackupService.restoreBackupJson(guestBackupJson, userDb, clearExisting = false)
+                val moved = com.example.utils.BackupService.restoreBackupJson(guestBackupJson, userDb, clearExisting = false)
+                if (!moved.success) {
+                    // Nothing was copied: stay on the offline profile, whose data is untouched
+                    AppDatabase.setActiveUserKey("guest")
+                    onComplete?.invoke(false, "Couldn't move your offline data to this account. ${moved.message}")
+                    return@launch
+                }
 
                 // 4. Update authenticated profile
                 val existingProfile = userDb.userProfileDao().getUserProfileOnce()
@@ -1660,7 +1689,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     refreshToken = SecureTokenManager.LOCAL_ONLY_TOKEN
                 )
 
-                _syncManager = null
                 syncManager.loadInitialStatus()
 
                 prefs.isLoggedOut = false
@@ -1774,7 +1802,6 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return@launch
             } else {
-                _syncManager = null
                 AppDatabase.setActiveUserKey("guest")
                 com.example.features.notifications.NotificationCheckJobService.cancel(app)
                 prefs.isLoggedOut = true

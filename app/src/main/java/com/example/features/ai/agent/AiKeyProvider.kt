@@ -4,7 +4,8 @@ package com.example.features.ai.agent
 enum class AiKeyProvider(val wireName: String, val label: String) {
     GEMINI("gemini", "Google Gemini"),
     CLAUDE("claude", "Anthropic Claude"),
-    OPENAI("openai", "OpenAI");
+    OPENAI("openai", "OpenAI"),
+    GROQ("groq", "Groq");
 
     companion object {
         /** Null when the prefix is not one we know. */
@@ -12,6 +13,7 @@ enum class AiKeyProvider(val wireName: String, val label: String) {
             val key = apiKey?.trim().orEmpty()
             return when {
                 key.startsWith("sk-ant-") -> CLAUDE
+                key.startsWith("gsk_") -> GROQ
                 key.startsWith("AIza") -> GEMINI
                 key.startsWith("sk-") -> OPENAI
                 else -> null

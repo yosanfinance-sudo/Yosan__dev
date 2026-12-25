@@ -134,22 +134,52 @@ fun MainContainerScreen(
 
     // A tapped notification opens the screen it is about
     val notificationTarget by com.example.features.notifications.NotificationRouter.pendingTarget.collectAsState()
+    // Set by a notification: Settings opens on this tab, the review sheet opens, a transaction's details open
+    var settingsTabFromNotification by remember { mutableStateOf<com.example.features.settings.SettingsTab?>(null) }
+    var openPendingReviewFromNotification by remember { mutableStateOf(false) }
+    var transactionIdFromNotification by remember { mutableStateOf<Long?>(null) }
     LaunchedEffect(notificationTarget) {
         val target = notificationTarget ?: return@LaunchedEffect
         com.example.features.notifications.NotificationRouter.pendingTarget.value = null
         showAddSheet = false
-        when (target) {
-            com.example.features.notifications.NotificationTarget.UPDATE -> {
-                currentSubScreen = SubScreen.NONE
+        showAiChatSheet = false
+        val route = com.example.features.notifications.NotificationRouter.routeFor(target)
+        currentSubScreen = SubScreen.NONE
+        when (route.destination) {
+            com.example.features.notifications.NotificationDestination.UPDATE -> {
                 currentTab = MainTab.DASHBOARD
                 com.example.features.notifications.NotificationRouter.openUpdateDialog.value = true
             }
-            com.example.features.notifications.NotificationTarget.BUDGET -> currentSubScreen = SubScreen.BUDGET_PLANNER
-            com.example.features.notifications.NotificationTarget.LENDING -> currentSubScreen = SubScreen.LENDING
-            com.example.features.notifications.NotificationTarget.REPORTS -> { currentSubScreen = SubScreen.NONE; currentTab = MainTab.REPORTS }
-            com.example.features.notifications.NotificationTarget.SETTINGS -> { currentSubScreen = SubScreen.NONE; currentTab = MainTab.SETTINGS }
-            else -> { currentSubScreen = SubScreen.NONE; currentTab = MainTab.TRANSACTIONS }
+            com.example.features.notifications.NotificationDestination.BUDGET -> currentSubScreen = SubScreen.BUDGET_PLANNER
+            com.example.features.notifications.NotificationDestination.LENDING -> currentSubScreen = SubScreen.LENDING
+            com.example.features.notifications.NotificationDestination.REPORTS -> currentTab = MainTab.REPORTS
+            com.example.features.notifications.NotificationDestination.DASHBOARD -> currentTab = MainTab.DASHBOARD
+            com.example.features.notifications.NotificationDestination.BACKUP_SETTINGS -> {
+                settingsTabFromNotification = com.example.features.settings.SettingsTab.SECURITY
+                currentTab = MainTab.SETTINGS
+            }
+            com.example.features.notifications.NotificationDestination.SETTINGS -> currentTab = MainTab.SETTINGS
+            com.example.features.notifications.NotificationDestination.PENDING_REVIEW -> {
+                currentTab = MainTab.TRANSACTIONS
+                openPendingReviewFromNotification = true
+            }
+            com.example.features.notifications.NotificationDestination.TRANSACTION -> {
+                currentTab = MainTab.TRANSACTIONS
+                transactionIdFromNotification = route.transactionId
+            }
+            com.example.features.notifications.NotificationDestination.TRANSACTIONS -> currentTab = MainTab.TRANSACTIONS
         }
+    }
+    // The transaction may still be loading on a cold start; open it once it is there
+    val transactionsForNotification by viewModel.allTransactions.collectAsState()
+    LaunchedEffect(transactionIdFromNotification, transactionsForNotification) {
+        val id = transactionIdFromNotification ?: return@LaunchedEffect
+        val tx = transactionsForNotification.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        selectedTransactionForDetail = tx
+        transactionIdFromNotification = null
+    }
+    LaunchedEffect(currentTab) {
+        if (currentTab != MainTab.SETTINGS) settingsTabFromNotification = null
     }
 
     // Ask for notification permission once, after sign-in and onboarding (Android 13+)
@@ -169,6 +199,27 @@ fun MainContainerScreen(
 
     // Real-time spending alerts (big spend, budget 80%/100%) whenever transactions change
     val allTransactionsForAlerts by viewModel.allTransactions.collectAsState()
+
+    // Build the Reports screen's default report in the background once the data is in, so its
+    // first opening shows the preview at once instead of a loading card
+    val reportsDataLoaded by viewModel.isDataLoaded.collectAsState()
+    val reportLoans by viewModel.loans.collectAsState()
+    val reportClaims by viewModel.companyExpenses.collectAsState()
+    val reportAccounts by viewModel.accounts.collectAsState()
+    val reportCategories by viewModel.categories.collectAsState()
+    LaunchedEffect(reportsDataLoaded, allTransactionsForAlerts.size, reportLoans.size, reportClaims.size, reportAccounts.size, userProfile?.name) {
+        if (!reportsDataLoaded || allTransactionsForAlerts.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(2500L) // let the dashboard settle first
+        com.example.features.reports.ReportsPreviewCache.prewarmDefaultReport(
+            context = context.applicationContext,
+            transactions = allTransactionsForAlerts,
+            loans = reportLoans,
+            companyExpenses = reportClaims,
+            accounts = reportAccounts,
+            categories = reportCategories,
+            userName = userProfile?.name
+        )
+    }
     LaunchedEffect(allTransactionsForAlerts) {
         kotlinx.coroutines.delay(1500) // let a batch of inserts settle
         val userKey = com.example.data.local.AppDatabase.getActiveUserKey()
@@ -626,6 +677,8 @@ fun MainContainerScreen(
                                 viewModel = viewModel,
                                 onTransactionClick = { tx -> selectedTransactionForDetail = tx },
                                 onNavigateToImport = { currentSubScreen = SubScreen.IMPORT_STATEMENT },
+                                openPendingReview = openPendingReviewFromNotification,
+                                onPendingReviewOpened = { openPendingReviewFromNotification = false },
                                 onOpenAddSheet = {
                                     addSheetTab = AddTab.EXPENSE
                                     preselectedLoanForRepay = null
@@ -636,7 +689,7 @@ fun MainContainerScreen(
                             MainTab.SETTINGS -> SettingsScreen(
                                 viewModel = viewModel,
                                 authViewModel = authViewModel,
-                                initialTab = if (autoOpenGeminiConfig) com.example.features.settings.SettingsTab.FINANCE else if (guidedSettingsTab != null) guidedSettingsTab else if (SpotlightTourManager.activeStep == SpotlightStep.SETTINGS_SECURITY) com.example.features.settings.SettingsTab.SECURITY else com.example.features.settings.SettingsTab.FINANCE,
+                                initialTab = if (settingsTabFromNotification != null) settingsTabFromNotification!! else if (autoOpenGeminiConfig) com.example.features.settings.SettingsTab.FINANCE else if (guidedSettingsTab != null) guidedSettingsTab else if (SpotlightTourManager.activeStep == SpotlightStep.SETTINGS_SECURITY) com.example.features.settings.SettingsTab.SECURITY else com.example.features.settings.SettingsTab.FINANCE,
                                 openGeminiConfig = autoOpenGeminiConfig,
                                 onGeminiConfigDismissed = { autoOpenGeminiConfig = false },
                                 onNavigateToRules = { currentSubScreen = SubScreen.RULES },
@@ -681,7 +734,7 @@ fun MainContainerScreen(
                     },
                     text = {
                         Text(
-                            "Yosan AI uses your own API key from Google Gemini, Anthropic Claude or OpenAI. Add a key in Settings > Finance > AI assistant to turn it on. Everything else works without it.",
+                            "Yosan AI uses your own API key from Google Gemini, Anthropic Claude, OpenAI or Groq. Add a key in Settings > Finance > AI assistant to turn it on. Everything else works without it.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     },
@@ -704,25 +757,6 @@ fun MainContainerScreen(
                         }
                     }
                 )
-            }
-
-            if (showAiChatSheet) {
-                // Bound to the profile that is open now; another profile gets a fresh chat on its own database
-                val aiEmail = userProfile?.email ?: appPreferences.lastUserEmail
-                val aiKey = appPreferences.getGeminiApiKeyForUser(aiEmail)
-                val aiUserKey = com.example.data.local.AppDatabase.getActiveUserKey()
-                val agentChatViewModel: com.example.features.ai.agent.AgentChatViewModel = viewModel()
-                LaunchedEffect(aiUserKey, aiKey) {
-                    if (aiKey.isBlank()) showAiChatSheet = false else agentChatViewModel.bind(aiUserKey, aiKey)
-                }
-                if (aiKey.isNotBlank()) {
-                    com.example.features.ai.agent.YosanAiChatScreen(
-                        chatViewModel = agentChatViewModel,
-                        onUndo = { actionId -> viewModel.undoAction(actionId) },
-                        onDismiss = { showAiChatSheet = false },
-                        providerLabel = com.example.features.ai.agent.AiKeyProvider.of(aiKey).label
-                    )
-                }
             }
 
             if (showAddSheet) {
@@ -793,6 +827,26 @@ fun MainContainerScreen(
             }
         }
     }
+        // Drawn over the whole screen, outside the Scaffold, so neither its padding nor the tab bar
+        // shifts or covers the chat; the chat handles the system bars and keyboard itself
+        if (showAiChatSheet) {
+            // Bound to the profile that is open now; another profile gets a fresh chat on its own database
+            val aiEmail = userProfile?.email ?: appPreferences.lastUserEmail
+            val aiKey = appPreferences.getGeminiApiKeyForUser(aiEmail)
+            val aiUserKey = com.example.data.local.AppDatabase.getActiveUserKey()
+            val agentChatViewModel: com.example.features.ai.agent.AgentChatViewModel = viewModel()
+            LaunchedEffect(aiUserKey, aiKey) {
+                if (aiKey.isBlank()) showAiChatSheet = false else agentChatViewModel.bind(aiUserKey, aiKey)
+            }
+            if (aiKey.isNotBlank()) {
+                com.example.features.ai.agent.YosanAiChatScreen(
+                    chatViewModel = agentChatViewModel,
+                    onUndo = { actionId -> viewModel.undoAction(actionId) },
+                    onDismiss = { showAiChatSheet = false },
+                    providerLabel = com.example.features.ai.agent.AiKeyProvider.of(aiKey).label
+                )
+            }
+        }
 
         // Voice-over: the guided tour's narration, or the title and text of a first-run spotlight step
         val spotlightStepForVoice = SpotlightTourManager.activeStep

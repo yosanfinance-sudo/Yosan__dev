@@ -682,7 +682,7 @@ fun DashboardScreen(
                                     var expense = 0.0
                                     var income = 0.0
                                     allTransactions.forEach { tx ->
-                                        if (tx.transactionType == TransactionType.EXPENSE && !tx.categoryName.equals("Official Expense", ignoreCase = true)) {
+                                        if (tx.transactionType == TransactionType.EXPENSE && !com.example.features.transactions.coordinator.OfficialKeywordTagger.isOfficialCategoryName(tx.categoryName)) {
                                             count++
                                             expense += if (tx.debitAmount > 0.0) tx.debitAmount else tx.amount
                                         } else if (tx.transactionType == TransactionType.INCOME) {

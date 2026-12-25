@@ -491,9 +491,9 @@ object LocalFinancialAiAnalyzer {
         }
 
         // 9. Time-Based Queries (Today / Yesterday)
-        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+        val todayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val yesterdayDate = Date(System.currentTimeMillis() - 24 * 60 * 60 * 1000)
-        val yesterdayStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(yesterdayDate)
+        val yesterdayStr = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(yesterdayDate)
 
         if (msgLower.contains("today") || msgLower.contains("yesterday")) {
             val isYesterday = msgLower.contains("yesterday")

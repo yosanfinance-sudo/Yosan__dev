@@ -14,7 +14,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -26,8 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.example.ui.components.MarkdownContent
 import com.example.ui.theme.AppShapes
@@ -77,6 +77,7 @@ val YOSAN_AI_SUGGESTIONS = listOf(
  * Full-screen agent chat. [onUndo] runs the app's normal undo for an applied change
  * (FinanceViewModel.undoAction), so it reverses exactly like a manual edit.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun YosanAiChatScreen(
     chatViewModel: AgentChatViewModel,
@@ -85,18 +86,49 @@ fun YosanAiChatScreen(
     /** Which provider the user's key belongs to, shown under the title. */
     providerLabel: String = "AI"
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
-    ) {
+    // A full-screen layer in the activity's own window (not a Dialog): that window is edge-to-edge
+    // with adjustResize, so navigation-bar and keyboard insets reach this layout and the input bar
+    // stays above both
+    Box(Modifier.fillMaxSize().testTag("yosan_ai_chat")) {
+        androidx.activity.compose.BackHandler(onBack = onDismiss)
+        // The activity pans its window for the keyboard by default, which pushed the header off the
+        // top and, with imePadding, left a gap above the keyboard. While the chat is open the window
+        // keeps its size and the keyboard inset alone lifts the input bar.
+        val hostWindow = (androidx.compose.ui.platform.LocalContext.current as? android.app.Activity)?.window
+        DisposableEffect(hostWindow) {
+            val previous = hostWindow?.attributes?.softInputMode
+            @Suppress("DEPRECATION")
+            hostWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            onDispose { if (previous != null) hostWindow.setSoftInputMode(previous) }
+        }
         val state by chatViewModel.state.collectAsState()
         var input by rememberSaveable { mutableStateOf("") }
         val listState = rememberLazyListState()
         val keyboard = LocalSoftwareKeyboardController.current
+        var showHistory by remember { mutableStateOf(false) }
 
-        LaunchedEffect(state.items.size, state.isWorking) {
+        if (showHistory) {
+            ChatHistoryDialog(
+                chats = state.chats,
+                currentChatId = state.currentChatId,
+                onOpen = { id -> chatViewModel.openChat(id); showHistory = false },
+                onDelete = { id -> chatViewModel.deleteChat(id) },
+                onNewChat = { chatViewModel.newChat(); showHistory = false },
+                onDismiss = { showHistory = false }
+            )
+        }
+
+        val imeVisible = WindowInsets.isImeVisible
+        LaunchedEffect(state.items.size, state.isWorking, imeVisible) {
             val count = state.items.size + if (state.isWorking) 1 else 0
             if (count > 0) listState.animateScrollToItem(count - 1)
+        }
+        // The keyboard slides in over a few frames; once the list has shrunk, show the latest message again
+        LaunchedEffect(imeVisible) {
+            if (!imeVisible) return@LaunchedEffect
+            kotlinx.coroutines.delay(350)
+            val count = listState.layoutInfo.totalItemsCount
+            if (count > 0) listState.animateScrollToItem(count - 1, scrollOffset = Int.MAX_VALUE / 2)
         }
 
         fun submit(text: String) {
@@ -120,11 +152,20 @@ fun YosanAiChatScreen(
                     IconButton(onClick = onDismiss) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close") }
                     Column(Modifier.weight(1f)) {
                         Text("Yosan AI", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("$providerLabel with your key · changes need your OK", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val usage by AiUsageTracker.current.collectAsState()
+                        Text(
+                            if (usage.isLimited) "$providerLabel with your key · ${usage.today} of ${usage.limit} requests today"
+                            else "$providerLabel with your key · ${usage.today} requests today",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (usage.isReached) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { showHistory = true }, enabled = !state.isWorking, modifier = Modifier.testTag("yosan_ai_history")) {
+                        Icon(Icons.Default.History, contentDescription = "Chat history")
                     }
                     if (state.items.isNotEmpty()) {
-                        IconButton(onClick = { chatViewModel.clear() }, enabled = !state.isWorking) {
-                            Icon(Icons.Default.DeleteSweep, contentDescription = "New chat")
+                        IconButton(onClick = { chatViewModel.newChat() }, enabled = !state.isWorking) {
+                            Icon(Icons.Default.Add, contentDescription = "New chat")
                         }
                     }
                 }
@@ -139,10 +180,11 @@ fun YosanAiChatScreen(
                     if (state.items.isEmpty()) {
                         item(key = "welcome") { WelcomeBlock(onPick = { submit(it) }) }
                     }
-                    items(state.items, key = { it.id }) { item ->
+                    items(state.items, key = { if (it is AgentChatItem.Steps) it.stepsId else it.id }) { item ->
                         when (item) {
                             is AgentChatItem.User -> UserBubble(item.text)
                             is AgentChatItem.Assistant -> AssistantBubble(item.text, item.isError)
+                            is AgentChatItem.Steps -> StepsCard(item)
                             is AgentChatItem.Change -> ChangeCard(
                                 item = item,
                                 enabled = !state.isWorking,
@@ -218,6 +260,51 @@ fun YosanAiChatScreen(
     }
 }
 
+/** Past conversations saved on this phone for this profile. */
+@Composable
+private fun ChatHistoryDialog(
+    chats: List<SavedChat>,
+    currentChatId: String?,
+    onOpen: (String) -> Unit,
+    onDelete: (String) -> Unit,
+    onNewChat: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val dateFormat = remember { java.text.SimpleDateFormat("d MMM, h:mm a", java.util.Locale.getDefault()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chat history", fontWeight = FontWeight.Bold) },
+        text = {
+            if (chats.isEmpty()) {
+                Text("No saved chats yet. Chats are kept on this phone only.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(chats, key = { it.id }) { chat ->
+                        Surface(
+                            onClick = { onOpen(chat.id) },
+                            shape = AppShapes.Card,
+                            color = if (chat.id == currentChatId) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(chat.title.ifBlank { "Chat" }, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(dateFormat.format(java.util.Date(chat.updatedAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { onDelete(chat.id) }) {
+                                    Icon(Icons.Default.DeleteSweep, contentDescription = "Delete chat")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onNewChat) { Text("New chat") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } }
+    )
+}
+
 @Composable
 private fun WelcomeBlock(onPick: (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -261,6 +348,67 @@ private fun AssistantBubble(text: String, isError: Boolean) {
     ) {
         Box(Modifier.padding(12.dp)) {
             MarkdownContent(content = text, textColor = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/** The agent's work for one message: expanded while it runs, tap the header to fold it after. */
+@Composable
+private fun StepsCard(item: AgentChatItem.Steps) {
+    var expanded by rememberSaveable(item.stepsId) { mutableStateOf(true) }
+    val showSteps = expanded || item.running
+    Surface(
+        shape = AppShapes.Card,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().testTag("agent_steps")
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !item.running) { expanded = !expanded }
+            ) {
+                if (item.running) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    if (item.running) "Working… ${item.steps.size} steps" else "Steps (${item.steps.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                if (!item.running) {
+                    Text(if (showSteps) "Hide" else "Show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            if (showSteps) {
+                item.steps.forEachIndexed { i, step ->
+                    Row(Modifier.padding(top = 6.dp)) {
+                        Text(
+                            "${i + 1}.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.width(22.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(step.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
+                            val meta = listOfNotNull(
+                                step.detail,
+                                step.durationMs?.let { if (it >= 1000) String.format(java.util.Locale.US, "%.1f s", it / 1000.0) else "$it ms" }
+                            ).joinToString(" · ")
+                            if (meta.isNotEmpty()) {
+                                Text(
+                                    meta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (step.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

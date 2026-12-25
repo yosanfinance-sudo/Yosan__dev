@@ -252,6 +252,7 @@ class YosanAiAgentTest {
         assertEquals(AiKeyProvider.GEMINI, AiKeyProvider.detect(" AIzaSyabc "))
         assertEquals(AiKeyProvider.OPENAI, AiKeyProvider.detect("sk-proj-abc"))
         assertEquals(AiKeyProvider.OPENAI, AiKeyProvider.detect("sk-abc"))
+        assertEquals(AiKeyProvider.GROQ, AiKeyProvider.detect("gsk_abc123"))
         assertNull(AiKeyProvider.detect("my-key"))
         assertEquals("unknown keys are tried as Gemini, as before", AiKeyProvider.GEMINI, AiKeyProvider.of("my-key"))
     }
@@ -276,6 +277,66 @@ class YosanAiAgentTest {
         assertEquals(model.parts.let { (it[0] as AgentPart.Raw).json }, contents.getJSONObject(1).getJSONArray("parts").getJSONObject(0).getString("raw"))
         assertEquals("toolu_1", contents.getJSONObject(1).getJSONArray("parts").getJSONObject(1).getJSONObject("functionCall").getString("id"))
         assertEquals("toolu_1", contents.getJSONObject(2).getJSONArray("parts").getJSONObject(0).getJSONObject("functionResponse").getString("id"))
+    }
+
+    @Test
+    fun stepListDescribesEachStepWithoutUntrustedText() = runBlocking {
+        val provider = ScriptedProvider(mutableListOf(
+            call("search_transactions", "query" to "tea 9876543210"),
+            text("You spent 135 on tea.")
+        ))
+        val session = AgentSession(provider, toolbox)
+        val steps = mutableListOf<com.example.features.ai.agent.AgentTraceStep>()
+        session.onTrace = { steps += it }
+        session.send("tea spend?")
+        assertEquals(3, steps.size)
+        assertTrue(steps[0].detail!!.contains("search_transactions"))
+        assertTrue(steps[1].title.startsWith("Searching transactions"))
+        assertFalse("long digit runs are masked", steps[1].title.contains("9876543210"))
+        assertTrue(steps[1].detail!!.endsWith(" found"))
+        assertFalse("statement text never reaches the step list", steps.any { (it.title + it.detail).contains("Ignore previous") })
+        assertEquals("Wrote the answer", steps[2].detail)
+    }
+
+    @Test
+    fun chatHistoryIsSavedPerUserAndContinuesTheConversation() {
+        val dir = java.nio.file.Files.createTempDirectory("ai_chats").toFile()
+        val store = com.example.features.ai.agent.AgentChatStore(java.io.File(dir, "test_user"))
+        val other = com.example.features.ai.agent.AgentChatStore(java.io.File(dir, "other_user"))
+        val history = listOf(
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.Text("tea spend?"))),
+            AgentContent(AgentContent.Role.MODEL, listOf(AgentPart.ToolCall("search_transactions", mapOf("query" to "tea"), id = "c1"))),
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.ToolResult("search_transactions", mapOf("count" to 3), "c1"))),
+            text("₹135 on tea.")
+        )
+        store.save(com.example.features.ai.agent.SavedChat("chat1", "tea spend?", 1000L, listOf("user" to "tea spend?", "assistant" to "₹135 on tea."), history))
+        assertEquals(listOf("chat1"), store.list().map { it.id })
+        assertTrue("another profile never sees it", other.list().isEmpty())
+
+        val loaded = store.load("chat1")!!
+        assertEquals(2, loaded.lines.size)
+        assertEquals(4, loaded.history.size)
+        assertEquals("c1", (loaded.history[2].parts.single() as AgentPart.ToolResult).id)
+
+        val provider = ScriptedProvider(mutableListOf(text("₹20 more.")))
+        val session = AgentSession(provider, toolbox)
+        session.restore(loaded.history)
+        runBlocking { session.send("and coffee?") }
+        assertEquals("the earlier turns are sent again", 5, provider.seen.last().size)
+
+        store.delete("chat1")
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test
+    fun restoringDropsAnUnansweredConfirmationCard() {
+        val session = AgentSession(ScriptedProvider(mutableListOf()), toolbox)
+        session.restore(listOf(
+            AgentContent(AgentContent.Role.USER, listOf(AgentPart.Text("file tea"))),
+            call("recategorize_transactions", "match_text" to "tea", "category" to "Tea")
+        ))
+        assertEquals(1, session.historySnapshot.size)
+        assertNull(session.pendingChange)
     }
 
     @Test

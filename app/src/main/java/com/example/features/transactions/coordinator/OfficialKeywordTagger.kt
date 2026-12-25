@@ -65,7 +65,7 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
             } else {
                 // Tagged before 1.1.59: they were uncategorised expenses that held the old keyword
                 database.transactionDao().getAllTransactionsList()
-                    .filter { it.categoryName.equals(OFFICIAL_CATEGORY, ignoreCase = true) && matchesKeyword(legacyKeyword, it.description) }
+                    .filter { isOfficialCategoryName(it.categoryName) && matchesKeyword(legacyKeyword, it.description) }
                     .map {
                         it.copy(
                             categoryId = null, categoryName = "Uncategorized", subcategoryId = null, subcategoryName = null,
@@ -78,7 +78,7 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
             val now = System.currentTimeMillis()
             for (before in candidates) {
                 val current = database.transactionDao().getTransactionById(before.id) ?: continue
-                if (!current.categoryName.equals(OFFICIAL_CATEGORY, ignoreCase = true)) continue
+                if (!isOfficialCategoryName(current.categoryName)) continue
                 if (matchesKeyword(newKeyword, current.description)) {
                     stillTagged += before
                     continue
@@ -173,7 +173,7 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
             it.date == tx.transactionDate &&
                 Math.abs(it.amount - (if (tx.debitAmount > 0.0) tx.debitAmount else tx.amount)) < 0.01 &&
                 it.reason.equals(tx.description, ignoreCase = true) &&
-                it.category.equals(OFFICIAL_CATEGORY, ignoreCase = true)
+                isOfficialCategoryName(it.category)
         }
 
     private suspend fun remember(before: List<TransactionEntity>) {
@@ -192,6 +192,8 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
 
     companion object {
         const val OFFICIAL_CATEGORY = "Official Expense"
+        /** Older "Assign company" builds filed rows under this name; it means the same category. */
+        const val LEGACY_PLURAL_CATEGORY = "Official Expenses"
         const val TAGGED_KEY = "official_keyword_tagged"
         const val LOGGED_KEY = "official_keyword_logged"
         /** The keyword every install used before it became empty by default. */
@@ -204,12 +206,40 @@ class OfficialKeywordTagger(private val database: AppDatabase) {
         fun keywords(raw: String): List<String> =
             raw.split(KEYWORD_SEPARATORS).map { it.trim() }.filter { CategorizationEngine.normalize(it).isNotBlank() }
 
-        /** True when [text] holds any of the keywords in [keyword] as whole words. */
+        /** True when [name] is the official category, in either spelling the app has used. */
+        fun isOfficialCategoryName(name: String?): Boolean =
+            name != null && (name.equals(OFFICIAL_CATEGORY, ignoreCase = true) || name.equals(LEGACY_PLURAL_CATEGORY, ignoreCase = true))
+
+        /**
+         * True when [text] holds any of the keywords in [keyword] as whole words. A keyword a
+         * statement split across neighbouring words ("compa ny" for "company") also matches; a
+         * keyword inside a longer word ("Companyx") still doesn't.
+         */
         fun matchesKeyword(keyword: String, text: String): Boolean {
             val list = keywords(keyword)
             if (list.isEmpty()) return false
-            val haystack = " ${CategorizationEngine.normalize(text)} "
-            return list.any { haystack.contains(" ${CategorizationEngine.normalize(it)} ") }
+            val normalized = CategorizationEngine.normalize(text)
+            val haystack = " $normalized "
+            val tokens = normalized.split(' ').filter { it.isNotEmpty() }
+            return list.any { k ->
+                val needle = CategorizationEngine.normalize(k)
+                haystack.contains(" $needle ") || matchesAcrossSplitWords(tokens, needle.replace(" ", ""))
+            }
+        }
+
+        /** True when some run of neighbouring [tokens], joined without spaces, is exactly [compact]. */
+        private fun matchesAcrossSplitWords(tokens: List<String>, compact: String): Boolean {
+            if (compact.isEmpty()) return false
+            for (start in tokens.indices) {
+                if (!compact.startsWith(tokens[start])) continue
+                val joined = StringBuilder()
+                for (end in start until tokens.size) {
+                    joined.append(tokens[end])
+                    if (joined.length > compact.length || !compact.startsWith(joined)) break
+                    if (joined.length == compact.length) return true
+                }
+            }
+            return false
         }
 
         /**

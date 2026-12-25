@@ -31,13 +31,12 @@ class UpdateBootReceiver : BroadcastReceiver() {
         }
 
         UpdateCheckJobService.schedulePeriodicCheck(appContext)
-        UpdateCheckJobService.scheduleAlarmCheck(appContext)
 
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val updater = UpdateManager(appContext)
-                updater.checkForUpdates()
+                updater.checkInBackground()
             } catch (e: Exception) {
                 Log.w(TAG, "Boot update check failed: ${e.message}")
             } finally {

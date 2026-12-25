@@ -154,6 +154,11 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getInt(KEY_APP_LOCK_TIMEOUT_SECONDS, 30)
         set(value) = prefs.edit().putInt(KEY_APP_LOCK_TIMEOUT_SECONDS, value).apply()
 
+    /** When the user last left the app (0 while it's open); kept so the auto-lock timeout survives Android recreating or killing the app. */
+    var appLockBackgroundAt: Long
+        get() = prefs.getLong("app_lock_background_at", 0L)
+        set(value) = prefs.edit().putLong("app_lock_background_at", value).apply()
+
     fun getAppLockTimeoutForUser(userEmail: String?): Int {
         val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
             "guest"
@@ -252,6 +257,11 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_INTRO_NOTE_DISMISSED, false)
         set(value) = prefs.edit().putBoolean(KEY_INTRO_NOTE_DISMISSED, value).apply()
 
+    /** The intro sound had its one chance to play, on the first launch. */
+    var isLaunchSoundHandled: Boolean
+        get() = prefs.getBoolean(KEY_LAUNCH_SOUND_HANDLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_LAUNCH_SOUND_HANDLED, value).apply()
+
     fun isIntroNoteDismissedForUser(userEmail: String?): Boolean {
         val userKey = if (userEmail.isNullOrBlank() || userEmail.equals("guest", ignoreCase = true) || userEmail.equals("offline", ignoreCase = true)) {
             "guest"
@@ -311,6 +321,11 @@ class AppPreferences(private val context: Context) {
     var isAutoCheckUpdatesEnabled: Boolean
         get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
+
+    /** When an update check last succeeded, so background checks don't repeat it too soon. */
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong("last_update_check_at", 0L)
+        set(value) = prefs.edit().putLong("last_update_check_at", value).apply()
 
     var lastNotifiedUpdateVersion: String?
         get() = prefs.getString("last_notified_update_version", null)
@@ -935,6 +950,7 @@ class AppPreferences(private val context: Context) {
         const val EXTERNAL_INTENT_GRACE_MS = 3 * 60 * 1000L
         private const val KEY_PRODUCT_TOUR_COMPLETED = "is_product_tour_completed"
         private const val KEY_INTRO_NOTE_DISMISSED = "is_intro_note_dismissed"
+        private const val KEY_LAUNCH_SOUND_HANDLED = "launch_sound_handled"
         private const val KEY_WALKTHROUGH_COMPLETED = "is_walkthrough_completed"
         private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates_enabled"
         private const val KEY_BACKUP_ENCRYPTION_ENABLED = "backup_encryption_enabled"

@@ -52,6 +52,13 @@ fun BackupPinPromptHost() {
             onDismiss = { r.reply.complete(null) },
             onForgot = if (r.forNewBackups) ({ r.reply.complete(BackupPinPrompter.FORGOT_PIN) }) else null
         )
+        is BackupPinPrompter.Request.Confirm -> AlertDialog(
+            onDismissRequest = { r.reply.complete(null) },
+            title = { Text(r.title, fontWeight = FontWeight.SemiBold) },
+            text = { Text(r.message, style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = { Button(onClick = { r.reply.complete(BackupPinPrompter.CONFIRMED) }) { Text("Restore it") } },
+            dismissButton = { TextButton(onClick = { r.reply.complete(null) }) { Text("Cancel") } }
+        )
         null -> Unit
     }
 }

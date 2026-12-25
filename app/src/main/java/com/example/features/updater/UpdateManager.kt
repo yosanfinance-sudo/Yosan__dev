@@ -58,6 +58,13 @@ class UpdateManager(
         _uiState.value = UpdateUiState.Idle
     }
 
+    /** The automatic check: skipped when one succeeded recently. "Check for updates" always runs. */
+    suspend fun checkInBackground() {
+        val prefs = com.example.utils.AppPreferences(context)
+        if (!isBackgroundCheckDue(prefs.lastUpdateCheckAt)) return
+        if (checkForUpdates().isSuccess) prefs.lastUpdateCheckAt = System.currentTimeMillis()
+    }
+
     suspend fun checkForUpdates(): Result<UpdateInfo?> = withContext(Dispatchers.IO) {
         _uiState.value = UpdateUiState.Checking
         try {
@@ -83,7 +90,7 @@ class UpdateManager(
 
                         for (i in 0 until jsonArray.length()) {
                             val releaseObj = jsonArray.getJSONObject(i)
-                            if (releaseObj.optBoolean("draft", false)) continue
+                            if (releaseObj.optBoolean("draft", false) || releaseObj.optBoolean("prerelease", false)) continue
 
                             val tag = releaseObj.optString("tag_name", "").trim()
                             if (tag.isBlank()) continue
@@ -272,9 +279,10 @@ class UpdateManager(
 
             val targetRelease = candidateRelease
             if (!apiSuccess || targetRelease == null) {
-                val state = UpdateUiState.UpToDate(BuildConfig.VERSION_NAME)
-                _uiState.value = state
-                return@withContext Result.success(null)
+                // Couldn't reach GitHub at all: don't claim the app is up to date
+                val message = "Couldn't check for updates. Check your internet connection and try again."
+                _uiState.value = UpdateUiState.Error(message)
+                return@withContext Result.failure(java.io.IOException(message))
             }
 
             val cleanRemoteVersion = targetRelease.versionName.removePrefix("v").removePrefix("V").trim()
@@ -567,6 +575,12 @@ class UpdateManager(
 
     companion object {
         private val UNSAFE_FILE_CHARS = Regex("[^A-Za-z0-9._-]")
+
+        private const val BACKGROUND_CHECK_INTERVAL_MS = 3 * 60 * 60 * 1000L
+
+        /** Also due when [lastCheckAt] is in the future (the phone's clock was set back). */
+        fun isBackgroundCheckDue(lastCheckAt: Long, now: Long = System.currentTimeMillis()): Boolean =
+            now - lastCheckAt !in 0 until BACKGROUND_CHECK_INTERVAL_MS
 
         fun parseVersionParts(version: String): List<Int> {
             return version.removePrefix("v").removePrefix("V").trim()

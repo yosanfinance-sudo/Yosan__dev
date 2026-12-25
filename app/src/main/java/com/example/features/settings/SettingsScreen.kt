@@ -884,13 +884,13 @@ fun SettingsScreen(
                 AppleSettingsGroup(
                     title = "AI assistant",
                     modifier = Modifier.tourAnchor("settings_ai"),
-                    footer = "Yosan AI answers questions about your money and tidies categories and budgets after you confirm. Works with a Google Gemini, Anthropic Claude or OpenAI key. Reading statements with AI needs a Gemini key."
+                    footer = "Yosan AI answers questions about your money and tidies categories and budgets after you confirm. Works with a Google Gemini, Anthropic Claude, OpenAI or Groq key. Reading statements with AI needs a Gemini key."
                 ) {
                     val detectedProvider = com.example.features.ai.agent.AiKeyProvider.detect(currentGeminiKey)
                     AppleSettingsRow(
                         title = "AI API key",
                         subtitle = when {
-                            currentGeminiKey.isBlank() -> "Tap to add a Gemini, Claude or OpenAI key"
+                            currentGeminiKey.isBlank() -> "Tap to add a Gemini, Claude, OpenAI or Groq key"
                             detectedProvider != null -> "${detectedProvider.label} • Assistant active"
                             else -> "Configured • Assistant active"
                         },
@@ -898,6 +898,26 @@ fun SettingsScreen(
                         iconBgColor = MaterialTheme.colorScheme.primaryContainer,
                         valueText = if (currentGeminiKey.isNotBlank()) "Active" else "Setup",
                         onClick = { showGeminiConfigDialog = true }
+                    )
+                    AppleDivider()
+                    // The app's own daily cap on AI requests (the provider's quota can't be read with the key)
+                    val aiTracker = remember(currentEmail) {
+                        com.example.features.ai.agent.AiUsageTracker.forUser(context, com.example.data.local.AppDatabase.getActiveUserKey())
+                    }
+                    val aiUsage by com.example.features.ai.agent.AiUsageTracker.current.collectAsState()
+                    AppleSettingsRow(
+                        title = "Daily AI limit",
+                        subtitle = if (aiUsage.isLimited) "${aiUsage.today} of ${aiUsage.limit} requests used today • tap to change"
+                        else "${aiUsage.today} requests today • one answer can take a few",
+                        icon = Icons.Default.AutoAwesome,
+                        iconBgColor = MaterialTheme.colorScheme.surfaceVariant,
+                        valueText = if (aiUsage.isLimited) "${aiUsage.limit} a day" else "No limit",
+                        onClick = {
+                            val choices = com.example.features.ai.agent.AiUsageTracker.LIMIT_CHOICES
+                            val next = choices[(choices.indexOf(aiUsage.limit) + 1).mod(choices.size)]
+                            aiTracker.setLimit(next)
+                            viewModel.showMessage(if (next == 0) "Daily AI limit removed" else "Daily AI limit set to $next requests")
+                        }
                     )
                 }
                 Spacer(modifier = Modifier.height(10.dp))
@@ -1983,6 +2003,24 @@ fun SettingsScreen(
         var initialBalance by remember { mutableStateOf("") }
         var editingAccount by remember { mutableStateOf<com.example.data.local.entity.AccountEntity?>(null) }
         val selectedAccountIds = remember { mutableStateListOf<Long>() }
+        var accountToConfirmDelete by remember { mutableStateOf<com.example.data.local.entity.AccountEntity?>(null) }
+
+        accountToConfirmDelete?.let { target ->
+            com.example.ui.components.ConfirmDeleteDialog(
+                title = "Delete '${target.accountName.ifBlank { target.bankName }}'?",
+                message = "This account and its statement imports will be deleted.",
+                onConfirm = {
+                    viewModel.deleteAccount(target.id)
+                    addMode = false
+                    editingAccount = null
+                    customAccountName = ""
+                    bankName = ""
+                    accountNumber = ""
+                    initialBalance = ""
+                },
+                onDismiss = { accountToConfirmDelete = null }
+            )
+        }
 
         AlertDialog(
             onDismissRequest = { showAccountsDialog = false },
@@ -2016,13 +2054,20 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
+                                var confirmAccountsDelete by remember { mutableStateOf(false) }
+                                if (confirmAccountsDelete) {
+                                    com.example.ui.components.ConfirmDeleteDialog(
+                                        title = "Delete ${selectedAccountIds.size} accounts?",
+                                        message = "The selected accounts, their transactions and their statement imports will be deleted.",
+                                        onConfirm = {
+                                            selectedAccountIds.toList().forEach { id -> viewModel.deleteAccount(id) }
+                                            selectedAccountIds.clear()
+                                        },
+                                        onDismiss = { confirmAccountsDelete = false }
+                                    )
+                                }
                                 IconButton(
-                                    onClick = {
-                                        selectedAccountIds.forEach { id ->
-                                            viewModel.deleteAccount(id)
-                                        }
-                                        selectedAccountIds.clear()
-                                    }
+                                    onClick = { confirmAccountsDelete = true }
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
@@ -2381,13 +2426,7 @@ fun SettingsScreen(
                                                 if (linkedCount > 0) {
                                                     accountToDeleteWithReassign = curAcc
                                                 } else {
-                                                    viewModel.deleteAccount(curAcc.id)
-                                                    addMode = false
-                                                    editingAccount = null
-                                                    customAccountName = ""
-                                                    bankName = ""
-                                                    accountNumber = ""
-                                                    initialBalance = ""
+                                                    accountToConfirmDelete = curAcc
                                                 }
                                             }
                                         }
@@ -3580,7 +3619,7 @@ fun SettingsScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text(
-                        text = "Paste an API key from Google Gemini, Anthropic Claude or OpenAI to turn on Yosan AI. Yosan detects which one it is. The key is kept on this phone and sent only to pass your questions to that provider.",
+                        text = "Paste an API key from Google Gemini, Anthropic Claude, OpenAI or Groq to turn on Yosan AI. Yosan detects which one it is. The key is kept on this phone and sent only to pass your questions to that provider.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 20.sp
@@ -3590,11 +3629,11 @@ fun SettingsScreen(
                         value = keyInput,
                         onValueChange = { keyInput = it },
                         label = { Text("API key") },
-                        placeholder = { Text("AIza... / sk-ant-... / sk-...") },
+                        placeholder = { Text("AIza... / sk-ant-... / sk-... / gsk_...") },
                         supportingText = {
                             Text(
                                 when {
-                                    keyInput.isBlank() -> "Gemini keys start with AIza, Claude keys with sk-ant-, OpenAI keys with sk-"
+                                    keyInput.isBlank() -> "Gemini keys start with AIza, Claude sk-ant-, OpenAI sk-, Groq gsk_"
                                     detectedProvider != null -> "Detected: ${detectedProvider.label}"
                                     else -> "Unknown key type. It will be tried as a Google Gemini key."
                                 }

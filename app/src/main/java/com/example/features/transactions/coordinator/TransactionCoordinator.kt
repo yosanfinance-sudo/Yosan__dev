@@ -330,9 +330,12 @@ class TransactionCoordinator(
 
             val prevList = mutableListOf<TransactionEntity>()
             val newList = mutableListOf<TransactionEntity>()
+            // For Undo: claims as they were before this changed or merged them, and claims it added
+            val claimsBefore = mutableListOf<com.example.data.local.entity.CompanyExpenseEntity>()
+            val createdClaimIds = mutableListOf<Long>()
 
-            val existingCat = database.categoryDao().getCategoryByName("Official Expenses")
-                ?: database.categoryDao().getCategoryByName("Official Expense")
+            val existingCat = database.categoryDao().getCategoryByName(OfficialKeywordTagger.OFFICIAL_CATEGORY)
+                ?: database.categoryDao().getCategoryByName(OfficialKeywordTagger.LEGACY_PLURAL_CATEGORY)
             val catId = existingCat?.id
 
             txIds.forEach { id ->
@@ -350,7 +353,8 @@ class TransactionCoordinator(
 
                     val updatedTx = tx.copy(
                         categoryId = catId ?: tx.categoryId,
-                        categoryName = "Official Expenses",
+                        // One spelling everywhere, so the keyword, its undo and the dashboard see these rows
+                        categoryName = OfficialKeywordTagger.OFFICIAL_CATEGORY,
                         transactionType = TransactionType.EXPENSE,
                         notes = updatedNotes,
                         updatedAt = System.currentTimeMillis()
@@ -367,6 +371,7 @@ class TransactionCoordinator(
                         }
 
                         if (matchedExpenses.isNotEmpty()) {
+                            claimsBefore += matchedExpenses
                             val primaryExp = matchedExpenses.first()
                             val updatedExpNotes = if (primaryExp.notes.contains("Statement #${tx.id}")) {
                                 if (primaryExp.notes.contains("Company:", ignoreCase = true)) {
@@ -402,7 +407,7 @@ class TransactionCoordinator(
                                 paymentMethod = "Bank Statement",
                                 notes = "Statement #${tx.id} • $cleanTag"
                             )
-                            repository.insertCompanyExpense(exp)
+                            createdClaimIds += repository.insertCompanyExpense(exp)
                         }
                     }
                 }
@@ -410,10 +415,15 @@ class TransactionCoordinator(
 
             if (newList.isNotEmpty()) {
                 undoCoordinator.recordUndoAction(
-                    actionType = "BULK_COMPANY_ASSIGN",
+                    actionType = UndoCoordinator.BULK_COMPANY_ASSIGN,
                     description = "Assigned '$cleanCompany' to ${newList.size} records",
                     previousTxs = prevList,
-                    newTxs = newList
+                    newTxs = newList,
+                    snapshotJson = org.json.JSONObject(
+                        com.example.utils.DeletedRecords.wrap(
+                            com.example.utils.DeletedRecords(companyExpenses = claimsBefore.distinctBy { it.id })
+                        )
+                    ).put("createdClaimIds", org.json.JSONArray(createdClaimIds)).toString()
                 )
                 onTransactionMutated()
                 showMessage("Assigned Company / Client '$cleanCompany' to ${newList.size} statement records")
@@ -509,34 +519,11 @@ class TransactionCoordinator(
                     }
                 }
 
-                database.withTransaction {
-                txsToDelete.forEach { currentTx ->
-                    if (currentTx.syncId.isNotBlank()) {
-                        database.syncDao().insertDeletedTransaction(DeletedTransactionEntity(currentTx.syncId))
-                    }
-                    val txAmt = if (currentTx.amount > 0) currentTx.amount else maxOf(currentTx.debitAmount, currentTx.creditAmount)
-                    if (currentTx.advanceId != null || currentTx.categoryName.equals("Official Expense", ignoreCase = true)) {
-                        val allExpenses = database.companyExpenseDao().getAllCompanyExpensesList()
-                        val matchedExp = allExpenses.filter { it.date == currentTx.transactionDate && kotlin.math.abs(it.amount - txAmt) < 0.01 }
-                        matchedExp.forEach { database.companyExpenseDao().deleteCompanyExpense(it.id) }
-                    }
-
-                    currentTx.linkedLoanId?.let { loanId ->
-                        database.loanDao().deleteLoan(loanId)
-                        database.loanRepaymentDao().deleteRepaymentsForLoan(loanId)
-                    }
-                    if (currentTx.transactionType == TransactionType.LENDING) {
-                        val matchingLoans = database.loanDao().getAllLoansList().filter {
-                            it.lentDate == currentTx.transactionDate && kotlin.math.abs(it.amount - txAmt) < 0.01
-                        }
-                        matchingLoans.forEach { loan ->
-                            database.loanDao().deleteLoan(loan.id)
-                            database.loanRepaymentDao().deleteRepaymentsForLoan(loan.id)
-                        }
-                    }
-                }
-
-                database.transactionDao().deleteTransactions(txsToDelete.map { it.id })
+                val linked = database.withTransaction {
+                    val removed = deleteLinkedRecords(txsToDelete)
+                    com.example.utils.DeletedRecords.tombstone(database, txsToDelete)
+                    database.transactionDao().deleteTransactions(txsToDelete.map { it.id })
+                    removed
                 }
                 // All accounts: rows with accountId 0 count towards the primary account.
                 transactionRepository.recalculateAllAccountBalances()
@@ -544,7 +531,8 @@ class TransactionCoordinator(
                 undoCoordinator.recordUndoAction(
                     actionType = "DELETE_TRANSACTION",
                     description = if (txsToDelete.size > 1) "Deleted paired transfer '${tx.description.take(24)}'" else "Deleted transaction '${tx.description.take(24)}'",
-                    previousTxs = txsToDelete
+                    previousTxs = txsToDelete,
+                    snapshotJson = linked.takeIf { !it.isEmpty }?.let { com.example.utils.DeletedRecords.wrap(it) }
                 )
                 showMessage(if (txsToDelete.size > 1) "Paired transfer deleted" else "Transaction deleted")
             }
@@ -553,8 +541,6 @@ class TransactionCoordinator(
     }
     fun deleteTransactions(ids: List<Long>) {
         scope.launch {
-            val allExpenses = database.companyExpenseDao().getAllCompanyExpensesList()
-            val allLoans = database.loanDao().getAllLoansList()
             val deletedList = mutableListOf<TransactionEntity>()
             val affectedAccountIds = mutableSetOf<Long>()
 
@@ -578,44 +564,61 @@ class TransactionCoordinator(
 
             if (deletedList.isEmpty()) return@launch
 
-            database.withTransaction {
-            database.syncDao().insertDeletedTransactions(
-                deletedList.filter { it.syncId.isNotBlank() }.map { DeletedTransactionEntity(it.syncId) }
-            )
-            deletedList.forEach { tx ->
-                val txAmt = if (tx.amount > 0) tx.amount else maxOf(tx.debitAmount, tx.creditAmount)
-                if (tx.advanceId != null || tx.categoryName.equals("Official Expense", ignoreCase = true)) {
-                    val matchedExp = allExpenses.filter { it.date == tx.transactionDate && kotlin.math.abs(it.amount - txAmt) < 0.01 }
-                    matchedExp.forEach { database.companyExpenseDao().deleteCompanyExpense(it.id) }
-                }
-
-                tx.linkedLoanId?.let { loanId ->
-                    database.loanDao().deleteLoan(loanId)
-                    database.loanRepaymentDao().deleteRepaymentsForLoan(loanId)
-                }
-                if (tx.transactionType == TransactionType.LENDING) {
-                    val matchingLoans = allLoans.filter {
-                        it.lentDate == tx.transactionDate && kotlin.math.abs(it.amount - txAmt) < 0.01
-                    }
-                    matchingLoans.forEach { loan ->
-                        database.loanDao().deleteLoan(loan.id)
-                        database.loanRepaymentDao().deleteRepaymentsForLoan(loan.id)
-                    }
-                }
-            }
-
-            // Chunked: SQLite on older Android caps bound variables at 999 per statement.
-            deletedList.map { it.id }.chunked(500).forEach { database.transactionDao().deleteTransactions(it) }
+            val linked = database.withTransaction {
+                com.example.utils.DeletedRecords.tombstone(database, deletedList)
+                val removed = deleteLinkedRecords(deletedList)
+                // Chunked: SQLite on older Android caps bound variables at 999 per statement.
+                deletedList.map { it.id }.chunked(500).forEach { database.transactionDao().deleteTransactions(it) }
+                removed
             }
             transactionRepository.recalculateAllAccountBalances()
 
             undoCoordinator.recordUndoAction(
                 actionType = "BULK_DELETE",
                 description = "Deleted ${deletedList.size} transactions",
-                previousTxs = deletedList
+                previousTxs = deletedList,
+                snapshotJson = linked.takeIf { !it.isEmpty }?.let { com.example.utils.DeletedRecords.wrap(it) }
             )
             showMessage("${deletedList.size} transactions deleted")
         }
+    }
+
+    /**
+     * Deletes the official claims and loans that belong to [txs] and returns them, so Undo can put
+     * them back with the transactions. A claim belongs to a transaction when it was logged from it
+     * (same date, amount and description, or "Statement #id" in its notes); a date and amount alone
+     * used to delete unrelated claims that happened to match.
+     */
+    private suspend fun deleteLinkedRecords(txs: List<TransactionEntity>): com.example.utils.DeletedRecords {
+        val allExpenses = database.companyExpenseDao().getAllCompanyExpensesList()
+        val allLoans = database.loanDao().getAllLoansList()
+        val allRepayments = database.loanRepaymentDao().getAllRepaymentsList()
+        val claims = mutableListOf<com.example.data.local.entity.CompanyExpenseEntity>()
+        val loans = mutableListOf<com.example.data.local.entity.LoanEntity>()
+        for (tx in txs) {
+            val txAmt = if (tx.amount > 0) tx.amount else maxOf(tx.debitAmount, tx.creditAmount)
+            if (tx.advanceId != null || OfficialKeywordTagger.isOfficialCategoryName(tx.categoryName)) {
+                claims += allExpenses.filter {
+                    it.notes.contains("Statement #${tx.id}") ||
+                        (it.date == tx.transactionDate && kotlin.math.abs(it.amount - txAmt) < 0.01 &&
+                            it.reason.trim().equals(tx.description.trim(), ignoreCase = true))
+                }
+            }
+            tx.linkedLoanId?.let { loanId -> allLoans.firstOrNull { it.id == loanId }?.let { loans += it } }
+            if (tx.transactionType == TransactionType.LENDING) {
+                loans += allLoans.filter { it.lentDate == tx.transactionDate && kotlin.math.abs(it.amount - txAmt) < 0.01 }
+            }
+        }
+        val uniqueClaims = claims.distinctBy { it.id }
+        val uniqueLoans = loans.distinctBy { it.id }
+        val loanIds = uniqueLoans.map { it.id }.toSet()
+        val repayments = allRepayments.filter { it.loanId in loanIds }
+        uniqueClaims.forEach { database.companyExpenseDao().deleteCompanyExpense(it.id) }
+        uniqueLoans.forEach {
+            database.loanDao().deleteLoan(it.id)
+            database.loanRepaymentDao().deleteRepaymentsForLoan(it.id)
+        }
+        return com.example.utils.DeletedRecords(companyExpenses = uniqueClaims, loans = uniqueLoans, repayments = repayments)
     }
 
     fun deleteAllTransactions() {
@@ -644,6 +647,7 @@ class TransactionCoordinator(
             }
             for (tx in matchingTxs) {
                 if (deleteTxs) {
+                    com.example.utils.DeletedRecords.tombstone(database, listOf(tx))
                     repository.deleteTransaction(tx.id)
                 } else {
                     repository.updateTransaction(
@@ -654,6 +658,15 @@ class TransactionCoordinator(
                         )
                     )
                 }
+            }
+            if (matchingTxs.isNotEmpty()) {
+                undoCoordinator.recordUndoAction(
+                    actionType = UndoCoordinator.DELETE_RECORDS,
+                    description = "Removed investment set '$categoryName'",
+                    previousTxs = matchingTxs,
+                    snapshotJson = com.example.utils.DeletedRecords.wrap(com.example.utils.DeletedRecords())
+                )
+                transactionRepository.recalculateAllAccountBalances()
             }
             showMessage("Investment category '$categoryName' records cleared")
         }
@@ -759,10 +772,15 @@ class TransactionCoordinator(
                     return@launch
                 }
                 val acc = repository.getAccountById(id)
+                var undoTxs = emptyList<TransactionEntity>()
+                var undoImports = emptyList<com.example.data.local.entity.StatementImportEntity>()
                 if (acc != null) {
                     val linkedTxs = database.transactionDao().getAllTransactionsList().filter { it.accountId == id }
+                    undoTxs = linkedTxs
+                    undoImports = accountImports(acc)
                     if (linkedTxs.isNotEmpty()) {
-                        database.transactionDao().deleteTransactions(linkedTxs.map { it.id })
+                        com.example.utils.DeletedRecords.tombstone(database, linkedTxs)
+                        linkedTxs.map { it.id }.chunked(500).forEach { database.transactionDao().deleteTransactions(it) }
                     }
                     val pendingTxs = database.pendingTransactionDao().getPendingTransactionsList().filter { it.accountId == id }
                     pendingTxs.forEach { p ->
@@ -779,6 +797,17 @@ class TransactionCoordinator(
                     database.accountDao().updateAccount(remaining.first().copy(isDefault = true))
                 }
                 recalculateAllAccountBalances()
+                if (acc != null) {
+                    undoCoordinator.recordUndoAction(
+                        actionType = UndoCoordinator.DELETE_RECORDS,
+                        description = "Deleted account '${acc.accountName.ifBlank { acc.bankName }}'",
+                        previousTxs = undoTxs,
+                        snapshotJson = com.example.utils.DeletedRecords.wrap(
+                            // Comes back as a normal account: another one is the default now
+                            com.example.utils.DeletedRecords(accounts = listOf(acc.copy(isDefault = false)), statementImports = undoImports)
+                        )
+                    )
+                }
                 showMessage("Account and all associated details deleted")
             } catch (e: Exception) {
                 showMessage("Failed to delete account: ${e.message}")
@@ -796,6 +825,8 @@ class TransactionCoordinator(
                 }
                 val acc = repository.getAccountById(id)
                 val list = database.transactionDao().getAllTransactionsList()
+                val movedBefore = list.filter { it.accountId == id }
+                val importsBefore = acc?.let { accountImports(it) }.orEmpty()
                 var count = 0
                 list.filter { it.accountId == id }.forEach { tx ->
                     database.transactionDao().updateTransaction(tx.copy(accountId = fallbackAccountId, updatedAt = System.currentTimeMillis()))
@@ -814,12 +845,29 @@ class TransactionCoordinator(
                     database.accountDao().updateAccount(newDefault.copy(isDefault = true))
                 }
                 recalculateAllAccountBalances()
+                if (acc != null) {
+                    undoCoordinator.recordUndoAction(
+                        actionType = UndoCoordinator.DELETE_RECORDS,
+                        description = "Deleted account '${acc.accountName.ifBlank { acc.bankName }}' ($count moved)",
+                        previousTxs = movedBefore,
+                        snapshotJson = com.example.utils.DeletedRecords.wrap(
+                            com.example.utils.DeletedRecords(accounts = listOf(acc.copy(isDefault = false)), statementImports = importsBefore)
+                        )
+                    )
+                }
                 showMessage("Account deleted ($count transactions reassigned)")
             } catch (e: Exception) {
                 showMessage("Failed to delete account: ${e.message}")
             }
         }
     }
+
+    /** The statement imports deleting [acc] removes (matched by bank or account name). */
+    private suspend fun accountImports(acc: AccountEntity) =
+        database.statementImportDao().getAllImportsList().filter {
+            it.bankName.equals(acc.bankName, ignoreCase = true) ||
+                (acc.accountName.isNotBlank() && it.bankName.equals(acc.accountName, ignoreCase = true))
+        }
 
     fun updateAccount(account: AccountEntity) {
         scope.launch {

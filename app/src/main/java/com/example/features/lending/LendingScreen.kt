@@ -339,7 +339,7 @@ fun LendSetCard(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Delete Lend Record #${lendId.removePrefix("#")}?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("This will remove this lend record for '${loan.personName}' and unlink all associated repayments.")
+                Text("This deletes the lend record for '${loan.personName}' and the lend transaction you added by hand, and unlinks its repayments, which stay in your history. You can undo this from Undo & action history.")
             },
             confirmButton = {
                 Button(

@@ -427,7 +427,7 @@ fun BorrowSetCard(
             onDismissRequest = { showDeleteConfirm = false },
             title = { Text("Delete Borrow Set #${summary.borrowId.removePrefix("#")}?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("This will remove this borrow record and unlink all associated repayments.")
+                Text("This deletes the borrow transaction you added by hand and unlinks its repayments, which stay in your history. You can undo this from Undo & action history.")
             },
             confirmButton = {
                 Button(

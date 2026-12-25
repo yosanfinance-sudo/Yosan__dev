@@ -55,7 +55,10 @@ fun TransactionsScreen(
     onTransactionClick: (TransactionEntity) -> Unit,
     onNavigateToImport: () -> Unit,
     onOpenAddSheet: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Set when a "needs sorting" notification was tapped: opens the review sheet once. */
+    openPendingReview: Boolean = false,
+    onPendingReviewOpened: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val transactions by viewModel.filteredTransactions.collectAsState()
@@ -72,6 +75,12 @@ fun TransactionsScreen(
     val isRevealed by viewModel.isAmountTemporarilyRevealed.collectAsState()
     val pendingCount by viewModel.pendingCount.collectAsState()
     var showPendingReviewSheet by remember { mutableStateOf(false) }
+    LaunchedEffect(openPendingReview) {
+        if (openPendingReview) {
+            showPendingReviewSheet = true
+            onPendingReviewOpened()
+        }
+    }
     var showTxFlipkartFilterSheet by remember { mutableStateOf(false) }
     val txActiveCount = remember(selectedType, selectedCategory, selectedAccount, selectedMonth) {
         (if (selectedType != null) 1 else 0) +
@@ -638,11 +647,20 @@ fun TransactionsScreen(
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Category", fontSize = 12.sp)
                     }
+                    var confirmBulkDelete by remember { mutableStateOf(false) }
+                    if (confirmBulkDelete) {
+                        com.example.ui.components.ConfirmDeleteDialog(
+                            title = "Delete ${selectedTxIds.size} transactions?",
+                            message = "The selected transactions, and official claims or loans logged from them, will be deleted.",
+                            onConfirm = {
+                                viewModel.deleteTransactions(selectedTxIds.toList())
+                                selectedTxIds.clear()
+                            },
+                            onDismiss = { confirmBulkDelete = false }
+                        )
+                    }
                     IconButton(
-                        onClick = {
-                            viewModel.deleteTransactions(selectedTxIds.toList())
-                            selectedTxIds.clear()
-                        },
+                        onClick = { confirmBulkDelete = true },
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(

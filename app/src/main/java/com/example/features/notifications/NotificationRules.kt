@@ -21,8 +21,8 @@ data class Day(val year: Int, val month: Int, val day: Int) : Comparable<Day> {
             return era * 146097L + doe - 719468L
         }
 
-    val monthKey: String get() = "%04d-%02d".format(year, month)
-    val iso: String get() = "%04d-%02d-%02d".format(year, month, day)
+    val monthKey: String get() = "%04d-%02d".format(java.util.Locale.US, year, month)
+    val iso: String get() = "%04d-%02d-%02d".format(java.util.Locale.US, year, month, day)
 
     fun plusDays(days: Long): Day = ofEpochDay(epochDay + days)
     fun minusMonths(n: Int): Day {
@@ -84,7 +84,7 @@ object NotificationRules {
     /** Personal expenses only: company (official) expenses, lending, transfers etc. are excluded. */
     fun isPersonalExpense(tx: TransactionEntity): Boolean =
         tx.transactionType == TransactionType.EXPENSE &&
-            !tx.categoryName.equals("Official Expense", ignoreCase = true)
+            !com.example.features.transactions.coordinator.OfficialKeywordTagger.isOfficialCategoryName(tx.categoryName)
 
     /**
      * Which threshold to announce now. [percent] is the current use of a budget; [thresholds] are

@@ -28,7 +28,21 @@ data class ToolSpec(
 interface AiProvider {
     /** Sends the whole conversation and returns the model's next turn. Throws [AiProviderException]. */
     suspend fun nextTurn(history: List<AgentContent>, tools: List<ToolSpec>): AgentContent
+
+    /** Provider and model for the chat's step list, e.g. "Groq · openai/gpt-oss-120b". */
+    val displayName: String get() = "AI"
 }
+
+/**
+ * One line of the chat's step list: what the agent did, in plain words. Built from tool names,
+ * the model's arguments and counts only; never from statement or SMS text.
+ */
+data class AgentTraceStep(
+    val title: String,
+    val detail: String? = null,
+    val durationMs: Long? = null,
+    val isError: Boolean = false
+)
 
 class AiProviderException(message: String) : Exception(message)
 

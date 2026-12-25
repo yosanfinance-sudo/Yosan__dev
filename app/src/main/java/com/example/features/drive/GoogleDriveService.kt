@@ -31,6 +31,7 @@ class GoogleDriveService(
     private val tokenManager: SecureTokenManager
 ) {
     private val TAG = "GoogleDriveService"
+    private val MAX_OLDER_BACKUPS_TO_TRY = 15
     private val driveApi: GoogleDriveApi = ApiClient.getGoogleDriveApi()
 
     // Last Drive HTTP failure, used to explain what went wrong (expired access, full Drive)
@@ -96,7 +97,10 @@ class GoogleDriveService(
                 val tokenRes = authManager.fetchAccessTokenForEmail(driveEmail)
                 if (tokenRes is DriveAuthTokenResult.Success) {
                     consentNeeded = false
-                    tokenManager.saveDriveTokens(accessToken = tokenRes.token, driveEmail = driveEmail)
+                    // After "Disconnect" a restore may still read Drive, but must not quietly reconnect it
+                    if (!tokenManager.isDriveDisconnectedByUser()) {
+                        tokenManager.saveDriveTokens(accessToken = tokenRes.token, driveEmail = driveEmail)
+                    }
                     return@withContext tokenRes.token
                 }
                 // Access was revoked in the Google account: the cached token will be rejected
@@ -107,6 +111,21 @@ class GoogleDriveService(
         }
         currentToken
     }
+
+    /**
+     * A token Drive accepts right now. Play Services can hand back a cached token Drive already
+     * rejects; that one is dropped and a fresh one requested, once.
+     */
+    suspend fun getWorkingDriveToken(): String? = withContext(Dispatchers.IO) {
+        val token = getValidDriveToken()?.takeIf { it.isNotBlank() } ?: return@withContext null
+        resetFailure()
+        if (getOrCreateRootFolder(token) != null || lastFailureCode != 401) return@withContext token
+        GoogleDriveAuthManager(context).clearToken(token)
+        getValidDriveToken()?.takeIf { it.isNotBlank() }
+    }
+
+    /** What the user can do about the last Drive failure (expired access, full Drive, busy), or [fallback]. */
+    fun describeLastFailure(fallback: String): String = failureResult(fallback).message
 
     /**
      * Resolves the root "Yosan-Backup" folder ID, creating it if it does not yet exist.
@@ -289,82 +308,62 @@ class GoogleDriveService(
         }
     }
 
-    private fun getBackupManifestFileName(userEmail: String? = null): String {
-        val email = userEmail?.takeIf { it.isNotBlank() } ?: tokenManager.getUserEmail()
-        val userKey = AppDatabase.sanitizeUserKey(email)
-        return if (userKey.isBlank() || userKey == "guest") {
-            "detailsaboutbackup.json"
-        } else {
-            "detailsaboutbackup_$userKey.json"
-        }
-    }
+    private fun getBackupManifestFileName(userEmail: String? = null): String =
+        DriveBackupFiles.manifestName(userEmail?.takeIf { it.isNotBlank() } ?: tokenManager.getUserEmail())
 
-    /**
-     * Retrieves the content of the latest backup JSON from root Yosan-Backup folder or versions folder.
-     */
     fun formatDriveBackupFileName(userEmail: String? = null): String {
         val email = userEmail?.takeIf { it.isNotBlank() } ?: tokenManager.getUserEmail() ?: "user"
-        val prefix = email.substringBefore("@").replace(Regex("[^a-zA-Z0-9_-]"), "").ifBlank { "user" }
+        val prefix = DriveBackupFiles.snapshotPrefix(email)
         val timePart = java.text.SimpleDateFormat("HH:mm;dd:MM", java.util.Locale.US).format(java.util.Date())
         return "$prefix$timePart"
     }
 
+    /** Lists JSON files in [folderId], or null when Drive couldn't be read (never confused with "none"). */
+    private suspend fun listJsonFiles(driveToken: String, folderId: String): List<GoogleDriveFileDto>? {
+        val res = driveApi.listFiles(
+            bearerToken = "Bearer $driveToken",
+            query = "'$folderId' in parents and mimeType = 'application/json' and trashed = false",
+            fields = "files(id, name, mimeType, parents, size, modifiedTime, createdTime, trashed)",
+            pageSize = 100
+        )
+        if (!res.isSuccessful) {
+            noteFailure("Failed to list backups", res.code(), res.errorBody()?.string())
+            return null
+        }
+        return res.body()?.files.orEmpty()
+    }
+
+    /**
+     * This user's backups, newest first (the current backup before the snapshots). One Google Drive can
+     * hold the backups of several Yosan profiles, so other profiles' files are left out.
+     * Null when Drive couldn't be read.
+     */
+    private suspend fun findOwnBackups(driveToken: String, userEmail: String?): List<GoogleDriveFileDto>? {
+        val rootFolderId = getOrCreateRootFolder(driveToken) ?: return null
+        val versionsFolderId = getOrCreateVersionsFolder(driveToken, rootFolderId) ?: return null
+        val root = listJsonFiles(driveToken, rootFolderId) ?: return null
+        val versions = listJsonFiles(driveToken, versionsFolderId) ?: return null
+        val email = userEmail?.takeIf { it.isNotBlank() } ?: tokenManager.getUserEmail()
+        return DriveBackupFiles.ownBackups(root + versions, email)
+    }
+
     suspend fun getLatestBackupDetails(driveToken: String, userEmail: String? = null): DriveBackupDetails? = withContext(Dispatchers.IO) {
         try {
-            val rootFolderId = getOrCreateRootFolder(driveToken) ?: return@withContext null
-            val manifestName = getBackupManifestFileName(userEmail)
-
-            // 1. Look for user-specific manifest in root
-            var query = "name = '$manifestName' and '$rootFolderId' in parents and trashed = false"
-            var listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
-
-            // 2. Fallback to generic unpartitioned manifest
-            if ((!listRes.isSuccessful || listRes.body()?.files.isNullOrEmpty()) && manifestName != "detailsaboutbackup.json") {
-                query = "name = 'detailsaboutbackup.json' and '$rootFolderId' in parents and trashed = false"
-                listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
+            val file = findOwnBackups(driveToken, userEmail)?.firstOrNull() ?: return@withContext null
+            val json = downloadJsonFile(driveToken, file.id) ?: return@withContext null
+            val storedName = try {
+                JSONObject(json).optString("backup_file_name", "")
+            } catch (_: Exception) {
+                ""
             }
-
-            // 3. Fallback to versions folder if root has no manifest
-            if (!listRes.isSuccessful || listRes.body()?.files.isNullOrEmpty()) {
-                val versionsFolderId = getOrCreateVersionsFolder(driveToken, rootFolderId)
-                if (versionsFolderId != null) {
-                    query = "'$versionsFolderId' in parents and mimeType = 'application/json' and trashed = false"
-                    listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
-                }
+            val displayFileName = storedName.ifBlank {
+                if (file.name.startsWith("detailsaboutbackup")) formatDriveBackupFileName(userEmail) else file.name
             }
-
-            // 4. Fallback to any JSON file in root containing 'backup'
-            if (!listRes.isSuccessful || listRes.body()?.files.isNullOrEmpty()) {
-                query = "'$rootFolderId' in parents and mimeType = 'application/json' and trashed = false"
-                listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
-            }
-
-            if (listRes.isSuccessful && listRes.body()?.files?.isNotEmpty() == true) {
-                val files = listRes.body()!!.files
-                val file = files.sortedWith(
-                    compareByDescending<GoogleDriveFileDto> { it.name.startsWith("detailsaboutbackup") }
-                        .thenByDescending { it.createdTime ?: it.modifiedTime ?: "" }
-                ).firstOrNull() ?: files.first()
-                val json = downloadJsonFile(driveToken, file.id)
-                if (json != null) {
-                    var displayFileName = file.name
-                    try {
-                        val parsed = org.json.JSONObject(json)
-                        val storedName = parsed.optString("backup_file_name", "")
-                        if (storedName.isNotBlank()) {
-                            displayFileName = storedName
-                        }
-                    } catch (_: Exception) {}
-                    if (displayFileName.startsWith("detailsaboutbackup")) {
-                        displayFileName = formatDriveBackupFileName(userEmail)
-                    }
-                    return@withContext DriveBackupDetails(json = json, fileName = displayFileName, modifiedTime = file.modifiedTime ?: file.createdTime)
-                }
-            }
+            DriveBackupDetails(json = json, fileName = displayFileName, modifiedTime = file.modifiedTime ?: file.createdTime)
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching latest backup details from Drive: ${e.message}", e)
+            null
         }
-        null
     }
 
     /**
@@ -396,46 +395,12 @@ class GoogleDriveService(
 
     suspend fun getLatestBackupContent(driveToken: String, userEmail: String? = null): String? = withContext(Dispatchers.IO) {
         try {
-            val rootFolderId = getOrCreateRootFolder(driveToken) ?: return@withContext null
-            val manifestName = getBackupManifestFileName(userEmail)
-
-            // 1. Look for user-specific manifest in root
-            var query = "name = '$manifestName' and '$rootFolderId' in parents and trashed = false"
-            var listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
-
-            // 2. Fallback to generic unpartitioned manifest
-            if ((!listRes.isSuccessful || listRes.body()?.files.isNullOrEmpty()) && manifestName != "detailsaboutbackup.json") {
-                query = "name = 'detailsaboutbackup.json' and '$rootFolderId' in parents and trashed = false"
-                listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
-            }
-
-            // 3. Fallback to any JSON file in root containing 'backup'
-            if (!listRes.isSuccessful || listRes.body()?.files.isNullOrEmpty()) {
-                query = "'$rootFolderId' in parents and mimeType = 'application/json' and trashed = false"
-                listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
-            }
-
-            // 4. Fallback to versions folder if root has no manifest
-            if (!listRes.isSuccessful || listRes.body()?.files.isNullOrEmpty()) {
-                val versionsFolderId = getOrCreateVersionsFolder(driveToken, rootFolderId)
-                if (versionsFolderId != null) {
-                    query = "'$versionsFolderId' in parents and mimeType = 'application/json' and trashed = false"
-                    listRes = driveApi.listFiles(bearerToken = "Bearer $driveToken", query = query)
-                }
-            }
-
-            if (listRes.isSuccessful && listRes.body()?.files?.isNotEmpty() == true) {
-                val files = listRes.body()!!.files
-                val file = files.sortedWith(
-                    compareByDescending<GoogleDriveFileDto> { it.name.startsWith("detailsaboutbackup") }
-                        .thenByDescending { it.createdTime ?: it.modifiedTime ?: "" }
-                ).firstOrNull() ?: files.first()
-                return@withContext downloadJsonFile(driveToken, file.id)
-            }
+            val file = findOwnBackups(driveToken, userEmail)?.firstOrNull() ?: return@withContext null
+            downloadJsonFile(driveToken, file.id)
         } catch (e: Exception) {
             Log.e(TAG, "Error fetching latest backup content from Drive: ${e.message}", e)
+            null
         }
-        null
     }
 
     /**
@@ -488,13 +453,12 @@ class GoogleDriveService(
                 BackupEncryptionUtil.encrypt(rawJsonStr, email.ifBlank { "yosan_secure_drive_backup" })
             }
 
-            val userKey = AppDatabase.sanitizeUserKey(email)
             val namedBackupId = formatDriveBackupFileName(email)
             val snapshotName = "$namedBackupId.json"
             uploadJsonFile(driveToken, versionsFolderId, snapshotName, jsonStr)
 
-            // Non-blocking prune of old version files (retaining up to 15 snapshots)
-            pruneOldVersions(driveToken, versionsFolderId, 15)
+            // Remove this user's snapshots that are no longer needed
+            pruneOldVersions(driveToken, versionsFolderId, email)
 
             // 2. Update current backup file
             val manifestName = getBackupManifestFileName()
@@ -518,31 +482,16 @@ class GoogleDriveService(
         }
     }
 
-    /**
-     * Downloads and restores the latest backup from Google Drive.
-     */
-    private suspend fun pruneOldVersions(driveToken: String, versionsFolderId: String, keepCount: Int = 15) {
+    /** Deletes this user's oldest snapshots. Files of other profiles sharing the Drive are never touched. */
+    private suspend fun pruneOldVersions(driveToken: String, versionsFolderId: String, userEmail: String?) {
         try {
-            val query = "'$versionsFolderId' in parents and mimeType = 'application/json' and trashed = false"
-            val response = driveApi.listFiles(
-                bearerToken = "Bearer $driveToken",
-                query = query,
-                fields = "files(id, name, createdTime)",
-                pageSize = 100
-            )
-            if (response.isSuccessful) {
-                val files = response.body()?.files ?: emptyList()
-                if (files.size > keepCount) {
-                    val sorted = files.sortedByDescending { it.createdTime ?: "" }
-                    val toDelete = sorted.drop(keepCount)
-                    for (file in toDelete) {
-                        try {
-                            driveApi.deleteFile("Bearer $driveToken", file.id)
-                            Log.d(TAG, "Pruned old Drive backup version: ${file.name} (${file.id})")
-                        } catch (e: Exception) {
-                            Log.w(TAG, "Failed to delete old version file ${file.id}: ${e.message}")
-                        }
-                    }
+            val files = listJsonFiles(driveToken, versionsFolderId) ?: return
+            for (file in DriveBackupFiles.snapshotsToPrune(files, userEmail)) {
+                try {
+                    driveApi.deleteFile("Bearer $driveToken", file.id)
+                    Log.d(TAG, "Pruned old Drive backup version: ${file.id}")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to delete old version file ${file.id}: ${e.message}")
                 }
             }
         } catch (e: Exception) {
@@ -551,7 +500,7 @@ class GoogleDriveService(
     }
 
     /**
-     * Lists all backup files from Google Drive (from both root Yosan-Backup and versions/ subfolder).
+     * Lists this user's backup files from Google Drive (root Yosan-Backup and versions/ subfolder).
      * Returns a sorted list of backups so the user can choose which version to restore.
      */
     suspend fun listAllDriveBackups(
@@ -560,42 +509,7 @@ class GoogleDriveService(
     ): List<DriveBackupVersionDto> = withContext(Dispatchers.IO) {
         val backupsList = mutableListOf<DriveBackupVersionDto>()
         try {
-            val rootFolderId = getOrCreateRootFolder(driveToken) ?: return@withContext emptyList()
-            val versionsFolderId = getOrCreateVersionsFolder(driveToken, rootFolderId)
-
-            val allFiles = mutableListOf<GoogleDriveFileDto>()
-
-            // 1. Fetch version snapshots from 'versions' folder
-            if (versionsFolderId != null) {
-                val qVersions = "'$versionsFolderId' in parents and mimeType = 'application/json' and trashed = false"
-                val res = driveApi.listFiles(
-                    bearerToken = "Bearer $driveToken",
-                    query = qVersions,
-                    fields = "files(id, name, mimeType, parents, size, modifiedTime, createdTime, trashed)",
-                    pageSize = 100
-                )
-                if (res.isSuccessful && res.body()?.files != null) {
-                    allFiles.addAll(res.body()!!.files)
-                }
-            }
-
-            // 2. Fetch root manifest files
-            val qRoot = "'$rootFolderId' in parents and mimeType = 'application/json' and trashed = false"
-            val resRoot = driveApi.listFiles(
-                bearerToken = "Bearer $driveToken",
-                query = qRoot,
-                fields = "files(id, name, mimeType, parents, size, modifiedTime, createdTime, trashed)",
-                pageSize = 50
-            )
-            if (resRoot.isSuccessful && resRoot.body()?.files != null) {
-                allFiles.addAll(resRoot.body()!!.files)
-            }
-
-            // Sort newest first by manifest precedence then modifiedTime / createdTime
-            val distinctFiles = allFiles.distinctBy { it.id }.sortedWith(
-                compareByDescending<GoogleDriveFileDto> { it.name.startsWith("detailsaboutbackup") }
-                    .thenByDescending { it.modifiedTime ?: it.createdTime ?: "" }
-            )
+            val distinctFiles = findOwnBackups(driveToken, userEmail) ?: return@withContext emptyList()
 
             distinctFiles.forEachIndexed { index, file ->
                 var verNum = distinctFiles.size - index
@@ -642,75 +556,66 @@ class GoogleDriveService(
             val jsonContent = downloadJsonFile(driveToken, fileId)
                 ?: return@withContext failureResult("Could not download backup file from Google Drive.")
 
-            val targetEmail = userEmail?.takeIf { it.isNotBlank() } ?: tokenManager.getUserEmail() ?: ""
-            val candidateKeys = mutableListOf<String>()
-            targetEmail.takeIf { it.isNotBlank() }?.let {
-                candidateKeys.add(it)
-                candidateKeys.add(it.lowercase())
-            }
-            val session = if (targetEmail.isNotBlank()) tokenManager.getUserSession(targetEmail) else null
-            session?.googleSub?.takeIf { it.isNotBlank() }?.let { candidateKeys.add(it) }
-            tokenManager.getDriveEmail()?.takeIf { it.isNotBlank() }?.let {
-                candidateKeys.add(it)
-                candidateKeys.add(it.lowercase())
-            }
-            tokenManager.getUserEmail()?.takeIf { it.isNotBlank() }?.let {
-                candidateKeys.add(it)
-                candidateKeys.add(it.lowercase())
-            }
-            tokenManager.getAllUserSessions().forEach { s ->
-                s.googleSub?.takeIf { it.isNotBlank() }?.let { candidateKeys.add(it) }
-                s.email?.takeIf { it.isNotBlank() }?.let {
-                    candidateKeys.add(it)
-                    candidateKeys.add(it.lowercase())
-                }
-            }
-            try {
-                val p = database.userProfileDao().getUserProfileOnce()
-                p?.googleSub?.takeIf { it.isNotBlank() }?.let { candidateKeys.add(it) }
-                p?.email?.takeIf { it.isNotBlank() }?.let {
-                    candidateKeys.add(it)
-                    candidateKeys.add(it.lowercase())
-                }
-            } catch (_: Exception) {}
-            candidateKeys.add("yosan_secure_drive_backup")
-            candidateKeys.add("yosan_secure_backup")
-
-            val combinedPassphrase = candidateKeys.distinct().joinToString(":::")
-            val restoreResult = BackupService.restoreBackupJson(jsonContent, database, passphrase = combinedPassphrase, clearExisting = true, context = context, interactive = true)
-
-            if (restoreResult.success) {
-                com.example.features.sync.SyncManager.lastRestoredTimeMs = System.currentTimeMillis()
-                try {
-                    val allAccounts = database.accountDao().getAllAccountsList()
-                    val allTransactions = database.transactionDao().getAllTransactionsList()
-                    for (acc in allAccounts) {
-                        val accTxs = allTransactions.filter { it.accountId == acc.id }
-                        var bal = acc.openingBalance
-                        for (tx in accTxs.sortedBy { it.transactionDate }) {
-                            when (tx.transactionType) {
-                                com.example.data.local.entity.TransactionType.INCOME, com.example.data.local.entity.TransactionType.REFUND -> bal += tx.amount
-                                com.example.data.local.entity.TransactionType.EXPENSE, com.example.data.local.entity.TransactionType.LENDING, com.example.data.local.entity.TransactionType.INVESTMENT -> bal -= tx.amount
-                                com.example.data.local.entity.TransactionType.TRANSFER -> {
-                                    if (tx.creditAmount > 0) bal += tx.creditAmount else bal -= tx.debitAmount
-                                }
-                                else -> {}
-                            }
-                        }
-                        database.accountDao().updateBalance(acc.id, bal)
-                    }
-                    database.userProfileDao().updateOnboardingCompleted(true)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Balance recalculation non-fatal failure: ${e.message}")
-                }
-                DriveOperationResult.Success(restoreResult, "Google Drive backup restored successfully! ${restoreResult.message}")
-            } else {
-                DriveOperationResult.Error(restoreResult.message, if (restoreResult.pinProblem) "BACKUP_PIN" else "DRIVE_ERROR")
-            }
+            restoreContent(database, jsonContent, userEmail)
         } catch (e: Exception) {
             Log.e(TAG, "Restore from Google Drive file $fileId failed: ${e.message}", e)
             DriveOperationResult.Error(e.localizedMessage ?: "Failed to restore backup from Google Drive")
         }
+    }
+
+    /** Replaces the data on this phone with a downloaded backup. */
+    private suspend fun restoreContent(
+        database: AppDatabase,
+        jsonContent: String,
+        userEmail: String?
+    ): DriveOperationResult<RestoreResult> {
+        val result = BackupService.restoreBackupJson(
+            jsonContent, database,
+            clearExisting = true,
+            passphrase = tokenManager.legacyBackupPassphrase(userEmail?.takeIf { it.isNotBlank() } ?: tokenManager.getUserEmail()),
+            context = context,
+            interactive = true
+        )
+        if (!result.success) {
+            return DriveOperationResult.Error(result.message, if (result.pinProblem) "BACKUP_PIN" else "DRIVE_ERROR")
+        }
+        com.example.features.sync.SyncManager.lastRestoredTimeMs = System.currentTimeMillis()
+        database.userProfileDao().updateOnboardingCompleted(true)
+        return DriveOperationResult.Success(result, "Google Drive backup restored successfully! ${result.message}")
+    }
+
+    /**
+     * The newest backup didn't open with the PIN the user typed. Before 1.1.62 a second phone
+     * could overwrite the newest backups with ones locked by a PIN typed there, so the user's own
+     * PIN may still open an older backup. Finds the newest of [older] that one of the typed PINs
+     * opens and, if the user agrees, restores it and keeps that PIN on this phone. Null when none
+     * opens or the user says no.
+     */
+    private suspend fun restoreOlderBackupOpenedByTypedPin(
+        database: AppDatabase,
+        driveToken: String,
+        older: List<DriveBackupVersionDto>,
+        userEmail: String?
+    ): DriveOperationResult<RestoreResult>? {
+        val pins = BackupService.lastRejectedPins
+        if (pins.isEmpty()) return null
+        for (backup in older.filter { it.fileId.isNotBlank() }.take(MAX_OLDER_BACKUPS_TO_TRY)) {
+            val json = downloadJsonFile(driveToken, backup.fileId) ?: continue
+            if (!com.example.utils.BackupEncryptionUtil.isPinProtected(json)) continue
+            val pin = pins.firstOrNull { com.example.utils.BackupPinStore.opensBackup(json, it) } ?: continue
+            val whenMade = backup.createdTime?.take(10)?.let { " from $it" }.orEmpty()
+            val agreed = com.example.utils.BackupPinPrompter.confirm(
+                title = "Restore an older backup?",
+                message = "Your newest backup is locked with a different PIN, probably set on another phone. " +
+                    "Your PIN opens an older backup$whenMade. Restoring it replaces the data on this phone with that backup; " +
+                    "anything added after it won't be there."
+            )
+            if (!agreed) return null
+            // The restore opens it with the PIN saved on this phone, and later backups use it too
+            com.example.utils.BackupPinStore.set(context, com.example.utils.BackupPinStore.activeUserKey(context), pin)
+            return restoreFileFromDrive(database, backup.fileId, userEmail)
+        }
+        return null
     }
 
     suspend fun restoreLatestFromDrive(
@@ -726,65 +631,20 @@ class GoogleDriveService(
         }
 
         try {
+            resetFailure()
             val allBackups = listAllDriveBackups(driveToken, userEmail)
             val latest = allBackups.firstOrNull()
             if (latest != null && latest.fileId.isNotBlank()) {
-                return@withContext restoreFileFromDrive(database, latest.fileId, userEmail)
-            }
-
-            // Fallback to searching manifest/versions content
-            val jsonContent = getLatestBackupContent(driveToken, userEmail)
-                ?: return@withContext DriveOperationResult.Error("No backup found in your Google Drive 'Yosan-Backup' folder.")
-
-            val targetEmail = userEmail ?: tokenManager.getUserEmail() ?: ""
-            val candidateKeys = mutableListOf<String>()
-            targetEmail.takeIf { it.isNotBlank() }?.let {
-                candidateKeys.add(it)
-                candidateKeys.add(it.lowercase())
-            }
-            val session = if (targetEmail.isNotBlank()) tokenManager.getUserSession(targetEmail) else null
-            session?.googleSub?.takeIf { it.isNotBlank() }?.let { candidateKeys.add(it) }
-            tokenManager.getDriveEmail()?.takeIf { it.isNotBlank() }?.let {
-                candidateKeys.add(it)
-                candidateKeys.add(it.lowercase())
-            }
-            tokenManager.getUserEmail()?.takeIf { it.isNotBlank() }?.let {
-                candidateKeys.add(it)
-                candidateKeys.add(it.lowercase())
-            }
-            candidateKeys.add("yosan_secure_drive_backup")
-            candidateKeys.add("yosan_secure_backup")
-
-            val combinedPassphrase = candidateKeys.distinct().joinToString(":::")
-            val restoreResult = BackupService.restoreBackupJson(jsonContent, database, passphrase = combinedPassphrase, clearExisting = true, context = context, interactive = true)
-            if (restoreResult.success) {
-                com.example.features.sync.SyncManager.lastRestoredTimeMs = System.currentTimeMillis()
-                try {
-                    val allAccounts = database.accountDao().getAllAccountsList()
-                    val allTransactions = database.transactionDao().getAllTransactionsList()
-                    for (acc in allAccounts) {
-                        val accTxs = allTransactions.filter { it.accountId == acc.id }
-                        var bal = acc.openingBalance
-                        for (tx in accTxs.sortedBy { it.transactionDate }) {
-                            when (tx.transactionType) {
-                                com.example.data.local.entity.TransactionType.INCOME, com.example.data.local.entity.TransactionType.REFUND -> bal += tx.amount
-                                com.example.data.local.entity.TransactionType.EXPENSE, com.example.data.local.entity.TransactionType.LENDING, com.example.data.local.entity.TransactionType.INVESTMENT -> bal -= tx.amount
-                                com.example.data.local.entity.TransactionType.TRANSFER -> {
-                                    if (tx.creditAmount > 0) bal += tx.creditAmount else bal -= tx.debitAmount
-                                }
-                                else -> {}
-                            }
-                        }
-                        database.accountDao().updateBalance(acc.id, bal)
+                val result = restoreFileFromDrive(database, latest.fileId, userEmail)
+                if (result is DriveOperationResult.Error && result.code == "BACKUP_PIN") {
+                    restoreOlderBackupOpenedByTypedPin(database, driveToken, allBackups.drop(1), userEmail)?.let {
+                        return@withContext it
                     }
-                    database.userProfileDao().updateOnboardingCompleted(true)
-                } catch (e: Exception) {
-                    Log.w(TAG, "Balance recalculation non-fatal failure: ${e.message}")
                 }
-                DriveOperationResult.Success(restoreResult, "Google Drive backup restored successfully!")
-            } else {
-                DriveOperationResult.Error(restoreResult.message, if (restoreResult.pinProblem) "BACKUP_PIN" else "DRIVE_ERROR")
+                return@withContext result
             }
+
+            failureResult("No backup found for this account in your Google Drive 'Yosan-Backup' folder.")
         } catch (e: Exception) {
             Log.e(TAG, "Direct Drive restore failed: ${e.message}", e)
             DriveOperationResult.Error(e.localizedMessage ?: "Failed to restore backup from Google Drive")

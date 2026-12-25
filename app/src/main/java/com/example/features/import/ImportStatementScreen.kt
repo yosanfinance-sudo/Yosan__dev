@@ -950,7 +950,7 @@ fun ImportStatementScreen(
                         }
                     }
                     Text(
-                        text = "This action will remove all ${target.importedCount} imported transactions from your account and automatically recalculate running balances. This action cannot be undone.",
+                        text = "This action will remove all ${target.importedCount} imported transactions from your account and automatically recalculate running balances. You can undo this from Undo & action history.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

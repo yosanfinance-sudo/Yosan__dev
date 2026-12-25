@@ -513,7 +513,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         scope = viewModelScope,
         allTransactionsFlow = allTransactions,
         companyExpensesFlow = companyExpenseCoordinator.companyExpenses,
-        showMessage = ::showMessage
+        showMessage = ::showMessage,
+        undoCoordinator = undoCoordinator
     )
 
     private val lendingCoordinator: LendingCoordinator = LendingCoordinator(
@@ -523,7 +524,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         getLoansUseCase = getLoansUseCase,
         allTransactionsFlow = allTransactions,
         accountsFlow = accounts,
-        showMessage = ::showMessage
+        showMessage = ::showMessage,
+        undoCoordinator = undoCoordinator
     )
 
     private var autoBackupJob: Job? = null
@@ -563,7 +565,8 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
         onImportSuccess = {
             companyExpenseCoordinator.scanForCompanyExpenses()
             triggerAutoBackup()
-        }
+        },
+        undoCoordinator = undoCoordinator
     )
 
     private val transactionCoordinator: TransactionCoordinator = TransactionCoordinator(
@@ -734,7 +737,15 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteBudget(id: Long) {
         viewModelScope.launch {
+            val before = database.budgetDao().getAllBudgetsList().firstOrNull { it.id == id }
             repository.deleteBudget(id)
+            if (before != null) {
+                undoCoordinator.recordUndoAction(
+                    actionType = UndoCoordinator.DELETE_RECORDS,
+                    description = "Removed budget target",
+                    snapshotJson = com.example.utils.DeletedRecords.wrap(com.example.utils.DeletedRecords(budgets = listOf(before)))
+                )
+            }
             showMessage("Budget target removed")
         }
     }
@@ -1217,6 +1228,7 @@ class FinanceViewModel(application: Application) : AndroidViewModel(application)
     fun markCompanyExpenseApplied(id: Long, applied: Boolean) = companyExpenseCoordinator.markCompanyExpenseApplied(id, applied)
     fun markCompanyExpenseReimbursed(id: Long, reimbursed: Boolean) = companyExpenseCoordinator.markCompanyExpenseReimbursed(id, reimbursed)
     fun deleteCompanyExpense(id: Long) = companyExpenseCoordinator.deleteCompanyExpense(id)
+    fun deleteCompanyExpenses(ids: Collection<Long>) = companyExpenseCoordinator.deleteCompanyExpenses(ids)
     fun linkTransactionToReimbursement(txId: Long, expenseId: Long?) = companyExpenseCoordinator.linkTransactionToReimbursement(txId, expenseId)
 
     // Delegated Category & Rule Methods

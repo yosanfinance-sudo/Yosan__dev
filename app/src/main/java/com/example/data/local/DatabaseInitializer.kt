@@ -21,6 +21,12 @@ object DatabaseInitializer {
         accountDao.deleteAllAccounts()
         categoryDao.deleteAllCategories()
         ruleDao.deleteAllRules()
+        database.statementImportDao().deleteAllImports()
+        database.budgetDao().deleteAllBudgets()
+        database.pendingTransactionDao().deleteAll()
+        // Undo entries and delete markers describe rows that no longer exist here
+        database.undoDao().clearUndoHistory()
+        database.syncDao().clearAllDeletedTransactions()
 
         // Re-seed clean essential defaults (categories and profile)
         seedInitialData(database)

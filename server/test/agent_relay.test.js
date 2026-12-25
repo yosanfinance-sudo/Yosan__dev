@@ -226,6 +226,29 @@ describe('AI agent relay (/api/agent)', () => {
     assert.equal(captured.body.tools[0].function.name, 'search_transactions');
   });
 
+  test('relays a Groq key to the Groq OpenAI-compatible endpoint and reports the model', async () => {
+    let captured;
+    agentRelayService.setFetch(async (url, init) => {
+      captured = { url: String(url), headers: new Headers(init.headers), body: JSON.parse(init.body) };
+      return jsonResponse(200, {
+        id: 'c1', object: 'chat.completion', created: 1, model: 'openai/gpt-oss-120b',
+        choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: 'Hi' } }]
+      });
+    });
+    const groqKey = 'gsk_test_key_1234567890';
+    assert.equal(agentRelayService.detectProvider(groqKey), 'groq');
+    const res = await post({ apiKey: groqKey, contents: [{ role: 'user', parts: [{ text: 'hi' }] }], functionDeclarations: TOOLS });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.provider, 'groq');
+    assert.equal(body.model, 'openai/gpt-oss-120b');
+    assert.equal(body.content.parts[0].text, 'Hi');
+    assert.ok(captured.url.startsWith('https://api.groq.com/openai/v1/chat/completions'));
+    assert.equal(captured.headers.get('authorization'), `Bearer ${groqKey}`);
+    assert.equal(captured.body.model, 'openai/gpt-oss-120b');
+    assert.equal(captured.body.tools[0].function.name, 'search_transactions');
+  });
+
   test('maps an OpenAI key without credit to a clear error', async () => {
     agentRelayService.setFetch(async () => jsonResponse(429, { error: { message: 'You exceeded your current quota.', type: 'insufficient_quota', code: 'insufficient_quota' } }));
     const res = await post({ apiKey: 'sk-proj-test-key-123456', contents: [{ role: 'user', parts: [{ text: 'hi' }] }], functionDeclarations: TOOLS });
