@@ -21,6 +21,9 @@ class YosanNotificationListenerService : NotificationListenerService() {
         // Ignore notifications from our own application
         if (pkgName == applicationContext.packageName) return
 
+        // Private conversations are not payment alerts: "I paid you 500" in a chat is not a transaction
+        if (isChatApp(pkgName)) return
+
         val notification = sbn.notification ?: return
         val extras = notification.extras ?: return
 
@@ -59,5 +62,20 @@ class YosanNotificationListenerService : NotificationListenerService() {
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         Log.i("YosanNotifListener", "Yosan Notification Listener Service disconnected.")
+    }
+
+    companion object {
+        private val CHAT_APPS = setOf(
+            "com.whatsapp", "com.whatsapp.w4b",
+            "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+            "org.thoughtcrime.securesms",
+            "com.facebook.orca", "com.facebook.mlite", "com.facebook.katana",
+            "com.instagram.android", "com.snapchat.android", "com.twitter.android", "com.linkedin.android",
+            "com.discord", "com.Slack", "com.microsoft.teams", "com.google.android.apps.dynamite",
+            "com.skype.raider", "com.viber.voip", "com.imo.android.imoim",
+            "jp.naver.line.android", "com.tencent.mm", "com.arattai.android"
+        )
+
+        internal fun isChatApp(packageName: String): Boolean = packageName in CHAT_APPS
     }
 }

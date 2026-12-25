@@ -361,6 +361,25 @@ class SecureTokenManager(context: Context) {
 
     fun isDriveConnected(): Boolean = !getDriveAccessToken().isNullOrBlank() || !getDriveRefreshToken().isNullOrBlank()
 
+    private fun driveDisconnectedKey(): String = "drive_disconnected_" + getUserEmail()?.trim()?.lowercase().orEmpty()
+
+    /** True after the user tapped Disconnect, until they connect Drive again. */
+    fun isDriveDisconnectedByUser(): Boolean = sharedPreferences.getBoolean(driveDisconnectedKey(), false)
+
+    fun setDriveDisconnectedByUser(disconnected: Boolean) {
+        sharedPreferences.edit().putBoolean(driveDisconnectedKey(), disconnected).apply()
+    }
+
+    /**
+     * The keys Drive backups were locked with before backup PINs, joined for BackupService. Only this
+     * profile's own: a backup of another profile on this phone must not open here.
+     */
+    fun legacyBackupPassphrase(targetEmail: String?): String {
+        val emails = listOfNotNull(targetEmail, getUserEmail(), getDriveEmail()).map { it.trim() }.filter { it.isNotBlank() }
+        val sub = targetEmail?.takeIf { it.isNotBlank() }?.let { getUserSession(it)?.googleSub }?.takeIf { it.isNotBlank() }
+        return (listOfNotNull(sub) + emails + emails.map { it.lowercase() } + "yosan_secure_drive_backup").distinct().joinToString(":::")
+    }
+
     fun clearDriveTokens() {
         sharedPreferences.edit()
             .remove(KEY_DRIVE_ACCESS_TOKEN)

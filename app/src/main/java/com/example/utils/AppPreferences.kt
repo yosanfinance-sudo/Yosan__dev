@@ -317,6 +317,11 @@ class AppPreferences(private val context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_CHECK_UPDATES, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CHECK_UPDATES, value).apply()
 
+    /** When an update check last succeeded, so background checks don't repeat it too soon. */
+    var lastUpdateCheckAt: Long
+        get() = prefs.getLong("last_update_check_at", 0L)
+        set(value) = prefs.edit().putLong("last_update_check_at", value).apply()
+
     var lastNotifiedUpdateVersion: String?
         get() = prefs.getString("last_notified_update_version", null)
         set(value) = prefs.edit().putString("last_notified_update_version", value).apply()

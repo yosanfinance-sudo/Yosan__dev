@@ -54,7 +54,6 @@ class MainActivity : FragmentActivity() {
 
         // Schedule background periodic update checks so notification pops automatically when an update is sent
         com.example.features.updater.UpdateCheckJobService.schedulePeriodicCheck(applicationContext)
-        com.example.features.updater.UpdateCheckJobService.scheduleAlarmCheck(applicationContext)
 
         // Notification channels, hourly reminder/summary checks, and routing of a tapped notification
         com.example.features.notifications.YosanNotifier.ensureChannels(applicationContext)

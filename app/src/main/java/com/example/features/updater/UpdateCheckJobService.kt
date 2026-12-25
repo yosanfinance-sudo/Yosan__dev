@@ -29,7 +29,7 @@ class UpdateCheckJobService : JobService() {
             try {
                 Log.d(TAG, "Starting periodic background update check...")
                 val updater = UpdateManager(applicationContext)
-                updater.checkForUpdates()
+                updater.checkInBackground()
             } catch (e: Exception) {
                 Log.w(TAG, "Background update check failed: ${e.message}")
             } finally {
@@ -48,19 +48,19 @@ class UpdateCheckJobService : JobService() {
         private const val TAG = "UpdateCheckJobService"
         private const val JOB_ID = 9001
         private const val ONE_OFF_JOB_ID = 9002
+        private const val PERIOD_MS = 6 * 60 * 60 * 1000L
 
         fun schedulePeriodicCheck(context: Context) {
             try {
                 val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
-                val existing = scheduler.getPendingJob(JOB_ID)
-                if (existing != null) {
-                    return
-                }
+                cancelLegacyAlarm(context)
+                // Already scheduled with this interval (older versions used 15 minutes: replace those)
+                if (scheduler.getPendingJob(JOB_ID)?.intervalMillis == PERIOD_MS) return
 
                 val component = ComponentName(context, UpdateCheckJobService::class.java)
                 val builder = JobInfo.Builder(JOB_ID, component)
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setPeriodic(15 * 60 * 1000L) // 15 mins (standard minimum interval)
+                    .setPeriodic(PERIOD_MS)
                     .setPersisted(true)
 
                 val result = scheduler.schedule(builder.build())
@@ -75,6 +75,7 @@ class UpdateCheckJobService : JobService() {
         }
 
         fun scheduleOneOffCheck(context: Context, delayMillis: Long = 5_000L) {
+            if (!UpdateManager.isBackgroundCheckDue(AppPreferences(context).lastUpdateCheckAt)) return
             try {
                 val scheduler = context.getSystemService(Context.JOB_SCHEDULER_SERVICE) as? JobScheduler ?: return
                 val component = ComponentName(context, UpdateCheckJobService::class.java)
@@ -89,30 +90,15 @@ class UpdateCheckJobService : JobService() {
             }
         }
 
-        fun scheduleAlarmCheck(context: Context) {
-            try {
-                val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
-                val intent = android.content.Intent(context, UpdateAlarmReceiver::class.java).apply {
-                    action = "com.example.ACTION_CHECK_UPDATES_ALARM"
-                }
-                val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-                } else {
-                    android.app.PendingIntent.FLAG_UPDATE_CURRENT
-                }
-                val pendingIntent = android.app.PendingIntent.getBroadcast(context, 9003, intent, flags)
-                val interval = 30 * 60 * 1000L // 30 minutes
-                alarmManager.setInexactRepeating(
-                    // Not *_WAKEUP: an update check must never pull the device out of sleep
-                    android.app.AlarmManager.ELAPSED_REALTIME,
-                    android.os.SystemClock.elapsedRealtime() + interval,
-                    interval,
-                    pendingIntent
-                )
-                Log.d(TAG, "Scheduled background AlarmManager check successfully")
-            } catch (e: Exception) {
-                Log.w(TAG, "Failed to schedule alarm check: ${e.message}")
-            }
+        /** Versions up to 1.1.62 also repeated the check with an alarm every 30 minutes. */
+        private fun cancelLegacyAlarm(context: Context) {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager ?: return
+            val intent = android.content.Intent("com.example.ACTION_CHECK_UPDATES_ALARM")
+                .setComponent(ComponentName(context, "com.example.features.updater.UpdateAlarmReceiver"))
+            val immutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) android.app.PendingIntent.FLAG_IMMUTABLE else 0
+            android.app.PendingIntent
+                .getBroadcast(context, 9003, intent, android.app.PendingIntent.FLAG_NO_CREATE or immutable)
+                ?.let { alarmManager.cancel(it); it.cancel() }
         }
     }
 }

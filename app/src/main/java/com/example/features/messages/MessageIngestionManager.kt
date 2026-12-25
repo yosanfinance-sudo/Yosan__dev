@@ -15,9 +15,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 object MessageIngestionManager {
 
@@ -69,15 +66,16 @@ object MessageIngestionManager {
             val db = AppDatabase.getDatabaseForUser(context, scope, userKey)
             val dedupeKey = parsed.deduplicationKey()
 
-            // 1. Check if already staged in pending table
+            val dateStr = parsed.dateKey()
+
+            // 1. Check if already staged in pending table (or staged by an older version, whose key had no day)
             val existing = db.pendingTransactionDao().getByDeduplicationKey(dedupeKey)
+                ?: db.pendingTransactionDao().getByDeduplicationKey(parsed.undatedDeduplicationKey())
+                    ?.takeIf { it.transactionDate == dateStr }
             if (existing != null) {
                 Log.d(TAG, "Duplicate pending transaction, skipping")
                 return@withContext false
             }
-
-            val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-            val dateStr = dateFormat.format(Date(timestamp))
 
             // 2. Cross-Source Deduplication Check:
             // Check if this transaction already exists in the statement transactions table

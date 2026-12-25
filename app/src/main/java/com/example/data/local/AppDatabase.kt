@@ -311,12 +311,14 @@ abstract class AppDatabase : RoomDatabase() {
         fun getDatabaseForUser(context: Context, scope: CoroutineScope, userKey: String): AppDatabase {
             val dbName = getDatabaseFileName(context, userKey)
             val existing = instances[dbName]
-            if (existing != null && existing.isOpen) {
+            // Not isOpen: Room opens on first use, so that would build a second instance for the same
+            // file, and screens watching one would miss changes made through the other
+            if (existing != null) {
                 return existing
             }
             return synchronized(lock) {
                 val current = instances[dbName]
-                if (current != null && current.isOpen) {
+                if (current != null) {
                     current
                 } else {
                     val db = buildDatabase(context, scope, dbName)

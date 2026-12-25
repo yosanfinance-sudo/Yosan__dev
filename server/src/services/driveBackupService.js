@@ -55,6 +55,11 @@ function getDriveClientForUser(userId) {
   };
 }
 
+/** Google refresh tokens start with "1//"; mock ones exist only in tests. */
+function isRefreshToken(value) {
+  return typeof value === 'string' && (value.startsWith('1//') || (config.NODE_ENV === 'test' && value.startsWith('mock_')));
+}
+
 async function connectDrive(userId, authCode, googleAccountSub, driveEmail) {
   const userRepository = require('../repositories/userRepository');
   const jwt = require('jsonwebtoken');
@@ -71,7 +76,8 @@ async function connectDrive(userId, authCode, googleAccountSub, driveEmail) {
     try {
       const oauth2Client = getOAuth2Client();
       const { tokens } = await oauth2Client.getToken(authCode);
-      refreshToken = tokens.refresh_token || tokens.access_token || '';
+      // Only a refresh token is useful here; a short-lived access token must not be stored
+      refreshToken = tokens.refresh_token || '';
 
       if (tokens.id_token) {
         try {
@@ -82,7 +88,8 @@ async function connectDrive(userId, authCode, googleAccountSub, driveEmail) {
         } catch (_) {}
       }
     } catch (e) {
-      refreshToken = authCode;
+      // Not a sign-in code. Older apps sent the phone's Drive access token here: never keep that.
+      refreshToken = isRefreshToken(authCode) ? authCode : '';
     }
   }
 

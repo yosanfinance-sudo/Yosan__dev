@@ -15,6 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 enum class StorageMode(val key: String, val displayName: String) {
@@ -57,6 +59,7 @@ class SyncManager(
         var isRestoring: Boolean = false
         @Volatile
         var lastRestoredTimeMs: Long = 0L
+        private val syncMutex = Mutex()
         /** The Drive backup (file id and modified time) this phone last wrote or merged. */
         const val META_DRIVE_MARKER = "drive_backup_marker"
     }
@@ -151,12 +154,20 @@ class SyncManager(
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    /** Runs one backup or merge at a time, across every SyncManager in the app. */
+    private suspend fun <T> exclusively(block: suspend () -> T): T = syncMutex.withLock { block() }
+
     /**
      * Executes the synchronization pipeline according to selected storage mode.
      */
     suspend fun triggerSync(
         onResult: ((Boolean, String?) -> Unit)? = null,
         userRequested: Boolean = false
+    ): Boolean = exclusively { runSync(onResult, userRequested) }
+
+    private suspend fun runSync(
+        onResult: ((Boolean, String?) -> Unit)?,
+        userRequested: Boolean
     ): Boolean = withContext(Dispatchers.IO) {
         val driveReady = isDriveReady()
         when (_storageMode.value) {
@@ -196,7 +207,7 @@ class SyncManager(
             // 1. Try direct Google Drive API if Drive OAuth token is present
             if (driveReady) {
                 // Merge a newer backup from another phone first, so this upload never replaces it
-                val driveToken = (driveService.getValidDriveToken() ?: tokenManager.getDriveAccessToken()).orEmpty()
+                val driveToken = (driveService.getWorkingDriveToken() ?: tokenManager.getDriveAccessToken()).orEmpty()
                 val userEmail = tokenManager.getUserEmail()
                 val pull = pullNewerDriveBackup(driveToken, userEmail, interactive = userRequested)
                 if (pull is PullResult.Failed) {
@@ -279,7 +290,7 @@ class SyncManager(
                 onResult?.invoke(true, body.message ?: "Sync completed (v${body.version})")
                 true
             } else {
-                val errMsg = "Sync failed: ${response.message()}"
+                val errMsg = "Couldn't back up. Connect Google Drive in Settings, then try again."
                 _syncStatus.value = _syncStatus.value.copy(state = SyncState.FAILED, errorMessage = errMsg)
                 database.syncDao().setMetadata(SyncMetadataEntity("sync_status", "FAILED"))
                 onResult?.invoke(false, errMsg)
@@ -302,17 +313,6 @@ class SyncManager(
         data class Failed(val message: String, val pinProblem: Boolean = false) : PullResult()
     }
 
-    /** Keys older (pre-PIN) Drive backups were locked with. */
-    private fun legacyPassphrase(targetEmail: String?): String {
-        val keys = mutableListOf<String>()
-        val session = if (!targetEmail.isNullOrBlank()) tokenManager.getUserSession(targetEmail) else null
-        session?.googleSub?.takeIf { it.isNotBlank() }?.let { keys.add(it) }
-        targetEmail?.takeIf { it.isNotBlank() }?.let { keys.add(it); keys.add(it.lowercase()) }
-        tokenManager.getDriveEmail()?.takeIf { it.isNotBlank() }?.let { keys.add(it); keys.add(it.lowercase()) }
-        keys.add("yosan_secure_drive_backup")
-        return keys.distinct().joinToString(":::")
-    }
-
     /**
      * Merges in the Drive backup when another phone wrote it after this phone last uploaded or merged.
      * Merging only adds what is missing here, so nothing on this phone is lost. Run before every Drive
@@ -324,20 +324,24 @@ class SyncManager(
         interactive: Boolean
     ): PullResult = withContext(Dispatchers.IO) {
         val marker = driveService.getBackupMarker(driveToken, userEmail)
-            ?: return@withContext PullResult.Failed("Couldn't check Google Drive for a newer backup. Nothing was uploaded; try again.")
+            ?: return@withContext PullResult.Failed(
+                driveService.describeLastFailure("Couldn't check Google Drive for a newer backup. Nothing was uploaded; try again.")
+            )
         if (marker.isEmpty()) return@withContext PullResult.UpToDate
         val known = database.syncDao().getMetadataValue(META_DRIVE_MARKER)
         if (marker == known) return@withContext PullResult.UpToDate
 
         val remoteJson = driveService.getLatestBackupContent(driveToken, userEmail)
-            ?: return@withContext PullResult.Failed("Couldn't download the newer backup from Google Drive. Nothing was uploaded; try again.")
+            ?: return@withContext PullResult.Failed(
+                driveService.describeLastFailure("Couldn't download the newer backup from Google Drive. Nothing was uploaded; try again.")
+            )
         Log.i(TAG, "Drive backup changed since this phone last synced; merging it before uploading")
         isRestoring = true
         val result = try {
             BackupService.restoreBackupJson(
                 remoteJson, database,
                 clearExisting = false,
-                passphrase = legacyPassphrase(userEmail),
+                passphrase = tokenManager.legacyBackupPassphrase(userEmail),
                 context = context,
                 interactive = interactive
             )
@@ -361,11 +365,14 @@ class SyncManager(
      * Checks if Google Drive has a backup another phone made since this one last synced, and merges it
      * in so both phones stay in step. Never uploads, never removes local data.
      */
-    suspend fun syncWithDriveIfNewer(userEmail: String? = null): Boolean = withContext(Dispatchers.IO) {
+    suspend fun syncWithDriveIfNewer(userEmail: String? = null): Boolean = exclusively { mergeIfNewer(userEmail) }
+
+    private suspend fun mergeIfNewer(userEmail: String?): Boolean = withContext(Dispatchers.IO) {
         if (!isOnline() || !isDriveReady()) return@withContext false
         if (!tokenManager.isLiveSyncEnabled()) return@withContext false
-        val driveToken = tokenManager.getDriveAccessToken() ?: return@withContext false
         try {
+            // The stored token lasts an hour, so it has usually expired by the time the app is opened again
+            val driveToken = driveService.getWorkingDriveToken() ?: return@withContext false
             val targetEmail = userEmail ?: tokenManager.getUserEmail()
             when (val pull = pullNewerDriveBackup(driveToken, targetEmail, interactive = false)) {
                 PullResult.Merged -> {

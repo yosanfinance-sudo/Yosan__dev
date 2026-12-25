@@ -384,7 +384,7 @@ fun QuickCashBottomSheetContent(
     var description by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var dateText by remember {
-        mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()))
+        mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()))
     }
 
     var accounts by remember { mutableStateOf<List<AccountEntity>>(emptyList()) }

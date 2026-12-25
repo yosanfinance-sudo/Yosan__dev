@@ -18,8 +18,17 @@ data class ParsedFinancialMessage(
     /**
      * Deduplication key to prevent processing identical transactions
      * if both SMS and push notifications arrive for the same payment.
+     * Without a reference number it includes the day: paying the same shop the same amount
+     * tomorrow is a new payment.
      */
-    fun deduplicationKey(): String {
+    fun deduplicationKey(): String =
+        if (referenceNumber.isNullOrBlank()) "${undatedDeduplicationKey()}_${dateKey()}" else undatedDeduplicationKey()
+
+    /** The day of the message, as stored in transactionDate. */
+    fun dateKey(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date(timestamp))
+
+    /** The key without the day, as saved by versions up to 1.1.62. */
+    fun undatedDeduplicationKey(): String {
         val cleanMerchant = merchant?.lowercase()?.replace(UniversalFinancialMessageParser.NON_ALNUM, "") ?: "unknown"
         val cleanAcc = accountOrCardMask ?: "none"
         val ref = referenceNumber ?: ""

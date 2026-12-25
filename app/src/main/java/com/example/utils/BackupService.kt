@@ -29,6 +29,14 @@ data class RestoreResult(
     val pinProblem: Boolean = false
 )
 
+/** A part of the data could not be read, so no backup is made: a partial one could replace a complete one. */
+class BackupIncompleteException(section: String, cause: Throwable) :
+    Exception("Couldn't read your $section, so no backup was made. Your data on this phone is unchanged.", cause)
+
+/** A part of a backup could not be restored. Thrown inside the restore transaction, so everything is rolled back. */
+class RestoreSectionException(val section: String, cause: Throwable) :
+    Exception("Couldn't restore the $section in this backup. Nothing on this phone was changed.", cause)
+
 object BackupService {
 
     fun calculateChecksum(data: String): String {
@@ -51,6 +59,10 @@ object BackupService {
         return BackupEncryptionUtil.encryptWithPin(rawJson, backupPin)
     }
 
+    /**
+     * Everything in [database] as JSON. Throws [BackupIncompleteException] when any part can't be read,
+     * instead of returning a backup with that part missing.
+     */
     suspend fun generateBackupJsonObject(database: AppDatabase, backupVersion: Int = 1): JSONObject {
         val root = JSONObject()
         val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
@@ -102,7 +114,7 @@ object BackupService {
                 root.put("userProfile", pObj)
             }
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing user profile", e)
+            throw BackupIncompleteException("user profile", e)
         }
 
         // 2. Accounts
@@ -125,7 +137,7 @@ object BackupService {
             }
             root.put("accounts", accArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing accounts", e)
+            throw BackupIncompleteException("accounts", e)
         }
 
         // 3. Categories
@@ -147,7 +159,7 @@ object BackupService {
             }
             root.put("categories", catArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing categories", e)
+            throw BackupIncompleteException("categories", e)
         }
 
         // 4. Rules
@@ -172,7 +184,7 @@ object BackupService {
             }
             root.put("rules", ruleArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing rules", e)
+            throw BackupIncompleteException("rules", e)
         }
 
         // 5. Transactions
@@ -213,9 +225,7 @@ object BackupService {
             root.put("transaction_count", txArray.length())
             root.put("checksum", calculateChecksum(txArray.toString()))
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing transactions", e)
-            if (!root.has("transaction_count")) root.put("transaction_count", 0)
-            if (!root.has("checksum")) root.put("checksum", "")
+            throw BackupIncompleteException("transactions", e)
         }
 
         // 6. Loans
@@ -240,7 +250,7 @@ object BackupService {
             }
             root.put("loans", loanArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing loans", e)
+            throw BackupIncompleteException("loans", e)
         }
 
         // 7. Loan Repayments
@@ -260,7 +270,7 @@ object BackupService {
             }
             root.put("loanRepayments", repArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing repayments", e)
+            throw BackupIncompleteException("repayments", e)
         }
 
         // 8. Company Expenses
@@ -289,7 +299,7 @@ object BackupService {
             }
             root.put("companyExpenses", compArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing company expenses", e)
+            throw BackupIncompleteException("company expenses", e)
         }
 
         // 9. Statement Imports
@@ -316,7 +326,7 @@ object BackupService {
             }
             root.put("statementImports", stmtArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing statement imports", e)
+            throw BackupIncompleteException("statement imports", e)
         }
 
         // 10. Budgets
@@ -338,7 +348,7 @@ object BackupService {
             }
             root.put("budgets", budgetArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing budgets", e)
+            throw BackupIncompleteException("budgets", e)
         }
 
         // 11. Pending Transactions
@@ -371,7 +381,7 @@ object BackupService {
             }
             root.put("pendingTransactions", pendingArray)
         } catch (e: Exception) {
-            android.util.Log.e("BackupService", "Error serializing pending transactions", e)
+            throw BackupIncompleteException("pending transactions", e)
         }
 
         return root
@@ -383,7 +393,7 @@ object BackupService {
         if (!backupDir.exists()) {
             backupDir.mkdirs()
         }
-        val timeTag = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+        val timeTag = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
         val backupFile = File(backupDir, "yosan_backup_$timeTag.json")
         val content = if (!passphrase.isNullOrBlank()) {
             BackupEncryptionUtil.encryptWithPin(root.toString(2), passphrase)
@@ -402,11 +412,8 @@ object BackupService {
             } else {
                 root.toString(2)
             }
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.writer(Charsets.UTF_8).use { writer ->
-                    writer.write(content)
-                }
-            }
+            val out = context.contentResolver.openOutputStream(uri) ?: return false
+            out.writer(Charsets.UTF_8).use { writer -> writer.write(content) }
             true
         } catch (e: Exception) {
             android.util.Log.e("BackupService", "Error writing backup to URI", e)
@@ -415,16 +422,15 @@ object BackupService {
     }
 
     suspend fun saveBackupToDownloads(context: Context, database: AppDatabase, passphrase: String? = null): String? {
-        val root = generateBackupJsonObject(database)
-        val timeTag = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        val fileName = "yosan_backup_$timeTag.json"
-        val content = if (!passphrase.isNullOrBlank()) {
-            BackupEncryptionUtil.encryptWithPin(root.toString(2), passphrase)
-        } else {
-            root.toString(2)
-        }
-
         return try {
+            val root = generateBackupJsonObject(database)
+            val timeTag = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+            val fileName = "yosan_backup_$timeTag.json"
+            val content = if (!passphrase.isNullOrBlank()) {
+                BackupEncryptionUtil.encryptWithPin(root.toString(2), passphrase)
+            } else {
+                root.toString(2)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
@@ -433,9 +439,8 @@ object BackupService {
                 }
                 val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
                 if (uri != null) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(content.toByteArray(Charsets.UTF_8))
-                    }
+                    val out = context.contentResolver.openOutputStream(uri) ?: return null
+                    out.use { it.write(content.toByteArray(Charsets.UTF_8)) }
                     "Downloads/Yosan/$fileName"
                 } else null
             } else {
@@ -601,6 +606,9 @@ object BackupService {
                     if (root.has("pendingTransactions")) database.pendingTransactionDao().deleteAll()
                 }
 
+                // Merging: rows from the backup get new ids here, and references to them are translated
+                val merge = if (clearExisting) null else BackupMerger.create(database, root)
+
                 // 1. User Profile
             if (root.has("userProfile")) {
                 try {
@@ -625,7 +633,15 @@ object BackupService {
                         isActive = pObj.optBoolean("isActive", true)
                     )
                     if (clearExisting) {
-                        database.userProfileDao().insertOrUpdateProfile(profile)
+                        // A backup never turns off this phone's own lock, or changes where it backs up
+                        val local = database.userProfileDao().getUserProfileOnce()
+                        database.userProfileDao().insertOrUpdateProfile(
+                            if (local == null) profile else profile.copy(
+                                isBiometricEnabled = profile.isBiometricEnabled || local.isBiometricEnabled,
+                                isPrivacyBlurEnabled = profile.isPrivacyBlurEnabled || local.isPrivacyBlurEnabled,
+                                storagePreference = local.storagePreference
+                            )
+                        )
                     } else {
                         val localProfile = database.userProfileDao().getUserProfileOnce()
                         if (localProfile == null || (localProfile.email.isBlank() && profile.email.isNotBlank())) {
@@ -633,7 +649,7 @@ object BackupService {
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring profile", e)
+                    throw RestoreSectionException("profile", e)
                 }
             }
 
@@ -666,18 +682,11 @@ object BackupService {
                             database.accountDao().insertAccounts(accList)
                             accCount = accList.size
                         } else {
-                            val existingAccounts = database.accountDao().getAllAccountsList()
-                            val existingKeys = existingAccounts.map { "${it.accountName.trim().lowercase()}_${it.bankName.trim().lowercase()}" }.toSet()
-                            val newAccounts = accList.filter { "${it.accountName.trim().lowercase()}_${it.bankName.trim().lowercase()}" !in existingKeys }
-                                .map { it.copy(id = 0L) }
-                            if (newAccounts.isNotEmpty()) {
-                                database.accountDao().insertAccounts(newAccounts)
-                            }
-                            accCount = newAccounts.size
+                            accCount = merge!!.accounts(accList)
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring accounts", e)
+                    throw RestoreSectionException("accounts", e)
                 }
             }
 
@@ -705,10 +714,10 @@ object BackupService {
                         )
                     }
                     if (catList.isNotEmpty()) {
-                        database.categoryDao().insertCategories(catList)
+                        if (merge == null) database.categoryDao().insertCategories(catList) else merge.categories(catList)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring categories", e)
+                    throw RestoreSectionException("categories", e)
                 }
             }
 
@@ -741,14 +750,91 @@ object BackupService {
                         )
                     }
                     if (ruleList.isNotEmpty()) {
-                        database.categorizationRuleDao().insertRules(ruleList)
+                        if (merge == null) database.categorizationRuleDao().insertRules(ruleList) else merge.rules(ruleList)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring rules", e)
+                    throw RestoreSectionException("rules", e)
                 }
             }
 
-            // 5. Transactions
+            // 5. Loans
+            if (root.has("loans")) {
+                try {
+                    val loanArray = root.getJSONArray("loans")
+                    val loanList = mutableListOf<LoanEntity>()
+                    for (i in 0 until loanArray.length()) {
+                        val obj = loanArray.getJSONObject(i)
+                        val statusStr = obj.optString("status", "ACTIVE")
+                        val status = try { LoanStatus.valueOf(statusStr) } catch (_: Exception) { LoanStatus.ACTIVE }
+                        loanList.add(
+                            LoanEntity(
+                                id = obj.optLong("id", 0L),
+                                personName = obj.optString("personName", "Contact"),
+                                personPhone = obj.optString("personPhone", ""),
+                                amount = obj.optDouble("amount", 0.0),
+                                lentDate = obj.optString("lentDate", ""),
+                                expectedRepaymentDate = if (obj.has("expectedRepaymentDate") && !obj.isNull("expectedRepaymentDate")) obj.optString("expectedRepaymentDate") else null,
+                                amountRepaid = obj.optDouble("amountRepaid", 0.0),
+                                remainingAmount = obj.optDouble("remainingAmount", 0.0),
+                                status = status,
+                                notes = obj.optString("notes", ""),
+                                createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                                updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                            )
+                        )
+                    }
+                    if (loanList.isNotEmpty()) {
+                        if (clearExisting) {
+                            database.loanDao().insertLoans(loanList)
+                            loanCount = loanList.size
+                        } else {
+                            loanCount = merge!!.loans(loanList)
+                        }
+                    }
+                } catch (e: Exception) {
+                    throw RestoreSectionException("loans", e)
+                }
+            }
+
+            // 6. Statement Imports
+            if (root.has("statementImports")) {
+                try {
+                    val stmtArray = root.getJSONArray("statementImports")
+                    val stmtList = mutableListOf<StatementImportEntity>()
+                    for (i in 0 until stmtArray.length()) {
+                        val obj = stmtArray.getJSONObject(i)
+                        stmtList.add(
+                            StatementImportEntity(
+                                id = obj.optLong("id", 0L),
+                                fileName = obj.optString("fileName", ""),
+                                bankName = obj.optString("bankName", ""),
+                                importTimestamp = obj.optLong("importTimestamp", System.currentTimeMillis()),
+                                totalParsed = obj.optInt("totalParsed", 0),
+                                importedCount = obj.optInt("importedCount", 0),
+                                duplicateCount = obj.optInt("duplicateCount", 0),
+                                auditStatus = obj.optString("auditStatus", StatementAuditStatus.PASS),
+                                openingBalance = if (obj.has("openingBalance") && !obj.isNull("openingBalance")) obj.optDouble("openingBalance") else null,
+                                closingBalance = if (obj.has("closingBalance") && !obj.isNull("closingBalance")) obj.optDouble("closingBalance") else null,
+                                totalDebits = obj.optDouble("totalDebits", 0.0),
+                                totalCredits = obj.optDouble("totalCredits", 0.0),
+                                discrepancyCount = obj.optInt("discrepancyCount", 0),
+                                notes = obj.optString("notes", "")
+                            )
+                        )
+                    }
+                    if (stmtList.isNotEmpty()) {
+                        if (merge == null) {
+                            stmtList.forEach { database.statementImportDao().insertImport(it) }
+                        } else {
+                            merge.statementImports(stmtList)
+                        }
+                    }
+                } catch (e: Exception) {
+                    throw RestoreSectionException("statement imports", e)
+                }
+            }
+
+            // 7. Transactions
             if (root.has("transactions")) {
                 try {
                     val txArray = root.getJSONArray("transactions")
@@ -792,72 +878,19 @@ object BackupService {
                     if (txList.isNotEmpty()) {
                         if (clearExisting) {
                             database.transactionDao().insertTransactions(txList)
+                            // Restored on purpose: no longer counted as deleted on this phone
+                            txList.map { it.syncId }.chunked(500).forEach { database.syncDao().removeDeletedTransactions(it) }
                             txCount = txList.size
                         } else {
-                            val existingTxs = database.transactionDao().getAllTransactionsList()
-                            val existingSyncIds = existingTxs.mapNotNull { it.syncId.takeIf { s -> s.isNotBlank() } }.toSet()
-                            val existingFingerprints = existingTxs.map { "${it.transactionDate}_${it.amount}_${it.description.trim().lowercase()}" }.toSet()
-                            val newTxs = txList.filter { tx ->
-                                tx.syncId !in existingSyncIds && "${tx.transactionDate}_${tx.amount}_${tx.description.trim().lowercase()}" !in existingFingerprints
-                            }.map { it.copy(id = 0L) }
-                            if (newTxs.isNotEmpty()) {
-                                database.transactionDao().insertTransactions(newTxs)
-                            }
-                            txCount = newTxs.size
+                            txCount = merge!!.transactions(txList)
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring transactions", e)
+                    throw RestoreSectionException("transactions", e)
                 }
             }
 
-            // 6. Loans
-            if (root.has("loans")) {
-                try {
-                    val loanArray = root.getJSONArray("loans")
-                    val loanList = mutableListOf<LoanEntity>()
-                    for (i in 0 until loanArray.length()) {
-                        val obj = loanArray.getJSONObject(i)
-                        val statusStr = obj.optString("status", "ACTIVE")
-                        val status = try { LoanStatus.valueOf(statusStr) } catch (_: Exception) { LoanStatus.ACTIVE }
-                        loanList.add(
-                            LoanEntity(
-                                id = obj.optLong("id", 0L),
-                                personName = obj.optString("personName", "Contact"),
-                                personPhone = obj.optString("personPhone", ""),
-                                amount = obj.optDouble("amount", 0.0),
-                                lentDate = obj.optString("lentDate", ""),
-                                expectedRepaymentDate = if (obj.has("expectedRepaymentDate") && !obj.isNull("expectedRepaymentDate")) obj.optString("expectedRepaymentDate") else null,
-                                amountRepaid = obj.optDouble("amountRepaid", 0.0),
-                                remainingAmount = obj.optDouble("remainingAmount", 0.0),
-                                status = status,
-                                notes = obj.optString("notes", ""),
-                                createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
-                                updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
-                            )
-                        )
-                    }
-                    if (loanList.isNotEmpty()) {
-                        if (clearExisting) {
-                            database.loanDao().insertLoans(loanList)
-                            loanCount = loanList.size
-                        } else {
-                            val existingLoans = database.loanDao().getAllLoansList()
-                            val existingLoanKeys = existingLoans.map { "${it.personName.trim().lowercase()}_${it.amount}_${it.lentDate}" }.toSet()
-                            val newLoans = loanList.filter { "${it.personName.trim().lowercase()}_${it.amount}_${it.lentDate}" !in existingLoanKeys }
-                                .map { it.copy(id = 0L) }
-                            if (newLoans.isNotEmpty()) {
-                                database.loanDao().insertLoans(newLoans)
-                            }
-                            loanCount = newLoans.size
-                        }
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring loans", e)
-                }
-            }
-
-            // 7. Loan Repayments
+            // 8. Loan Repayments
             if (root.has("loanRepayments")) {
                 try {
                     val repArray = root.getJSONArray("loanRepayments")
@@ -877,14 +910,14 @@ object BackupService {
                         )
                     }
                     if (repList.isNotEmpty()) {
-                        database.loanRepaymentDao().insertRepayments(repList)
+                        if (merge == null) database.loanRepaymentDao().insertRepayments(repList) else merge.repayments(repList)
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring loan repayments", e)
+                    throw RestoreSectionException("loan repayments", e)
                 }
             }
 
-            // 8. Company Expenses
+            // 9. Company Expenses
             if (root.has("companyExpenses")) {
                 try {
                     val compArray = root.getJSONArray("companyExpenses")
@@ -919,47 +952,15 @@ object BackupService {
                         )
                     }
                     if (compList.isNotEmpty()) {
-                        database.companyExpenseDao().insertCompanyExpenses(compList)
-                        compCount = compList.size
-                    }
-                } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring company expenses", e)
-                }
-            }
-
-            // 9. Statement Imports
-            if (root.has("statementImports")) {
-                try {
-                    val stmtArray = root.getJSONArray("statementImports")
-                    val stmtList = mutableListOf<StatementImportEntity>()
-                    for (i in 0 until stmtArray.length()) {
-                        val obj = stmtArray.getJSONObject(i)
-                        stmtList.add(
-                            StatementImportEntity(
-                                id = obj.optLong("id", 0L),
-                                fileName = obj.optString("fileName", ""),
-                                bankName = obj.optString("bankName", ""),
-                                importTimestamp = obj.optLong("importTimestamp", System.currentTimeMillis()),
-                                totalParsed = obj.optInt("totalParsed", 0),
-                                importedCount = obj.optInt("importedCount", 0),
-                                duplicateCount = obj.optInt("duplicateCount", 0),
-                                auditStatus = obj.optString("auditStatus", StatementAuditStatus.PASS),
-                                openingBalance = if (obj.has("openingBalance") && !obj.isNull("openingBalance")) obj.optDouble("openingBalance") else null,
-                                closingBalance = if (obj.has("closingBalance") && !obj.isNull("closingBalance")) obj.optDouble("closingBalance") else null,
-                                totalDebits = obj.optDouble("totalDebits", 0.0),
-                                totalCredits = obj.optDouble("totalCredits", 0.0),
-                                discrepancyCount = obj.optInt("discrepancyCount", 0),
-                                notes = obj.optString("notes", "")
-                            )
-                        )
-                    }
-                    if (stmtList.isNotEmpty()) {
-                        for (stmt in stmtList) {
-                            database.statementImportDao().insertImport(stmt)
+                        if (merge == null) {
+                            database.companyExpenseDao().insertCompanyExpenses(compList)
+                            compCount = compList.size
+                        } else {
+                            compCount = merge.companyExpenses(compList)
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring statement imports", e)
+                    throw RestoreSectionException("company expenses", e)
                 }
             }
 
@@ -988,18 +989,11 @@ object BackupService {
                         if (clearExisting) {
                             database.budgetDao().insertBudgets(budgetList)
                         } else {
-                            val existingKeys = database.budgetDao().getAllBudgetsList()
-                                .map { "${it.categoryId}_${it.subcategoryId}_${it.monthYear}" }.toSet()
-                            val newBudgets = budgetList
-                                .filter { "${it.categoryId}_${it.subcategoryId}_${it.monthYear}" !in existingKeys }
-                                .map { it.copy(id = 0L) }
-                            if (newBudgets.isNotEmpty()) {
-                                database.budgetDao().insertBudgets(newBudgets)
-                            }
+                            merge!!.budgets(budgetList)
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring budgets", e)
+                    throw RestoreSectionException("budgets", e)
                 }
             }
 
@@ -1049,41 +1043,18 @@ object BackupService {
                         if (clearExisting) {
                             database.pendingTransactionDao().insertAll(pendingList)
                         } else {
-                            val existingKeys = database.pendingTransactionDao().getAllPendingTransactionsList()
-                                .map { it.deduplicationKey }.toSet()
-                            val newPending = pendingList
-                                .filter { it.deduplicationKey !in existingKeys }
-                                .map { it.copy(id = 0L) }
-                            if (newPending.isNotEmpty()) {
-                                database.pendingTransactionDao().insertAll(newPending)
-                            }
+                            merge!!.pending(pendingList)
                         }
                     }
                 } catch (e: Exception) {
-                    android.util.Log.e("BackupService", "Error restoring pending transactions", e)
+                    throw RestoreSectionException("pending transactions", e)
                 }
             }
             }
 
             // Recalculate all account balances from restored transactions
             try {
-                val allAccounts = database.accountDao().getAllAccountsList()
-                val allTransactions = database.transactionDao().getAllTransactionsList()
-                for (acc in allAccounts) {
-                    val accTxs = allTransactions.filter { it.accountId == acc.id }
-                    var bal = acc.openingBalance
-                    for (tx in accTxs.sortedBy { it.transactionDate }) {
-                        when (tx.transactionType) {
-                            TransactionType.INCOME, TransactionType.REFUND -> bal += tx.amount
-                            TransactionType.EXPENSE, TransactionType.LENDING, TransactionType.INVESTMENT -> bal -= tx.amount
-                            TransactionType.TRANSFER -> {
-                                if (tx.creditAmount > 0) bal += tx.creditAmount else bal -= tx.debitAmount
-                            }
-                            else -> {}
-                        }
-                    }
-                    database.accountDao().updateBalance(acc.id, bal)
-                }
+                com.example.features.transactions.data.TransactionRepository(database).recalculateAllAccountBalances()
             } catch (e: Exception) {
                 android.util.Log.w("BackupService", "Balance recalculation non-fatal failure", e)
             }
@@ -1096,6 +1067,9 @@ object BackupService {
                 loansCount = loanCount,
                 companyExpensesCount = compCount
             )
+        } catch (e: RestoreSectionException) {
+            android.util.Log.e("BackupService", "Restore rolled back: ${e.section}", e.cause)
+            RestoreResult(false, e.message.orEmpty())
         } catch (e: Exception) {
             android.util.Log.e("BackupService", "Error parsing backup JSON", e)
             RestoreResult(false, "Invalid backup format: ${e.localizedMessage ?: "Unknown error"}")
