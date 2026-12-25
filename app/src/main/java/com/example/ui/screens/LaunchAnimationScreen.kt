@@ -71,7 +71,7 @@ fun LaunchAnimationScreen(
     }
 
     LaunchedEffect(Unit) {
-        launchSound.playOnFirstLaunch()
+        launchSound.play()
         animTime.animateTo(
             targetValue = 3600f,
             animationSpec = tween(durationMillis = 3600, easing = LinearEasing)

@@ -4,7 +4,6 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.screens.LaunchSoundPlayer
-import com.example.utils.AppPreferences
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,38 +38,35 @@ class LaunchSoundPlayerTest {
     }
 
     @Test
-    fun soundIsTriedOnFirstLaunchOnly() {
+    fun soundPlaysOnEveryStartup() {
         var playersCreated = 0
         ShadowMediaPlayer.setCreateListener { _, _ -> playersCreated++ }
-        assertFalse(AppPreferences(context).isLaunchSoundHandled)
 
-        LaunchSoundPlayer(context).playOnFirstLaunch()
-        assertTrue(AppPreferences(context).isLaunchSoundHandled)
+        LaunchSoundPlayer(context).play()
         assertEquals(1, playersCreated)
 
-        LaunchSoundPlayer(context).playOnFirstLaunch()
-        assertTrue(AppPreferences(context).isLaunchSoundHandled)
-        assertEquals(1, playersCreated)
+        LaunchSoundPlayer(context).play()
+        assertEquals(2, playersCreated)
     }
 
     @Test
-    fun silentFirstLaunchStillCountsAsHandled() {
+    fun silentStartupStaysQuietButTheNextOnePlays() {
         var playersCreated = 0
         ShadowMediaPlayer.setCreateListener { _, _ -> playersCreated++ }
         audio.ringerMode = AudioManager.RINGER_MODE_SILENT
-        LaunchSoundPlayer(context).playOnFirstLaunch()
-        assertTrue(AppPreferences(context).isLaunchSoundHandled)
+        LaunchSoundPlayer(context).play()
+        assertEquals(0, playersCreated)
 
         audio.ringerMode = AudioManager.RINGER_MODE_NORMAL
-        LaunchSoundPlayer(context).playOnFirstLaunch()
-        assertEquals(0, playersCreated)
+        LaunchSoundPlayer(context).play()
+        assertEquals(1, playersCreated)
     }
 
     @Test
     fun stopIsHarmlessWhenRepeatedOrNeverStarted() {
         val sound = LaunchSoundPlayer(context)
         sound.stop()
-        sound.playOnFirstLaunch()
+        sound.play()
         sound.stop()
         sound.stop()
     }

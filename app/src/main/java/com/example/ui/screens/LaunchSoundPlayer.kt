@@ -7,10 +7,9 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 import com.example.R
-import com.example.utils.AppPreferences
 
 /**
- * Plays the intro sound, timed to [LaunchAnimationScreen], on the first launch only.
+ * Plays the intro sound, timed to [LaunchAnimationScreen], every time the app starts.
  * Stays quiet when the phone is on silent or vibrate, in a call, or already playing audio.
  */
 class LaunchSoundPlayer(context: Context) {
@@ -20,12 +19,7 @@ class LaunchSoundPlayer(context: Context) {
     private var player: MediaPlayer? = null
     private var isStopping = false
 
-    /** The first launch counts as used even if the sound had to stay quiet, so it never surprises the user later. */
-    fun playOnFirstLaunch() {
-        val preferences = AppPreferences(appContext)
-        if (preferences.isLaunchSoundHandled) return
-        preferences.isLaunchSoundHandled = true
-
+    fun play() {
         val audio = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         if (!canPlay(audio.ringerMode, audio.mode, audio.isMusicActive)) return
 
